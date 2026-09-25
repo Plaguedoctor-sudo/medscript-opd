@@ -3,7 +3,7 @@
 set -e
 
 # Persistent user data directory in Flatpak sandbox
-DATA_DIR="${XDG_DATA_HOME:-$HOME/.var/app/io.github.medscript.MedScriptOPD/data}/medscript-opd"
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.var/app/io.github.Plaguedoctor_sudo.MedScriptOPD/data}/medscript-opd"
 mkdir -p "$DATA_DIR/backups"
 chmod -f 700 "$DATA_DIR/backups" 2>/dev/null || true
 
