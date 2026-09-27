@@ -6,7 +6,7 @@ import { getBillingSummary } from './actions';
 import { BillingDashboard } from './BillingDashboard';
 import { getSecurityAlerts } from '@/lib/security-engine';
 import Link from 'next/link';
-import { FileText, Users, BarChart3, Settings, Receipt, ChevronLeft } from 'lucide-react';
+import { FileText, Users, BarChart3, Settings, Receipt, ChevronLeft, Bed, FlaskConical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { UserRoleBadge } from '@/components/UserRoleBadge';
 import { SecurityAlertBell } from '@/components/SecurityAlertBell';
@@ -66,7 +66,7 @@ export default async function BillingPage({
                 <div className="flex items-center gap-2">
                   <span className="text-lg font-bold text-slate-900 tracking-tight">MedScript OPD</span>
                   <span className="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-semibold border border-emerald-200">
-                    OPD Billing
+                    OPD & IPD Billing
                   </span>
                 </div>
                 {clinicSettings?.clinicName && (
@@ -85,6 +85,16 @@ export default async function BillingPage({
             <Link href="/patients">
               <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-slate-600">
                 <Users className="w-4 h-4" /> Patients
+              </Button>
+            </Link>
+            <Link href="/ipd">
+              <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-slate-600">
+                <Bed className="w-4 h-4 text-purple-600" /> IPD
+              </Button>
+            </Link>
+            <Link href="/labs">
+              <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-slate-600">
+                <FlaskConical className="w-4 h-4 text-indigo-600" /> Labs
               </Button>
             </Link>
             <Link href="/reports">
