@@ -5,7 +5,13 @@ import { patients, appointments, clinicSettings } from '@/db/schema';
 import { eq, like, desc, and } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { logAuditEvent } from '@/lib/audit';
-import { getClientIp, checkKioskLookupRateLimit, recordKioskLookupAttempt } from '@/lib/rate-limiter';
+import {
+  getClientIp,
+  checkKioskLookupRateLimit,
+  recordKioskLookupAttempt,
+  checkKioskCheckinRateLimit,
+  recordKioskCheckinAttempt,
+} from '@/lib/rate-limiter';
 
 export interface SelfCheckinInput {
   patientId?: number;
@@ -111,6 +117,16 @@ export async function lookupReturningPatientAction(rawPhone: string): Promise<{
  * Register or check-in patient and issue today's OPD token
  */
 export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfCheckinResult> {
+  const clientIp = await getClientIp();
+  const rateLimit = checkKioskCheckinRateLimit(clientIp);
+  if (!rateLimit.allowed) {
+    return {
+      success: false,
+      error: `Too many check-in attempts from this terminal. Please wait ${rateLimit.retryAfterSeconds} seconds or speak to the registration desk.`,
+    };
+  }
+  recordKioskCheckinAttempt(clientIp);
+
   try {
     const cleanPhone = (data.phone || '').replace(/\D/g, '').slice(-10);
     if (!cleanPhone || cleanPhone.length < 10) {

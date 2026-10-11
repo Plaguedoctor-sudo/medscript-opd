@@ -27,6 +27,7 @@ export interface LabSummaryStats {
  * Generate sequential unique Lab Report Number: LAB-YYYYMMDD-X
  */
 export async function generateLabReportNumber(): Promise<string> {
+  await requirePermission('lab:view');
   const now = new Date();
   const yyyymmdd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   const prefix = `LAB-${yyyymmdd}`;
