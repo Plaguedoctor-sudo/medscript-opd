@@ -62,15 +62,37 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Verify device exists
+    // Enforce Zero-Trust Pre-Lookup Authentication (CWE-209 / Anti-Enumeration Hardened):
+    // If neither active session nor any candidate secret is provided, reject immediately
+    if (!hasSessionAuth && !candidateSecret) {
+      await logAuditEvent({
+        action: 'SECURITY_ALERT_TRIGGERED',
+        actorRole: 'ANONYMOUS',
+        details: 'Rejected unauthenticated telemetry submission attempt: missing secret header or session',
+        status: 'FAILURE',
+      });
+      return NextResponse.json(
+        { error: 'Unauthorized: Valid X-Device-Secret, Bearer token, or clinical session required.' },
+        { status: 401 }
+      );
+    }
+
+    // Verify device exists in authoritative inventory
     const device = await db.query.medicalDevices.findFirst({
       where: eq(medicalDevices.deviceId, payload.deviceId),
     });
 
     if (!device) {
+      await logAuditEvent({
+        action: 'SECURITY_ALERT_TRIGGERED',
+        actorRole: 'ANONYMOUS',
+        details: `Telemetry ingest rejected for unregistered device identifier: ${payload.deviceId}`,
+        status: 'FAILURE',
+      });
+      // Uniform 401 prevents attackers from enumerating valid device IDs
       return NextResponse.json(
-        { error: `Device ${payload.deviceId} is not registered in MedScript` },
-        { status: 404 }
+        { error: 'Unauthorized: Invalid credentials or device not registered.' },
+        { status: 401 }
       );
     }
 
@@ -89,16 +111,19 @@ export async function POST(req: NextRequest) {
       await logAuditEvent({
         action: 'SECURITY_ALERT_TRIGGERED',
         actorRole: 'ANONYMOUS',
-        details: `Unauthorized telemetry injection attempt blocked for device ${payload.deviceId}: invalid or missing device secret`,
+        details: `Unauthorized telemetry injection attempt blocked for device ${payload.deviceId}: invalid credentials`,
         status: 'FAILURE',
       });
       return NextResponse.json(
-        { error: 'Unauthorized: Valid X-Device-Secret, Bearer token, or clinical session required.' },
+        { error: 'Unauthorized: Invalid credentials or device not registered.' },
         { status: 401 }
       );
     }
 
-    const result = await ingestDeviceTelemetryAction(payload);
+    const result = await ingestDeviceTelemetryAction({
+      ...payload,
+      deviceSecret: candidateSecret || undefined,
+    });
 
     return NextResponse.json({
       status: 'SUCCESS',

@@ -11,7 +11,7 @@ import {
 } from '@/db/schema';
 import { eq, desc, and } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { requirePermission, getCurrentUserRole, getCurrentUser } from '@/lib/auth';
+import { requirePermission, getCurrentUserRole, getCurrentUser, canDo, safeCompare, getSessionSecret } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
 import {
   calculateNews2Score,
@@ -285,6 +285,7 @@ export async function updateDeviceThresholdsAction(deviceId: string, thresholds:
  */
 export async function ingestDeviceTelemetryAction(payload: {
   deviceId: string;
+  deviceSecret?: string;
   heartRate?: number;
   pulseRate?: number;
   spo2?: number;
@@ -313,6 +314,41 @@ export async function ingestDeviceTelemetryAction(payload: {
 
   if (!dev) {
     throw new Error(`Device ${payload.deviceId} is not registered in the system.`);
+  }
+
+  // Enforce Zero-Trust Authentication (CWE-306 Hardened):
+  // Check if caller has an active clinical staff session with 'device:telemetry' permission
+  let user: any = null;
+  try {
+    user = await getCurrentUser();
+  } catch {
+    // Non-request context
+  }
+  const hasSessionAuth = Boolean(user && canDo(user.role, 'device:telemetry'));
+
+  if (!hasSessionAuth) {
+    const candidateSecret = (payload.deviceSecret || '').trim();
+    const expectedGlobalSecret = process.env.DEVICE_INGEST_SECRET || getSessionSecret();
+    let hasValidSecret = candidateSecret ? safeCompare(candidateSecret, expectedGlobalSecret) : false;
+
+    if (!hasValidSecret && dev.config && candidateSecret) {
+      try {
+        const conf = JSON.parse(dev.config);
+        if (conf.deviceSecret && typeof conf.deviceSecret === 'string') {
+          hasValidSecret = safeCompare(candidateSecret, conf.deviceSecret);
+        }
+      } catch {}
+    }
+
+    if (!hasValidSecret) {
+      await logAuditEvent({
+        action: 'SECURITY_ALERT_TRIGGERED',
+        actorRole: 'ANONYMOUS',
+        details: `Direct RPC unauthorized telemetry injection attempt blocked for device ${payload.deviceId}`,
+        status: 'FAILURE',
+      });
+      throw new Error('Unauthorized: Valid clinical session or device pre-shared secret required.');
+    }
   }
 
   // Parse thresholds
@@ -592,6 +628,7 @@ export async function simulateTelemetryTickAction(
  * Seeds pre-configured hospital ICU and IPD devices if none exist.
  */
 export async function seedDemoIcuDevicesAction() {
+  await requirePermission('device:view');
   const existingCount = sqlite.prepare('SELECT COUNT(*) as count FROM medical_devices').get() as { count: number };
   if (existingCount && existingCount.count > 0) return;
 

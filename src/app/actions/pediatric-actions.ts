@@ -1,6 +1,6 @@
 'use server';
 
-import { requirePermission, isDoctor } from '@/lib/auth';
+import { requirePermission, isDoctor, isNurse } from '@/lib/auth';
 import { sqlite } from '@/db';
 import { logAuditEvent } from '@/lib/audit';
 import {
@@ -229,6 +229,12 @@ export async function administerVaccineAction(data: {
   administeredDate?: Date;
 }): Promise<{ success: boolean; error?: string }> {
   const role = await requirePermission('patient:view');
+  if (!isDoctor(role) && !isNurse(role)) {
+    return {
+      success: false,
+      error: 'Unauthorized: Clinical authorization (Doctor or Nurse) required to sign off on vaccine administration.',
+    };
+  }
 
   try {
     const adminDate = data.administeredDate ? data.administeredDate.getTime() : Date.now();
