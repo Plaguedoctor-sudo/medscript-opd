@@ -54,9 +54,9 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PREFS_NAME = "MedScriptPrefs"
         private const val KEY_SERVER_URL = "server_url"
-        const val IP_WIFI_1 = "http://10.133.236.54:3000"
-        const val IP_WIFI_2 = "http://10.133.236.175:3000"
-        const val IP_MDNS = "http://medscript-opd.local:3000"
+        const val IP_WIFI_1 = "https://10.133.236.54:3000"
+        const val IP_WIFI_2 = "https://10.133.236.175:3000"
+        const val IP_MDNS = "https://medscript-opd.local:3000"
         private const val DEFAULT_SERVER_URL = IP_WIFI_1
     }
 
@@ -115,30 +115,35 @@ class MainActivity : AppCompatActivity() {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.databaseEnabled = true
-        settings.allowFileAccess = true
-        settings.allowContentAccess = true
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
         settings.cacheMode = WebSettings.LOAD_DEFAULT
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
-        cookieManager.setAcceptThirdPartyCookies(webView, true)
+        cookieManager.setAcceptThirdPartyCookies(webView, false)
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return false
                 val currentServer = getServerUrl()
 
-                // Keep same-origin and clinic LAN routes inside WebView
+                // Keep same-origin and verified clinic LAN routes inside WebView
+                val uri = try { Uri.parse(url) } catch (_: Exception) { null }
+                val isClinicLanHost = uri?.host?.let { host ->
+                    host == "localhost" ||
+                    host == "127.0.0.1" ||
+                    host.startsWith("10.") ||
+                    host.startsWith("192.168.") ||
+                    host.endsWith(".local")
+                } ?: false
+
                 return if (
                     url.startsWith(currentServer) ||
-                    url.startsWith("http://10.") ||
-                    url.startsWith("http://192.168.") ||
-                    url.startsWith("http://localhost") ||
-                    url.startsWith("http://127.0.0.1") ||
-                    url.contains(".local")
+                    (uri?.scheme == "https" && isClinicLanHost)
                 ) {
                     false
                 } else {

@@ -82,15 +82,16 @@ export async function loginWithPin(
   // 1. Check rate limit
   const rateLimitStatus = checkPinRateLimit(clientIp);
   if (!rateLimitStatus.allowed) {
+    const retrySeconds = rateLimitStatus.retryAfterSeconds ?? 60;
     await logAuditEvent({
       action: 'AUTH_LOCKOUT',
-      details: `Rate limit triggered: IP locked out for ${rateLimitStatus.retryAfterSeconds}s`,
+      details: `Rate limit triggered: IP locked out for ${retrySeconds}s`,
       status: 'WARNING',
       ipAddress: clientIp,
     });
     return {
       success: false,
-      error: `Consultation desk temporarily locked due to repeated incorrect attempts. Please retry in ${rateLimitStatus.retryAfterSeconds} seconds.`,
+      error: `Consultation desk temporarily locked due to repeated incorrect attempts. Please retry in ${retrySeconds} seconds.`,
     };
   }
 
@@ -222,7 +223,7 @@ export async function loginWithPin(
   });
 
   // 4. Create cryptographically signed role session token and set secure HTTP-only cookie
-  const token = createSessionToken(userRole);
+  const token = createSessionToken(userRole, undefined, clientIp);
   const cookieStore = await cookies();
 
   cookieStore.set(SESSION_COOKIE_NAME, token, {
@@ -319,6 +320,25 @@ export async function breakGlassEmergencyAction(
         error: 'Invalid emergency PIN. Access denied and unauthorized attempt logged.',
       };
     }
+  } else {
+    // If security is disabled, verify that system has PIN configured; otherwise deny emergency session elevation
+    const cleanPin = (emergencyPin || '').trim();
+    const hasAnyPin = Boolean(settings?.pinHash || settings?.staffPinHash);
+    if (!hasAnyPin) {
+      return {
+        success: false,
+        error: 'Emergency break-glass access is unavailable until system security credentials are configured.',
+      };
+    }
+    const isStaffValid = settings?.staffPinHash ? verifyPinHash(cleanPin, settings.staffPinHash) : false;
+    const isDoctorValid = settings?.pinHash ? verifyPinHash(cleanPin, settings.pinHash) : false;
+    if (!isStaffValid && !isDoctorValid) {
+      recordFailedPinAttempt(clientIp);
+      return {
+        success: false,
+        error: 'Emergency break-glass protocol requires a valid Staff or Doctor PIN.',
+      };
+    }
   }
 
   recordBreakGlassAttempt(clientIp);
@@ -331,7 +351,7 @@ export async function breakGlassEmergencyAction(
     ipAddress: clientIp,
   });
 
-  const token = createSessionToken('receptionist');
+  const token = createSessionToken('receptionist', undefined, clientIp);
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
@@ -466,7 +486,8 @@ export async function updateSecuritySettings(
 
   // Keep current active session authenticated as doctor
   if (enabled) {
-    const token = createSessionToken('doctor');
+    const clientIp = await getClientIp();
+    const token = createSessionToken('doctor', undefined, clientIp);
     const cookieStore = await cookies();
     cookieStore.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
@@ -737,30 +758,32 @@ export async function loginWithCredentials(
   // 1. Check rate limit on both Client IP and Target Account (Anti-Distributed Brute Force)
   const rateLimitStatus = checkPinRateLimit(clientIp);
   if (!rateLimitStatus.allowed) {
+    const retrySeconds = rateLimitStatus.retryAfterSeconds ?? 60;
     await logAuditEvent({
       action: 'AUTH_LOCKOUT',
-      details: `Rate limit triggered: IP locked out for ${rateLimitStatus.retryAfterSeconds}s`,
+      details: `Rate limit triggered: IP locked out for ${retrySeconds}s`,
       status: 'WARNING',
       ipAddress: clientIp,
     });
     return {
       success: false,
-      error: `Access temporarily locked due to repeated incorrect attempts. Please retry in ${rateLimitStatus.retryAfterSeconds} seconds.`,
+      error: `Access temporarily locked due to repeated incorrect attempts. Please retry in ${retrySeconds} seconds.`,
     };
   }
 
   const accountKey = `user:${cleanLoginId}`;
   const accountRateLimit = checkPinRateLimit(accountKey);
   if (!accountRateLimit.allowed) {
+    const accountRetrySeconds = accountRateLimit.retryAfterSeconds ?? 60;
     await logAuditEvent({
       action: 'AUTH_LOCKOUT',
-      details: `Account rate limit triggered: Account '${cleanLoginId}' locked out for ${accountRateLimit.retryAfterSeconds}s`,
+      details: `Account rate limit triggered: Account '${cleanLoginId}' locked out for ${accountRetrySeconds}s`,
       status: 'WARNING',
       ipAddress: clientIp,
     });
     return {
       success: false,
-      error: `This account has been temporarily locked due to repeated incorrect attempts. Please retry in ${accountRateLimit.retryAfterSeconds} seconds.`,
+      error: `This account has been temporarily locked due to repeated incorrect attempts. Please retry in ${accountRetrySeconds} seconds.`,
     };
   }
 
@@ -884,7 +907,7 @@ export async function loginWithCredentials(
   sqlite.prepare('UPDATE staff_users SET last_login_at = ? WHERE id = ?').run(Date.now(), user.id);
 
   // 5. Create and set cryptographic session token
-  const sessionToken = createSessionToken(user.role, user.id);
+  const sessionToken = createSessionToken(user.role, user.id, clientIp);
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, sessionToken, {
     httpOnly: true,
@@ -1169,7 +1192,7 @@ export async function setupInitialAdminAccount(
       ipAddress: clientIp,
     });
 
-    const sessionToken = createSessionToken('admin_doctor', adminId);
+    const sessionToken = createSessionToken('admin_doctor', adminId, clientIp);
     const cookieStore = await cookies();
     cookieStore.set(SESSION_COOKIE_NAME, sessionToken, {
       httpOnly: true,
@@ -1452,8 +1475,10 @@ export async function changeOwnPasswordAction(
     .prepare('UPDATE staff_users SET password_hash = ?, password_updated_at = ? WHERE id = ?')
     .run(newHash, now, user.id);
 
+  const clientIp = await getClientIp();
+
   // Update session cookie with the new timestamp so current user is not logged out
-  const newToken = createSessionToken(dbUser.role, user.id);
+  const newToken = createSessionToken(dbUser.role, user.id, clientIp);
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, newToken, {
     httpOnly: true,
@@ -1462,8 +1487,6 @@ export async function changeOwnPasswordAction(
     path: '/',
     maxAge: 12 * 60 * 60,
   });
-
-  const clientIp = await getClientIp();
   await logAuditEvent({
     action: 'PASSWORD_ROTATED',
     actorRole: user.role.toUpperCase(),

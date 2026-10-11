@@ -119,7 +119,13 @@ export function checkPinRateLimit(key: string): {
     }
 
     const remaining = Math.max(0, MAX_FAILED_ATTEMPTS - record.attempts);
-    return { allowed: remaining > 0, remainingAttempts: remaining };
+    return {
+      allowed: remaining > 0,
+      remainingAttempts: remaining,
+      retryAfterSeconds: remaining === 0
+        ? Math.max(1, Math.ceil((ATTEMPT_WINDOW_MS - (now - record.first_attempt)) / 1000))
+        : undefined,
+    };
   } catch {
     return { allowed: true, remainingAttempts: MAX_FAILED_ATTEMPTS };
   }

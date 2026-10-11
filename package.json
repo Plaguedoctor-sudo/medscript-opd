@@ -78,6 +78,8 @@
   },
   "overrides": {
     "braces": "^3.0.3",
-    "micromatch": "^4.0.8"
+    "micromatch": "^4.0.8",
+    "sharp": "^0.35.5",
+    "source-map-js": "^1.2.2"
   }
 }

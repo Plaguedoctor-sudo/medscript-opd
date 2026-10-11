@@ -100,6 +100,22 @@ const gatewayPeerMap = new Map();
 function getClientIp(req) {
   // 1. Check if the connection arrived via the front-facing TCP gateway multiplexer
   const peerFromGateway = req.socket && req.socket.remotePort ? gatewayPeerMap.get(req.socket.remotePort) : null;
+  const isDirectLoopback = peerFromGateway === '127.0.0.1' || peerFromGateway === '::1';
+
+  // If the TCP connection to gateway came from a trusted local reverse proxy (loopback), extract original client IP
+  if (isDirectLoopback) {
+    const forwarded = req.headers['x-forwarded-for'];
+    if (forwarded) {
+      const ips = forwarded.split(',').map((s) => s.trim().replace(/^::ffff:/, ''));
+      const externalIp = ips.find((ip) => ip && ip !== '127.0.0.1' && ip !== '::1' && ip !== 'localhost');
+      if (externalIp) return externalIp;
+    }
+    const realIp = (req.headers['x-real-ip'] || '').replace(/^::ffff:/, '').trim();
+    if (realIp && realIp !== '127.0.0.1' && realIp !== '::1' && realIp !== 'localhost') {
+      return realIp;
+    }
+  }
+
   if (peerFromGateway) {
     return peerFromGateway;
   }
