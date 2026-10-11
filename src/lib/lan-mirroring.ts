@@ -233,7 +233,9 @@ export async function applyReplicationSnapshot(
 ): Promise<{ success: boolean; hash: string; error?: string }> {
   // 1. Verify HMAC signature using constant-time comparison
   const expectedSig = crypto.createHmac('sha256', clusterSecret).update(snapshotBuffer).digest('hex');
-  const sigMatch = crypto.timingSafeEqual(Buffer.from(signature.trim()), Buffer.from(expectedSig));
+  const bufSig = Buffer.from(signature.trim());
+  const bufExpected = Buffer.from(expectedSig);
+  const sigMatch = bufSig.length === bufExpected.length && crypto.timingSafeEqual(bufSig, bufExpected);
   if (!sigMatch) {
     const errMsg = 'HMAC signature verification failed: Snapshot altered or incorrect cluster secret';
     try {

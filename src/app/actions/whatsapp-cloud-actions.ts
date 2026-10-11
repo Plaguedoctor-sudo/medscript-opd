@@ -13,6 +13,10 @@ export interface WhatsAppCloudDispatchResult {
   messageId?: string;
   error?: string;
 }
+ 
+export async function validateWhatsAppPhoneNumberId(id?: string | null): Promise<boolean> {
+  return Boolean(id && /^\d{5,30}$/.test(id.trim()));
+}
 
 /**
  * Dispatch WhatsApp message directly via Meta WhatsApp Cloud API if configured.
@@ -53,11 +57,12 @@ export async function dispatchWhatsAppCloudMessageAction(params: {
 
   const settings = await db.query.clinicSettings.findFirst();
 
-  if (!settings?.whatsappPhoneNumberId || !settings?.whatsappCloudToken) {
+  const phoneId = (settings?.whatsappPhoneNumberId || '').trim();
+  if (!phoneId || !/^\d{5,30}$/.test(phoneId) || !settings?.whatsappCloudToken) {
     return {
       success: false,
       mode: 'WEB_FALLBACK',
-      error: 'WhatsApp Cloud API credentials not configured in Clinic Settings.',
+      error: 'WhatsApp Cloud API credentials or valid numeric Phone ID not configured in Clinic Settings.',
     };
   }
 
@@ -65,7 +70,7 @@ export async function dispatchWhatsAppCloudMessageAction(params: {
   const recipient = cleanDigits.length === 10 ? `91${cleanDigits}` : cleanDigits;
 
   try {
-    const url = `https://graph.facebook.com/v18.0/${settings.whatsappPhoneNumberId}/messages`;
+    const url = `https://graph.facebook.com/v18.0/${phoneId}/messages`;
 
     const decryptedToken = decryptPhi(settings.whatsappCloudToken);
     const res = await fetch(url, {

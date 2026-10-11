@@ -61,7 +61,8 @@ export async function POST(request: Request) {
     const arrayBuffer = await request.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'LAN_PEER';
+    const verifiedIp = request.headers.get('x-medscript-verified-ip');
+    const clientIp = verifiedIp?.trim() || 'LAN_PEER';
     const result = await applyReplicationSnapshot(buffer, signature, config.clusterSecret, clientIp);
 
     return NextResponse.json({
