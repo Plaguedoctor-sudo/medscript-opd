@@ -146,6 +146,11 @@ export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfChe
       // Returning patient
       const pat = await db.query.patients.findFirst({ where: eq(patients.id, patientId) });
       if (pat) {
+        // Enforce phone matching to prevent IDOR demographic harvesting (CWE-284 / CWE-359)
+        const patPhone = (pat.phone || '').replace(/\D/g, '').slice(-10);
+        if (patPhone && patPhone !== cleanPhone) {
+          return { success: false, error: 'Verification failed: Provided mobile number does not match registered patient record.' };
+        }
         patientName = pat.name;
         regNo = pat.regNo || `PAT-${pat.id}`;
       } else {
@@ -258,8 +263,12 @@ export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfChe
       status: 'SUCCESS',
     });
 
-    revalidatePath('/appointments');
-    revalidatePath('/appointments/queue');
+    try {
+      revalidatePath('/appointments');
+      revalidatePath('/appointments/queue');
+    } catch {
+      // Ignore in non-request / test environments
+    }
 
     return {
       success: true,

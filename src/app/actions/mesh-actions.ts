@@ -35,22 +35,26 @@ export async function getMeshClusterOverviewAction(): Promise<{
   }
 }
 
-function validateMeshEndpointUrl(endpointUrl: string): { valid: boolean; error?: string } {
+export async function validateMeshEndpointUrlAction(endpointUrl: string): Promise<{ valid: boolean; error?: string }> {
   try {
     const parsed = new URL(endpointUrl);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return { valid: false, error: 'Mesh endpoint URL must use HTTP or HTTPS protocol.' };
     }
     const hostname = parsed.hostname.toLowerCase();
-    // Block dangerous cloud metadata and broadcast endpoints to prevent SSRF (CWE-918)
+    // Block dangerous cloud metadata, broadcast, and loopback endpoints to prevent SSRF (CWE-918)
     const blockedHosts = [
       '169.254.169.254', // AWS/GCP/Azure instance metadata
       'metadata.google.internal',
       'instance-data',
       '0.0.0.0',
+      '127.0.0.1',
+      'localhost',
+      '::1',
+      '[::1]',
     ];
-    if (blockedHosts.includes(hostname)) {
-      return { valid: false, error: `Invalid mesh endpoint: prohibited cloud metadata address '${hostname}'` };
+    if (blockedHosts.includes(hostname) || hostname.startsWith('127.')) {
+      return { valid: false, error: `Invalid mesh endpoint: prohibited loopback/metadata address '${hostname}'` };
     }
     if (hostname.startsWith('fe80:') || hostname === '::') {
       return { valid: false, error: 'Invalid mesh endpoint: link-local addresses are not permitted.' };
@@ -83,7 +87,7 @@ export async function registerMeshNodeAction(nodeData: {
   }
 
   // Enforce SSRF and URL validation
-  const urlValidation = validateMeshEndpointUrl(cleanUrl);
+  const urlValidation = await validateMeshEndpointUrlAction(cleanUrl);
   if (!urlValidation.valid) {
     return { success: false, error: urlValidation.error };
   }

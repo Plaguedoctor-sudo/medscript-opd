@@ -8,6 +8,7 @@ import { encryptBufferAesGcm } from '@/lib/crypto-storage';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { getClientIp, checkBackupDownloadRateLimit, recordBackupDownloadAttempt } from '@/lib/rate-limiter';
 
 export async function GET(request?: Request) {
   const authed = await isAuthenticated();
@@ -89,6 +90,22 @@ export async function GET(request?: Request) {
       status: 403,
     });
   }
+
+  const clientIp = await getClientIp();
+  const rateLimitKey = `${clientIp}_admin_${parsed.userId || 'root'}`;
+  const rateLimit = checkBackupDownloadRateLimit(rateLimitKey);
+  if (!rateLimit.allowed) {
+    return new NextResponse(
+      `Too Many Requests: Database export frequency limit exceeded. Please wait ${rateLimit.retryAfterSeconds} seconds before exporting another snapshot.`,
+      {
+        status: 429,
+        headers: {
+          'Retry-After': String(rateLimit.retryAfterSeconds),
+        },
+      }
+    );
+  }
+  recordBackupDownloadAttempt(rateLimitKey);
 
   const tempBackupPath = path.join(
     process.cwd(),

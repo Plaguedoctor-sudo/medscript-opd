@@ -308,16 +308,7 @@ export async function ingestDeviceTelemetryAction(payload: {
   infusionStatus?: string;
   rawPayload?: string;
 }) {
-  const dev = await db.query.medicalDevices.findFirst({
-    where: eq(medicalDevices.deviceId, payload.deviceId),
-  });
-
-  if (!dev) {
-    throw new Error(`Device ${payload.deviceId} is not registered in the system.`);
-  }
-
-  // Enforce Zero-Trust Authentication (CWE-306 Hardened):
-  // Check if caller has an active clinical staff session with 'device:telemetry' permission
+  // Enforce Zero-Trust Pre-Lookup Authentication (CWE-306 / CWE-209 Anti-Enumeration Hardened):
   let user: any = null;
   try {
     user = await getCurrentUser();
@@ -325,30 +316,36 @@ export async function ingestDeviceTelemetryAction(payload: {
     // Non-request context
   }
   const hasSessionAuth = Boolean(user && canDo(user.role, 'device:telemetry'));
+  const candidateSecret = (payload.deviceSecret || '').trim();
+  const expectedGlobalSecret = process.env.DEVICE_INGEST_SECRET || getSessionSecret();
+  const hasGlobalSecretAuth = candidateSecret ? safeCompare(candidateSecret, expectedGlobalSecret) : false;
 
-  if (!hasSessionAuth) {
-    const candidateSecret = (payload.deviceSecret || '').trim();
-    const expectedGlobalSecret = process.env.DEVICE_INGEST_SECRET || getSessionSecret();
-    let hasValidSecret = candidateSecret ? safeCompare(candidateSecret, expectedGlobalSecret) : false;
+  const dev = await db.query.medicalDevices.findFirst({
+    where: eq(medicalDevices.deviceId, payload.deviceId),
+  });
 
-    if (!hasValidSecret && dev.config && candidateSecret) {
-      try {
-        const conf = JSON.parse(dev.config);
-        if (conf.deviceSecret && typeof conf.deviceSecret === 'string') {
-          hasValidSecret = safeCompare(candidateSecret, conf.deviceSecret);
-        }
-      } catch {}
-    }
+  let hasDeviceSpecificAuth = false;
+  if (dev?.config && candidateSecret) {
+    try {
+      const conf = JSON.parse(dev.config);
+      if (conf.deviceSecret && typeof conf.deviceSecret === 'string') {
+        hasDeviceSpecificAuth = safeCompare(candidateSecret, conf.deviceSecret);
+      }
+    } catch {}
+  }
 
-    if (!hasValidSecret) {
-      await logAuditEvent({
-        action: 'SECURITY_ALERT_TRIGGERED',
-        actorRole: 'ANONYMOUS',
-        details: `Direct RPC unauthorized telemetry injection attempt blocked for device ${payload.deviceId}`,
-        status: 'FAILURE',
-      });
-      throw new Error('Unauthorized: Valid clinical session or device pre-shared secret required.');
-    }
+  if (!hasSessionAuth && !hasGlobalSecretAuth && !hasDeviceSpecificAuth) {
+    await logAuditEvent({
+      action: 'SECURITY_ALERT_TRIGGERED',
+      actorRole: 'ANONYMOUS',
+      details: `Direct RPC unauthorized telemetry injection attempt blocked for device ${payload.deviceId}`,
+      status: 'FAILURE',
+    });
+    throw new Error('Unauthorized: Valid clinical session or device pre-shared secret required.');
+  }
+
+  if (!dev) {
+    throw new Error(`Device ${payload.deviceId} is not registered in the system.`);
   }
 
   // Parse thresholds
