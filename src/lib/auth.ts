@@ -562,8 +562,8 @@ export async function getCurrentUser(): Promise<SafeStaffUser | null> {
 async function isLocalHostRequest(): Promise<boolean> {
   try {
     const headerList = await headers();
-    // CWE-290 Hardened: Never trust user-controlled Host headers to grant loopback bypass
-    const verifiedIp = headerList.get('x-medscript-verified-ip') || headerList.get('x-real-ip');
+    // CWE-290 Hardened: Rely solely on the gateway-stamped x-medscript-verified-ip header
+    const verifiedIp = headerList.get('x-medscript-verified-ip');
     if (verifiedIp) {
       const clean = verifiedIp.trim().replace(/^::ffff:/, '');
       return clean === '127.0.0.1' || clean === '::1' || clean === 'localhost';

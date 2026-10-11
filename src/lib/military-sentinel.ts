@@ -549,12 +549,12 @@ export async function runThreatHuntingScan(): Promise<ThreatHuntingReport> {
     }
 
     // 2. Cross-Subnet & Multi-IP Session Hopping Check (MITRE T1550.004)
-    const twoHoursAgo = Date.now() - 2 * 60 * 60 * 1000;
+    const twoHoursAgoSec = Math.floor((Date.now() - 2 * 60 * 60 * 1000) / 1000);
     const recentAudit = sqlite
       .prepare(
-        "SELECT actor_role, ip_address, timestamp FROM audit_logs WHERE timestamp >= ? AND ip_address IS NOT NULL AND actor_role != 'SYSTEM' ORDER BY timestamp DESC LIMIT 200"
+        "SELECT actor_role, ip_address, timestamp FROM audit_logs WHERE (timestamp >= ? OR timestamp >= ?) AND ip_address IS NOT NULL AND actor_role != 'SYSTEM' ORDER BY timestamp DESC LIMIT 200"
       )
-      .all(twoHoursAgo) as Array<{ actor_role: string; ip_address: string; timestamp: number | string }>;
+      .all(twoHoursAgoSec, twoHoursAgoSec * 1000) as Array<{ actor_role: string; ip_address: string; timestamp: number | string }>;
 
     const roleIpsMap = new Map<string, Set<string>>();
     for (const entry of recentAudit) {
@@ -612,16 +612,18 @@ export async function runThreatHuntingScan(): Promise<ThreatHuntingReport> {
     }
 
     // 4. Off-Hours Administrative Mutations (MITRE T1078.004)
-    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const sevenDaysAgoSec = Math.floor((Date.now() - 7 * 24 * 60 * 60 * 1000) / 1000);
     const adminEvents = sqlite
       .prepare(
-        "SELECT id, action, details, timestamp, ip_address FROM audit_logs WHERE timestamp >= ? AND action IN ('STAFF_USER_CREATED', 'STAFF_USER_UPDATED', 'STAFF_PASSWORD_RESET', 'SETTINGS_SAVED', 'SYSTEM_CONFIG_UPDATED') ORDER BY timestamp DESC LIMIT 50"
+        "SELECT id, action, details, timestamp, ip_address FROM audit_logs WHERE (timestamp >= ? OR timestamp >= ?) AND action IN ('STAFF_USER_CREATED', 'STAFF_USER_UPDATED', 'STAFF_PASSWORD_RESET', 'SETTINGS_SAVED', 'SYSTEM_CONFIG_UPDATED') ORDER BY timestamp DESC LIMIT 50"
       )
-      .all(sevenDaysAgo) as Array<{ id: number; action: string; details: string | null; timestamp: number | string; ip_address: string | null }>;
+      .all(sevenDaysAgoSec, sevenDaysAgoSec * 1000) as Array<{ id: number; action: string; details: string | null; timestamp: number | string; ip_address: string | null }>;
 
     const offHoursAdmin: string[] = [];
     for (const ev of adminEvents) {
-      const d = new Date(ev.timestamp);
+      const rawTs = Number(ev.timestamp);
+      const tsMs = !isNaN(rawTs) && rawTs > 0 && rawTs < 10000000000 ? rawTs * 1000 : rawTs;
+      const d = new Date(tsMs);
       const hour = d.getHours();
       if (hour >= 22 || hour < 6) {
         offHoursAdmin.push(`[${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}] ${ev.action}: ${ev.details || ''}`);
@@ -641,12 +643,12 @@ export async function runThreatHuntingScan(): Promise<ThreatHuntingReport> {
     }
 
     // 5. Cumulative Data Export Volume Check (MITRE T1005 / T1030)
-    const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const oneDayAgoSec = Math.floor((Date.now() - 24 * 60 * 60 * 1000) / 1000);
     const exportEvents = (sqlite
       .prepare(
-        "SELECT COUNT(*) as count FROM audit_logs WHERE timestamp >= ? AND action IN ('DATA_EXPORT_PATIENTS', 'DATA_EXPORT_CONSULTATIONS', 'BACKUP_SNAPSHOT_DOWNLOADED')"
+        "SELECT COUNT(*) as count FROM audit_logs WHERE (timestamp >= ? OR timestamp >= ?) AND action IN ('DATA_EXPORT_PATIENTS', 'DATA_EXPORT_CONSULTATIONS', 'BACKUP_SNAPSHOT_DOWNLOADED')"
       )
-      .get(oneDayAgo) as { count: number })?.count || 0;
+      .get(oneDayAgoSec, oneDayAgoSec * 1000) as { count: number })?.count || 0;
 
     if (exportEvents >= 3) {
       findings.push({

@@ -137,6 +137,40 @@ export async function probeRtspStream(streamUrl: string, timeoutMs = 3000): Prom
     };
   }
 
+  // SSRF & Port Scanning Protection: Restrict probing to camera media ports & block loopback/cloud metadata
+  const allowedPorts = [554, 322, 8554, 80, 443, 8080];
+  if (!allowedPorts.includes(parsed.port)) {
+    return {
+      valid: false,
+      reachable: false,
+      scheme: parsed.scheme,
+      host: parsed.host,
+      port: parsed.port,
+      sanitizedUrl: parsed.sanitized,
+      error: `Port ${parsed.port} is blocked. Only designated RTSP/HTTP camera streaming ports (${allowedPorts.join(', ')}) are permitted.`,
+    };
+  }
+
+  const normalizedHost = parsed.host.toLowerCase();
+  if (
+    normalizedHost === 'localhost' ||
+    normalizedHost === '127.0.0.1' ||
+    normalizedHost === '::1' ||
+    normalizedHost === '0.0.0.0' ||
+    normalizedHost.startsWith('127.') ||
+    normalizedHost === '169.254.169.254'
+  ) {
+    return {
+      valid: false,
+      reachable: false,
+      scheme: parsed.scheme,
+      host: parsed.host,
+      port: parsed.port,
+      sanitizedUrl: parsed.sanitized,
+      error: 'Loopback and link-local addresses cannot be targeted for remote camera probing (SSRF defense).',
+    };
+  }
+
   const start = Date.now();
 
   return new Promise<RtspStreamProbeResult>((resolve) => {

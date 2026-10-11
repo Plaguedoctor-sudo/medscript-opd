@@ -66,7 +66,7 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
     status: 'SUCCESS',
   });
 
-  const [patientPrescriptions, patientAdmissions, patientLabReports] = await Promise.all([
+  const [patientPrescriptions, patientAdmissions, patientLabReports, clinicSettingsData] = await Promise.all([
     db.query.prescriptions.findMany({
       where: eq(prescriptions.patientId, patientId),
       orderBy: [desc(prescriptions.createdAt)],
@@ -79,6 +79,7 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
       where: eq(labReports.patientId, patientId),
       orderBy: [desc(labReports.createdAt)],
     }),
+    db.query.clinicSettings.findFirst(),
   ]);
 
   const typedPatient = patient as Patient;
@@ -123,7 +124,7 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
                 </Button>
               }
             />
-            <PatientCertificatesButton patient={typedPatient} settings={null} />
+            <PatientCertificatesButton patient={typedPatient} settings={clinicSettingsData} />
             {(role === 'admin_doctor' || role === 'doctor') && (
               <Link href={`/prescription/new?patientId=${typedPatient.id}`}>
                 <Button size="sm" className="gap-1.5 shadow-xs">

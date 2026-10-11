@@ -10,7 +10,7 @@ import {
   runMilitarySecurityDrill,
   runThreatHuntingScan,
 } from '@/lib/military-sentinel';
-import { runMilitaryFleetIntegritySweep } from '@/lib/military-crypto';
+import { runMilitaryFleetIntegritySweep, sealAllUnsealedRecords } from '@/lib/military-crypto';
 import { DefconLevel, DefconThreatStatus, QuarantinedIpRecord, FleetIntegrityReport, ThreatHuntingReport } from '@/types';
 import { revalidatePath } from 'next/cache';
 
@@ -80,5 +80,18 @@ export async function runSecurityDrillAction(
   const result = await runMilitarySecurityDrill(drillType);
   revalidatePath('/settings');
   return result;
+}
+
+export async function sealAllLegacyRecordsAction(): Promise<{
+  success: boolean;
+  sealedLabs: number;
+  sealedEmar: number;
+  sealedHandovers: number;
+  sealedPrescriptions: number;
+}> {
+  await requireRole(['admin_doctor'], '/settings');
+  const counts = await sealAllUnsealedRecords();
+  revalidatePath('/settings');
+  return { success: true, ...counts };
 }
 
