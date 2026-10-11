@@ -577,7 +577,10 @@ export async function syncWithPeerNode(
     .prepare('SELECT cluster_secret FROM mesh_nodes WHERE node_id = ?')
     .get(node.nodeId) as { cluster_secret?: string } | undefined;
 
-  const secret = row?.cluster_secret || 'medscript-default-mesh-secret';
+  const secret = row?.cluster_secret?.trim();
+  if (!secret) {
+    throw new Error(`Cannot synchronize with mesh node ${node.nodeId}: No authoritative cluster replication secret configured.`);
+  }
   const signature = signMeshPayload(syncPayload, secret);
 
   const start = Date.now();

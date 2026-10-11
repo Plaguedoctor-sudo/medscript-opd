@@ -22,6 +22,7 @@ export interface BillingSummary {
  * Generate sequential invoice number: INV-YYYYMMDD-0001
  */
 export async function generateInvoiceNo(): Promise<string> {
+  await requirePermission('billing:view');
   const now = new Date();
   const yyyy = now.getFullYear();
   const mm = String(now.getMonth() + 1).padStart(2, '0');

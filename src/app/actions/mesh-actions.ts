@@ -35,6 +35,32 @@ export async function getMeshClusterOverviewAction(): Promise<{
   }
 }
 
+function validateMeshEndpointUrl(endpointUrl: string): { valid: boolean; error?: string } {
+  try {
+    const parsed = new URL(endpointUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return { valid: false, error: 'Mesh endpoint URL must use HTTP or HTTPS protocol.' };
+    }
+    const hostname = parsed.hostname.toLowerCase();
+    // Block dangerous cloud metadata and broadcast endpoints to prevent SSRF (CWE-918)
+    const blockedHosts = [
+      '169.254.169.254', // AWS/GCP/Azure instance metadata
+      'metadata.google.internal',
+      'instance-data',
+      '0.0.0.0',
+    ];
+    if (blockedHosts.includes(hostname)) {
+      return { valid: false, error: `Invalid mesh endpoint: prohibited cloud metadata address '${hostname}'` };
+    }
+    if (hostname.startsWith('fe80:') || hostname === '::') {
+      return { valid: false, error: 'Invalid mesh endpoint: link-local addresses are not permitted.' };
+    }
+    return { valid: true };
+  } catch {
+    return { valid: false, error: 'Malformed mesh endpoint URL provided.' };
+  }
+}
+
 /**
  * Registers or updates a remote clinic branch node in the replication mesh.
  */
@@ -54,6 +80,12 @@ export async function registerMeshNodeAction(nodeData: {
 
   if (!cleanNodeId || !cleanName || !cleanUrl) {
     return { success: false, error: 'Node ID, Name, and Endpoint URL are required.' };
+  }
+
+  // Enforce SSRF and URL validation
+  const urlValidation = validateMeshEndpointUrl(cleanUrl);
+  if (!urlValidation.valid) {
+    return { success: false, error: urlValidation.error };
   }
 
   const local = getLocalNodeIdentity();

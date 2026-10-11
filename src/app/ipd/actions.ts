@@ -63,6 +63,7 @@ export interface IpdSummaryStats {
  * Generate sequential unique IPD Admission Number: IPD-YYYYMMDD-X
  */
 export async function generateIpdAdmissionNumber(): Promise<string> {
+  await requirePermission('ipd:view');
   const now = new Date();
   const yyyymmdd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   const prefix = `IPD-${yyyymmdd}`;
@@ -992,6 +993,7 @@ export async function deleteFluidBalanceAction(
 }
 
 export async function getFluidBalanceRecordsAction(admissionId: number): Promise<FluidBalanceRecord[]> {
+  await requirePermission('ipd:view', `/ipd/${admissionId}`);
   try {
     const rows = sqlite
       .prepare('SELECT * FROM ipd_fluid_balance WHERE admission_id = ? ORDER BY recorded_at DESC, id DESC')

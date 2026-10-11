@@ -39,13 +39,25 @@ export async function getCertificateByIdAction(
   }
 }
 
+import { getClientIp, checkCertificateVerifyRateLimit, recordCertificateVerifyAttempt } from '@/lib/rate-limiter';
+
 export async function verifyCertificateDigitalSealAction(
   certificateNo: string
-): Promise<{ success: boolean; isValid?: boolean; certificate?: MedicalCertificate; error?: string }> {
+): Promise<{ success: boolean; isValid?: boolean; certificate?: Partial<MedicalCertificate>; error?: string }> {
+  const clientIp = await getClientIp();
+  const rateLimit = checkCertificateVerifyRateLimit(clientIp);
+  if (!rateLimit.allowed) {
+    return {
+      success: false,
+      error: `Too many verification requests from this network. Please retry in ${rateLimit.retryAfterSeconds} seconds.`,
+    };
+  }
+  recordCertificateVerifyAttempt(clientIp);
+
   try {
     const cert = sqlite
       .prepare('SELECT * FROM medical_certificates WHERE certificate_no = ?')
-      .get(certificateNo) as (MedicalCertificate & { issued_at: number; digital_seal_hash: string; patient_id: number; doctor_reg_no: string }) | undefined;
+      .get(certificateNo) as (MedicalCertificate & { issued_at: number; digital_seal_hash: string; patient_id: number; doctor_reg_no: string; doctor_name: string; certificate_no: string }) | undefined;
 
     if (!cert) {
       return { success: false, error: 'Certificate not found in authoritative records.' };
@@ -76,10 +88,35 @@ export async function verifyCertificateDigitalSealAction(
     const bufB = Buffer.from(expectedHash, 'utf8');
     const isValid = bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
 
+    // Redact sensitive clinical diagnostic fields for unauthenticated/public QR verifiers (CWE-359 Anti-Harvesting)
+    let user: any = null;
+    try {
+      user = await getCurrentUser();
+    } catch {
+      // Non-request context or test environment
+    }
+    const isAuthorizedStaff = user && (isDoctor(user.role) || user.role === 'nurse' || user.role === 'admin_doctor');
+
+    const issuedAtDate = cert.issuedAt instanceof Date
+      ? cert.issuedAt
+      : new Date(typeof cert.issuedAt === 'number' ? cert.issuedAt : (cert.issued_at || Date.now()));
+
+    const safeCertificate: Partial<MedicalCertificate> = isAuthorizedStaff
+      ? (cert as unknown as MedicalCertificate)
+      : {
+          id: cert.id,
+          certificateNo: cert.certificate_no || cert.certificateNo,
+          type: cert.type,
+          doctorName: cert.doctor_name || cert.doctorName,
+          doctorRegNo: cert.doctor_reg_no || cert.doctorRegNo,
+          issuedAt: issuedAtDate,
+          patientId: 0,
+        };
+
     return {
       success: true,
       isValid,
-      certificate: cert as unknown as MedicalCertificate,
+      certificate: safeCertificate,
     };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Seal verification failed';
@@ -128,14 +165,11 @@ export async function issueMedicalCertificateAction(params: {
   const doctorRegNo = user?.regNumber || settings?.regNumber || 'REG-PENDING';
   const doctorId = user?.id || null;
 
-  // Generate Certificate Number: CERT-YYYYMMDD-XXXX
+  // Generate Cryptographically Unguessable Certificate Number: CERT-YYYYMMDD-XXXXXX (CWE-330 / Anti-Enumeration Hardened)
   const today = new Date();
   const yyyymmdd = today.toISOString().split('T')[0].replace(/-/g, '');
-  const countRow = sqlite
-    .prepare('SELECT COUNT(*) as count FROM medical_certificates WHERE certificate_no LIKE ?')
-    .get(`CERT-${yyyymmdd}-%`) as { count: number } | undefined;
-  const seq = (countRow?.count || 0) + 1;
-  const certificateNo = `CERT-${yyyymmdd}-${String(seq).padStart(3, '0')}`;
+  const entropy = crypto.randomBytes(3).toString('hex').toUpperCase();
+  const certificateNo = `CERT-${yyyymmdd}-${entropy}`;
 
   try {
     const issuedAt = Date.now();

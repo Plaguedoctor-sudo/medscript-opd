@@ -457,3 +457,138 @@ export function recordApkDownloadAttempt(ip: string): void {
   }
 }
 
+/**
+ * Rate limiter for Kiosk Self Check-in (MITRE T1499 / DoS & Queue Flooding Protection)
+ * Max 10 self check-ins per 10 minutes per IP
+ */
+const KIOSK_CHECKIN_MAX = 10;
+const KIOSK_CHECKIN_WINDOW_MS = 10 * 60 * 1000;
+
+export function checkKioskCheckinRateLimit(ip: string): { allowed: boolean; retryAfterSeconds: number } {
+  try {
+    const key = `kiosk_checkin_${ip.trim()}`;
+    const now = Date.now();
+    const entry = sqlite
+      .prepare('SELECT attempts, first_attempt, locked_until FROM rate_limits WHERE key = ?')
+      .get(key) as RateLimitRow | undefined;
+
+    if (!entry) return { allowed: true, retryAfterSeconds: 0 };
+
+    if (entry.locked_until > now) {
+      return { allowed: false, retryAfterSeconds: Math.ceil((entry.locked_until - now) / 1000) };
+    }
+
+    if (now - entry.first_attempt > KIOSK_CHECKIN_WINDOW_MS) {
+      sqlite.prepare('DELETE FROM rate_limits WHERE key = ?').run(key);
+      return { allowed: true, retryAfterSeconds: 0 };
+    }
+
+    if (entry.attempts >= KIOSK_CHECKIN_MAX) {
+      const lockUntil = now + KIOSK_CHECKIN_WINDOW_MS;
+      sqlite.prepare('UPDATE rate_limits SET locked_until = ? WHERE key = ?').run(lockUntil, key);
+      return { allowed: false, retryAfterSeconds: Math.ceil(KIOSK_CHECKIN_WINDOW_MS / 1000) };
+    }
+
+    return { allowed: true, retryAfterSeconds: 0 };
+  } catch {
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+}
+
+export function recordKioskCheckinAttempt(ip: string): void {
+  const key = `kiosk_checkin_${ip.trim()}`;
+  const now = Date.now();
+  try {
+    const entry = sqlite
+      .prepare('SELECT attempts, first_attempt FROM rate_limits WHERE key = ?')
+      .get(key) as RateLimitRow | undefined;
+
+    if (!entry || now - entry.first_attempt > KIOSK_CHECKIN_WINDOW_MS) {
+      sqlite
+        .prepare(`
+          INSERT INTO rate_limits (key, attempts, first_attempt, locked_until)
+          VALUES (?, 1, ?, 0)
+          ON CONFLICT(key) DO UPDATE SET
+            attempts = 1,
+            first_attempt = excluded.first_attempt,
+            locked_until = 0
+        `)
+        .run(key, now);
+    } else {
+      sqlite
+        .prepare('UPDATE rate_limits SET attempts = attempts + 1 WHERE key = ?')
+        .run(key);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+/**
+ * Rate limiter for Certificate Digital Seal Verification (CWE-359 / Anti-Scraping Protection)
+ * Max 30 verifications per 10 minutes per IP
+ */
+const CERT_VERIFY_MAX = 30;
+const CERT_VERIFY_WINDOW_MS = 10 * 60 * 1000;
+
+export function checkCertificateVerifyRateLimit(ip: string): { allowed: boolean; retryAfterSeconds: number } {
+  try {
+    const key = `cert_verify_${ip.trim()}`;
+    const now = Date.now();
+    const entry = sqlite
+      .prepare('SELECT attempts, first_attempt, locked_until FROM rate_limits WHERE key = ?')
+      .get(key) as RateLimitRow | undefined;
+
+    if (!entry) return { allowed: true, retryAfterSeconds: 0 };
+
+    if (entry.locked_until > now) {
+      return { allowed: false, retryAfterSeconds: Math.ceil((entry.locked_until - now) / 1000) };
+    }
+
+    if (now - entry.first_attempt > CERT_VERIFY_WINDOW_MS) {
+      sqlite.prepare('DELETE FROM rate_limits WHERE key = ?').run(key);
+      return { allowed: true, retryAfterSeconds: 0 };
+    }
+
+    if (entry.attempts >= CERT_VERIFY_MAX) {
+      const lockUntil = now + CERT_VERIFY_WINDOW_MS;
+      sqlite.prepare('UPDATE rate_limits SET locked_until = ? WHERE key = ?').run(lockUntil, key);
+      return { allowed: false, retryAfterSeconds: Math.ceil(CERT_VERIFY_WINDOW_MS / 1000) };
+    }
+
+    return { allowed: true, retryAfterSeconds: 0 };
+  } catch {
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+}
+
+export function recordCertificateVerifyAttempt(ip: string): void {
+  const key = `cert_verify_${ip.trim()}`;
+  const now = Date.now();
+  try {
+    const entry = sqlite
+      .prepare('SELECT attempts, first_attempt FROM rate_limits WHERE key = ?')
+      .get(key) as RateLimitRow | undefined;
+
+    if (!entry || now - entry.first_attempt > CERT_VERIFY_WINDOW_MS) {
+      sqlite
+        .prepare(`
+          INSERT INTO rate_limits (key, attempts, first_attempt, locked_until)
+          VALUES (?, 1, ?, 0)
+          ON CONFLICT(key) DO UPDATE SET
+            attempts = 1,
+            first_attempt = excluded.first_attempt,
+            locked_until = 0
+        `)
+        .run(key, now);
+    } else {
+      sqlite
+        .prepare('UPDATE rate_limits SET attempts = attempts + 1 WHERE key = ?')
+        .run(key);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+
