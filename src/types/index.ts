@@ -603,7 +603,21 @@ export interface PatientDocument {
   uploadedAt?: Date | null;
 }
 
-export type MedicalCertificateType = 'FITNESS' | 'LEAVE' | 'REFERRAL';
+export type MedicalCertificateType =
+  | 'UNDER_TREATMENT'
+  | 'FITNESS'
+  | 'LEAVE'
+  | 'REFERRAL'
+  | 'DISABILITY'
+  | 'VACCINATION'
+  | 'CAUSE_OF_DEATH'
+  | 'BIRTH'
+  | 'CONFINEMENT'
+  | 'TRAVEL_FITNESS'
+  | 'EXEMPTION'
+  | 'MENTAL_FITNESS'
+  | 'INJURY_REPORT'
+  | 'AGE_ESTIMATION';
 
 export interface MedicalCertificate {
   id: number;
@@ -619,7 +633,17 @@ export interface MedicalCertificate {
   restDays?: number | null;
   referralHospital?: string | null;
   referralSpecialist?: string | null;
+  treatmentDetails?: string | null;
+  identificationMarks?: string | null;
+  purpose?: string | null;
+  fitnessStatus?: string | null;
+  vaccineDetails?: string | null;
+  disabilityPercentage?: number | null;
+  causeOfDeathPrimary?: string | null;
+  causeOfDeathSecondary?: string | null;
+  dateTimeOfEvent?: string | null;
   remarks?: string | null;
+  extraData?: string | null;
   digitalSealHash?: string | null;
   issuedAt?: Date | null;
 }

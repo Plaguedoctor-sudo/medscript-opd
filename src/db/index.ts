@@ -1227,6 +1227,25 @@ try {
 } catch {
   // Column already exists
 }
+const medicalCertColumns = [
+  'treatment_details TEXT',
+  'identification_marks TEXT',
+  'purpose TEXT',
+  'fitness_status TEXT',
+  'vaccine_details TEXT',
+  'disability_percentage INTEGER',
+  'cause_of_death_primary TEXT',
+  'cause_of_death_secondary TEXT',
+  'date_time_of_event TEXT',
+  'extra_data TEXT',
+];
+for (const col of medicalCertColumns) {
+  try {
+    sqlite.exec(`ALTER TABLE medical_certificates ADD COLUMN ${col};`);
+  } catch {
+    // Column already exists
+  }
+}
 try {
   sqlite.exec('ALTER TABLE staff_users ADD COLUMN sessions_revoked_before INTEGER;');
 } catch {
@@ -1408,14 +1427,25 @@ try {
       doctor_id INTEGER,
       doctor_name TEXT NOT NULL,
       doctor_reg_no TEXT,
-      type TEXT NOT NULL DEFAULT 'FITNESS',
+      type TEXT NOT NULL DEFAULT 'UNDER_TREATMENT',
       diagnosis TEXT,
       start_date TEXT,
       end_date TEXT,
       rest_days INTEGER,
       referral_hospital TEXT,
       referral_specialist TEXT,
+      treatment_details TEXT,
+      identification_marks TEXT,
+      purpose TEXT,
+      fitness_status TEXT,
+      vaccine_details TEXT,
+      disability_percentage INTEGER,
+      cause_of_death_primary TEXT,
+      cause_of_death_secondary TEXT,
+      date_time_of_event TEXT,
       remarks TEXT,
+      extra_data TEXT,
+      digital_seal_hash TEXT,
       issued_at INTEGER
     );
 

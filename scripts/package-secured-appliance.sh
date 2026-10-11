@@ -59,6 +59,11 @@ if [ -d "certificates" ]; then
   cp -r certificates/* "$APPLIANCE_DIR/certificates/" 2>/dev/null || true
 fi
 
+# Mandatory: Overwrite standalone server.js with MedScript hardened military defense gateway
+cp "$ROOT_DIR/server.js" "$APPLIANCE_DIR/server.js"
+mkdir -p "$APPLIANCE_DIR/scripts"
+cp "$ROOT_DIR/scripts/generate-ssl.sh" "$APPLIANCE_DIR/scripts/" 2>/dev/null || true
+
 # Remove any stray source or development files from payload
 find "$APPLIANCE_DIR" -type f -name "*.ts" -delete
 find "$APPLIANCE_DIR" -type f -name "*.tsx" -delete
