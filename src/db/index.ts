@@ -914,6 +914,89 @@ sqlite.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_referral_patient ON specialist_referral_letters(patient_id);
+
+  -- Hospital Material, Drug, IV & Surgical Requirement Indents
+  CREATE TABLE IF NOT EXISTS hospital_material_requisitions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    indent_no TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    recipient_type TEXT NOT NULL DEFAULT 'PHARMACY_AGENCY',
+    recipient_name TEXT NOT NULL,
+    recipient_contact TEXT,
+    recipient_address TEXT,
+    category TEXT NOT NULL DEFAULT 'ALL',
+    priority TEXT NOT NULL DEFAULT 'ROUTINE',
+    department TEXT NOT NULL DEFAULT 'CENTRAL_PHARMACY',
+    items_json TEXT NOT NULL,
+    total_estimated_amount REAL NOT NULL DEFAULT 0,
+    required_by_date TEXT,
+    status TEXT NOT NULL DEFAULT 'DRAFT',
+    notes_and_terms TEXT,
+    digital_seal_hash TEXT,
+    requested_by_name TEXT NOT NULL,
+    requested_by_role TEXT NOT NULL,
+    approved_by_name TEXT,
+    approved_at INTEGER,
+    issued_at INTEGER,
+    received_date TEXT,
+    created_at INTEGER,
+    updated_at INTEGER
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_mat_req_indent_no ON hospital_material_requisitions(indent_no);
+  CREATE INDEX IF NOT EXISTS idx_mat_req_status ON hospital_material_requisitions(status);
+  CREATE INDEX IF NOT EXISTS idx_mat_req_recipient ON hospital_material_requisitions(recipient_name);
+
+  -- Hospital Cash & Account Expense Vouchers
+  CREATE TABLE IF NOT EXISTS hospital_cash_expenses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    voucher_no TEXT NOT NULL UNIQUE,
+    expense_date TEXT NOT NULL,
+    category TEXT NOT NULL,
+    description TEXT NOT NULL,
+    amount REAL NOT NULL,
+    payment_method TEXT NOT NULL DEFAULT 'Cash',
+    paid_to TEXT NOT NULL,
+    approved_by TEXT NOT NULL,
+    receipt_ref TEXT,
+    created_at INTEGER
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_expenses_date ON hospital_cash_expenses(expense_date);
+  CREATE INDEX IF NOT EXISTS idx_expenses_category ON hospital_cash_expenses(category);
+
+  -- Daily Operations, Flow & Financial Audit Daybook Closures
+  CREATE TABLE IF NOT EXISTS hospital_daybook_closures (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    closure_date TEXT NOT NULL UNIQUE,
+    opening_cash REAL NOT NULL DEFAULT 0,
+    cash_inflow REAL NOT NULL DEFAULT 0,
+    upi_inflow REAL NOT NULL DEFAULT 0,
+    card_inflow REAL NOT NULL DEFAULT 0,
+    total_revenue REAL NOT NULL DEFAULT 0,
+    total_cogs REAL NOT NULL DEFAULT 0,
+    gross_trading_gain REAL NOT NULL DEFAULT 0,
+    expired_loss REAL NOT NULL DEFAULT 0,
+    damaged_loss REAL NOT NULL DEFAULT 0,
+    total_expenses REAL NOT NULL DEFAULT 0,
+    net_day_gain REAL NOT NULL DEFAULT 0,
+    expected_closing_cash REAL NOT NULL DEFAULT 0,
+    actual_cash_counted REAL NOT NULL DEFAULT 0,
+    cash_variance REAL NOT NULL DEFAULT 0,
+    items_inwarded_count INTEGER NOT NULL DEFAULT 0,
+    items_dispatched_count INTEGER NOT NULL DEFAULT 0,
+    items_consumed_count INTEGER NOT NULL DEFAULT 0,
+    items_wasted_count INTEGER NOT NULL DEFAULT 0,
+    closure_status TEXT NOT NULL DEFAULT 'VERIFIED_CLOSED',
+    digital_seal_hash TEXT NOT NULL,
+    audited_by_name TEXT NOT NULL,
+    audited_by_role TEXT NOT NULL,
+    notes TEXT,
+    closed_at INTEGER,
+    created_at INTEGER
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_daybook_closure_date ON hospital_daybook_closures(closure_date);
 `);
 
 // Note: Hardcoded default staff accounts and demo passwords have been permanently eliminated (CWE-798 / CWE-1188 compliance).
@@ -1980,5 +2063,94 @@ try {
   sqlite.prepare("UPDATE patients SET allergies = 'Penicillins, Cephalosporins', blood_group = 'A+', abha_address = 'ramesh.sharma@abdm' WHERE id = 8 AND (allergies IS NULL OR allergies = '')").run();
   sqlite.prepare("UPDATE patients SET allergies = 'NSAIDs (Diclofenac/Ibuprofen)', blood_group = 'O+', abha_address = 'sunita.v@abdm' WHERE id = 7 AND (allergies IS NULL OR allergies = '')").run();
 } catch {}
+
+// Auto-seed default hospital material requirement indents (Drugs, IV Fluids & Surgical Materials)
+try {
+  const reqCount = sqlite.prepare('SELECT COUNT(*) as count FROM hospital_material_requisitions').get() as { count: number } | undefined;
+  if (!reqCount || reqCount.count === 0) {
+    const insertReq = sqlite.prepare(`
+      INSERT INTO hospital_material_requisitions (
+        indent_no, title, recipient_type, recipient_name, recipient_contact, recipient_address,
+        category, priority, department, items_json, total_estimated_amount, required_by_date,
+        status, notes_and_terms, digital_seal_hash, requested_by_name, requested_by_role,
+        approved_by_name, approved_at, issued_at, received_date, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const now = Date.now();
+    const today = new Date().toISOString().split('T')[0];
+    const targetDate = new Date(now + 3 * 86400 * 1000).toISOString().split('T')[0];
+
+    const items1 = [
+      { id: 'item-1', name: 'IV Ringer Lactate 500ml', category: 'IV_FLUID', genericName: 'Compound Sodium Lactate IP', preferredBrand: 'Baxter / Otsuka', packSpecification: '500ml FFS Bottle (Box of 24)', quantityRequired: 120, unit: 'Bottles', currentStock: 62, estimatedUnitPrice: 32, totalEstimatedPrice: 3840, urgencyReason: 'High IPD consumption' },
+      { id: 'item-2', name: 'IV Normal Saline 0.9% 500ml', category: 'IV_FLUID', genericName: 'Sodium Chloride 0.9% IP', preferredBrand: 'Baxter / Otsuka', packSpecification: '500ml FFS Bottle (Box of 24)', quantityRequired: 150, unit: 'Bottles', currentStock: 70, estimatedUnitPrice: 28, totalEstimatedPrice: 4200, urgencyReason: 'Emergency & OT buffer' },
+      { id: 'item-3', name: 'Inj Ceftriaxone 1g', category: 'DRUG', genericName: 'Ceftriaxone Sodium Sterile IP', preferredBrand: 'Monocef 1g (Aristo)', packSpecification: 'Vial with WFI (Pack of 10)', quantityRequired: 75, unit: 'Vials', currentStock: 50, estimatedUnitPrice: 35, totalEstimatedPrice: 2625, urgencyReason: 'First-line antibiotic' },
+      { id: 'item-4', name: 'Inj Pantoprazole 40mg IV', category: 'DRUG', genericName: 'Pantoprazole Sodium for Inj', preferredBrand: 'Pantocid IV (Sun Pharma)', packSpecification: 'Vial with solvent (Pack of 10)', quantityRequired: 60, unit: 'Vials', currentStock: 38, estimatedUnitPrice: 28, totalEstimatedPrice: 1680, urgencyReason: 'ICU & IPD daily rounds' },
+      { id: 'item-5', name: 'Inj Ondansetron 4mg/2ml', category: 'DRUG', genericName: 'Ondansetron Hydrochloride', preferredBrand: 'Emeset 2ml (Cipla)', packSpecification: 'Ampoules 2ml (Tray of 10)', quantityRequired: 60, unit: 'Ampoules', currentStock: 45, estimatedUnitPrice: 8.5, totalEstimatedPrice: 510, urgencyReason: 'Post-op antiemetic' },
+    ];
+
+    const items2 = [
+      { id: 'item-201', name: 'IV Cannula 20G (Pink) with Port', category: 'SURGICAL_MATERIAL', genericName: 'PTFE I.V. Cannula 20G', preferredBrand: 'Venflon (BD)', packSpecification: 'Box of 50 Pcs', quantityRequired: 150, unit: 'Pcs', currentStock: 110, estimatedUnitPrice: 18, totalEstimatedPrice: 2700, urgencyReason: 'Adult IV access' },
+      { id: 'item-202', name: 'Disposable Syringes 5ml with 24G Needle', category: 'SURGICAL_MATERIAL', genericName: 'Hypodermic Syringe with Needle', preferredBrand: 'Dispovan (HMD)', packSpecification: 'Box of 100 Pcs', quantityRequired: 400, unit: 'Pcs', currentStock: 350, estimatedUnitPrice: 3.5, totalEstimatedPrice: 1400, urgencyReason: 'Daily medication rounds' },
+      { id: 'item-203', name: 'IV Infusion Set (Macro Drip)', category: 'SURGICAL_MATERIAL', genericName: 'Infusion Set with Air Vent & 15 Micron Filter', preferredBrand: 'Romsons / HMD', packSpecification: 'Pack of 25 Sets', quantityRequired: 120, unit: 'Sets', currentStock: 40, estimatedUnitPrice: 22, totalEstimatedPrice: 2640, urgencyReason: 'Critical infusion lines' },
+      { id: 'item-204', name: 'Sterile Gauze Swabs 10cm x 10cm', category: 'SURGICAL_MATERIAL', genericName: '100% Cotton 12-ply Gauze', preferredBrand: 'MedGauze Pack', packSpecification: 'Pack of 100 Pcs', quantityRequired: 25, unit: 'Packs', currentStock: 18, estimatedUnitPrice: 45, totalEstimatedPrice: 1125, urgencyReason: 'OT dressing and trauma care' },
+      { id: 'item-205', name: 'Foley Balloon Catheter 16Fr (2-way Silicone)', category: 'SURGICAL_MATERIAL', genericName: 'Indwelling Foley Catheter', preferredBrand: 'Romsons Uro-Cath', packSpecification: 'Box of 10 Pcs', quantityRequired: 30, unit: 'Pcs', currentStock: 8, estimatedUnitPrice: 85, totalEstimatedPrice: 2550, urgencyReason: 'ICU & Post-op bladder catheterization' },
+    ];
+
+    insertReq.run(
+      'REQ-2026-1001',
+      'Urgent Bulk IV Fluids & Inpatient Critical Injections Indent',
+      'PHARMACY_AGENCY',
+      'Apex Bulk Pharma & Surgical Agencies',
+      '+91 98220 55441 | sales@apexpharmaagency.com',
+      'Wholesale Market Yard, Plot 42-B, Central Medical Complex, Pune 411001. GSTIN: 27AABCA1234F1Z8',
+      'MIXED',
+      'URGENT',
+      'CENTRAL_PHARMACY',
+      JSON.stringify(items1),
+      12855,
+      targetDate,
+      'ISSUED',
+      '1. Minimum 18 months remaining shelf life required on all batches.\n2. Cold-chain thermolabile injectables must be delivered with calibrated ice packs.\n3. Include Manufacturer Certificate of Analysis (CoA) with delivery invoice.\n4. Payment terms: 30 days post-inspection.',
+      'f9b7c841a0293d8e5712e09b33a1cc44d0187e1a3bc88319f6a73c1d9b3e9a11',
+      'Hospital Store Manager',
+      'manager',
+      'Dr. Nitin Sonare',
+      now - 3600000,
+      now - 3600000,
+      null,
+      now - 86400000,
+      now - 3600000
+    );
+
+    insertReq.run(
+      'REQ-2026-1002',
+      'Operation Theatre & Inpatient Surgical Consumables & Catheters Indent',
+      'BULK_SELLER',
+      'National Med-Surg Wholesale Distributors',
+      '+91 94221 88990 | orders@nationalsurg.in',
+      'Industrial Logistics Estate, Shed 12, Mumbai-Pune Expressway, Pune 411028. DL: MH-PZ1-20918',
+      'SURGICAL_MATERIALS',
+      'ROUTINE',
+      'OPERATION_THEATRE',
+      JSON.stringify(items2),
+      10415,
+      targetDate,
+      'APPROVED',
+      '1. All products must be EO (Ethylene Oxide) sterilized with intact peel-packs.\n2. Standard hospital packaging with Barcode / Lot numbering.\n3. Delivery to Central Store CSSD Bay.',
+      'e1c841b9a73c1d9b3e9a11f9b7c841a0293d8e5712e09b33a1cc44d0187e1a3b',
+      'Hospital Store Manager',
+      'manager',
+      'Dr. Nitin Sonare',
+      now - 7200000,
+      null,
+      null,
+      now - 172800000,
+      now - 7200000
+    );
+  }
+} catch (matReqErr) {
+  console.error('Failed to auto-seed material requisitions:', matReqErr);
+}
 
 export const db = drizzle(sqlite, { schema });
