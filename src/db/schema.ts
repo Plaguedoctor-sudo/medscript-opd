@@ -1336,4 +1336,87 @@ export const specialistReferralLetters = sqliteTable("specialist_referral_letter
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 
+// ==========================================
+// Official Hospital Material, Drug, IV & Surgical Requirement Indents
+// ==========================================
+
+export const hospitalMaterialRequisitions = sqliteTable("hospital_material_requisitions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  indentNo: text("indent_no").notNull().unique(), // e.g. "REQ-2026-1048"
+  title: text("title").notNull(),
+  recipientType: text("recipient_type").notNull().default("PHARMACY_AGENCY"), // 'PHARMACY_AGENCY' | 'BULK_SELLER' | 'HOSPITAL_SUPPLY' | 'MANUFACTURER' | 'OTHER'
+  recipientName: text("recipient_name").notNull(),
+  recipientContact: text("recipient_contact"),
+  recipientAddress: text("recipient_address"),
+  category: text("category").notNull().default("ALL"), // 'ALL' | 'DRUGS' | 'IV_FLUIDS' | 'SURGICAL_MATERIALS' | 'MIXED'
+  priority: text("priority").notNull().default("ROUTINE"), // 'ROUTINE' | 'URGENT' | 'CRITICAL_EMERGENCY'
+  department: text("department").notNull().default("CENTRAL_PHARMACY"), // 'CENTRAL_PHARMACY' | 'OPERATION_THEATRE' | 'ICU_EMERGENCY' | 'IPD_WARD' | 'OPD' | 'GENERAL_STORE'
+  itemsJson: text("items_json").notNull(), // JSON string of RequisitionMaterialItem[]
+  totalEstimatedAmount: real("total_estimated_amount").notNull().default(0),
+  requiredByDate: text("required_by_date"), // YYYY-MM-DD
+  status: text("status").notNull().default("DRAFT"), // 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'ISSUED' | 'SENT_TO_SELLER' | 'PARTIALLY_RECEIVED' | 'FULFILLED' | 'CANCELLED'
+  notesAndTerms: text("notes_and_terms"),
+  digitalSealHash: text("digital_seal_hash"),
+  requestedByName: text("requested_by_name").notNull(),
+  requestedByRole: text("requested_by_role").notNull(),
+  approvedByName: text("approved_by_name"),
+  approvedAt: integer("approved_at", { mode: "timestamp" }),
+  issuedAt: integer("issued_at", { mode: "timestamp" }),
+  receivedDate: text("received_date"), // YYYY-MM-DD
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+// ==========================================
+// Hospital Cash & Account Expense Vouchers
+// ==========================================
+
+export const hospitalCashExpenses = sqliteTable("hospital_cash_expenses", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  voucherNo: text("voucher_no").notNull().unique(), // e.g. "EXP-2026-1001"
+  expenseDate: text("expense_date").notNull(), // YYYY-MM-DD
+  category: text("category").notNull(), // 'VENDOR_PAYMENT' | 'MEDICAL_GAS_OXYGEN' | 'EQUIPMENT_REPAIR' | 'HOUSEKEEPING' | 'STAFF_PETTY_CASH' | 'PATIENT_REFUND' | 'OTHER'
+  description: text("description").notNull(),
+  amount: real("amount").notNull(),
+  paymentMethod: text("payment_method").notNull().default("Cash"), // 'Cash' | 'UPI' | 'Bank Transfer'
+  paidTo: text("paid_to").notNull(),
+  approvedBy: text("approved_by").notNull(),
+  receiptRef: text("receipt_ref"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+// ==========================================
+// Daily Operations, Flow & Financial Audit Daybook Closures
+// ==========================================
+
+export const hospitalDaybookClosures = sqliteTable("hospital_daybook_closures", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  closureDate: text("closure_date").notNull().unique(), // YYYY-MM-DD
+  openingCash: real("opening_cash").notNull().default(0),
+  cashInflow: real("cash_inflow").notNull().default(0),
+  upiInflow: real("upi_inflow").notNull().default(0),
+  cardInflow: real("card_inflow").notNull().default(0),
+  totalRevenue: real("total_revenue").notNull().default(0),
+  totalCogs: real("total_cogs").notNull().default(0),
+  grossTradingGain: real("gross_trading_gain").notNull().default(0),
+  expiredLoss: real("expired_loss").notNull().default(0),
+  damagedLoss: real("damaged_loss").notNull().default(0),
+  totalExpenses: real("total_expenses").notNull().default(0),
+  netDayGain: real("net_day_gain").notNull().default(0),
+  expectedClosingCash: real("expected_closing_cash").notNull().default(0),
+  actualCashCounted: real("actual_cash_counted").notNull().default(0),
+  cashVariance: real("cash_variance").notNull().default(0),
+  itemsInwardedCount: integer("items_inwarded_count").notNull().default(0),
+  itemsDispatchedCount: integer("items_dispatched_count").notNull().default(0),
+  itemsConsumedCount: integer("items_consumed_count").notNull().default(0),
+  itemsWastedCount: integer("items_wasted_count").notNull().default(0),
+  closureStatus: text("closure_status").notNull().default("VERIFIED_CLOSED"),
+  digitalSealHash: text("digital_seal_hash").notNull(),
+  auditedByName: text("audited_by_name").notNull(),
+  auditedByRole: text("audited_by_role").notNull(),
+  notes: text("notes"),
+  closedAt: integer("closed_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
 

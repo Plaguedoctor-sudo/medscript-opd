@@ -1246,3 +1246,204 @@ export interface SpecialistReferralLetter {
   reasonForReferral: string;
   digitalSeal: string;
 }
+
+// ==========================================
+// Official Hospital Material, Drug, IV & Surgical Requirement Indent Types
+// ==========================================
+
+export type RequisitionItemCategory = 'DRUG' | 'IV_FLUID' | 'SURGICAL_MATERIAL' | 'OTHER';
+
+export type RequisitionRecipientType =
+  | 'PHARMACY_AGENCY'
+  | 'BULK_SELLER'
+  | 'HOSPITAL_SUPPLY'
+  | 'MANUFACTURER'
+  | 'OTHER';
+
+export type RequisitionPriority = 'ROUTINE' | 'URGENT' | 'CRITICAL_EMERGENCY';
+
+export type RequisitionStatus =
+  | 'DRAFT'
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'ISSUED'
+  | 'SENT_TO_SELLER'
+  | 'PARTIALLY_RECEIVED'
+  | 'FULFILLED'
+  | 'CANCELLED';
+
+export type RequisitionDepartment =
+  | 'CENTRAL_PHARMACY'
+  | 'OPERATION_THEATRE'
+  | 'ICU_EMERGENCY'
+  | 'IPD_WARD'
+  | 'OPD'
+  | 'GENERAL_STORE';
+
+export interface RequisitionMaterialItem {
+  id: string; // unique item id
+  name: string; // e.g. "Inj Ceftriaxone 1g", "IV Ringer Lactate 500ml", "Venflon 20G IV Cannula"
+  category: RequisitionItemCategory;
+  genericName?: string;
+  preferredBrand?: string; // e.g. "Baxter / Otsuka", "BD", "Cipla"
+  packSpecification?: string; // e.g. "Box of 100", "500ml Bottle", "Vial"
+  quantityRequired: number;
+  unit: string; // e.g. "Bottles", "Strips", "Boxes", "Vials", "Pcs"
+  currentStock?: number;
+  estimatedUnitPrice?: number;
+  totalEstimatedPrice?: number;
+  urgencyReason?: string;
+  receivedQuantity?: number;
+  batchNoReceived?: string;
+  expiryDateReceived?: string;
+}
+
+export interface HospitalMaterialRequisition {
+  id: number;
+  indentNo: string; // e.g. "REQ-2026-1048"
+  title: string;
+  recipientType: RequisitionRecipientType;
+  recipientName: string;
+  recipientContact?: string | null;
+  recipientAddress?: string | null;
+  category: 'ALL' | 'DRUGS' | 'IV_FLUIDS' | 'SURGICAL_MATERIALS' | 'MIXED';
+  priority: RequisitionPriority;
+  department: RequisitionDepartment;
+  itemsJson: string; // JSON of RequisitionMaterialItem[]
+  items?: RequisitionMaterialItem[];
+  totalEstimatedAmount: number;
+  requiredByDate?: string | null;
+  status: RequisitionStatus;
+  notesAndTerms?: string | null;
+  digitalSealHash?: string | null;
+  requestedByName: string;
+  requestedByRole: string;
+  approvedByName?: string | null;
+  approvedAt?: Date | null;
+  issuedAt?: Date | null;
+  receivedDate?: string | null;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+}
+
+// ==========================================
+// Daily Operations Flow, Gain/Loss & Financial Audit Types
+// ==========================================
+
+export type HospitalExpenseCategory =
+  | 'VENDOR_PAYMENT'
+  | 'MEDICAL_GAS_OXYGEN'
+  | 'EQUIPMENT_REPAIR'
+  | 'HOUSEKEEPING'
+  | 'STAFF_PETTY_CASH'
+  | 'PATIENT_REFUND'
+  | 'OTHER';
+
+export interface HospitalCashExpense {
+  id: number;
+  voucherNo: string;
+  expenseDate: string; // YYYY-MM-DD
+  category: HospitalExpenseCategory;
+  description: string;
+  amount: number;
+  paymentMethod: 'Cash' | 'UPI' | 'Bank Transfer';
+  paidTo: string;
+  approvedBy: string;
+  receiptRef?: string | null;
+  createdAt?: Date | null;
+}
+
+export interface MaterialFlowItem {
+  name: string;
+  category: string;
+  quantity: number;
+  unit: string;
+  type: 'INWARD' | 'DISPATCHED' | 'CONSUMED' | 'WASTED';
+  detail: string; // e.g. "Dispatched to OT", "Prescription Dispensed", "Batch BT-1002"
+  costValuation?: number;
+}
+
+export interface DailyFlowSummary {
+  date: string;
+  totalInwardCount: number;
+  totalDispatchedCount: number;
+  totalConsumedCount: number;
+  totalWastedCount: number;
+  inwardItems: MaterialFlowItem[];
+  dispatchedItems: MaterialFlowItem[];
+  consumedItems: MaterialFlowItem[];
+  wastedItems: MaterialFlowItem[];
+}
+
+export interface DailyGainLossSummary {
+  date: string;
+  totalRevenue: number;
+  consultationRevenue: number;
+  pharmacyRevenue: number;
+  ipdRevenue: number;
+  totalCogs: number; // Cost of goods sold / dispensed
+  grossTradingGain: number; // Revenue - COGS
+  expiredLoss: number;
+  damagedLoss: number;
+  totalOperatingExpenses: number;
+  netOperatingGain: number; // Gross Gain - Losses - Expenses
+  profitMarginPercent: number;
+}
+
+export interface MoneyTransactionItem {
+  id: string;
+  time: string;
+  type: 'INFLOW_INVOICE' | 'INFLOW_DEPOSIT' | 'OUTFLOW_EXPENSE';
+  referenceNo: string;
+  entityName: string; // Patient or Payee
+  paymentMethod: 'Cash' | 'UPI' | 'Card' | 'Bank Transfer' | 'Due';
+  amount: number;
+  details: string;
+}
+
+export interface DailyCashbookSummary {
+  date: string;
+  openingCash: number;
+  cashInflow: number;
+  upiInflow: number;
+  cardInflow: number;
+  otherInflow: number;
+  totalInflow: number;
+  cashOutflow: number;
+  digitalOutflow: number;
+  totalOutflow: number;
+  expectedClosingCash: number;
+  actualCashCounted?: number | null;
+  cashVariance?: number | null; // actual - expected
+  transactions: MoneyTransactionItem[];
+}
+
+export interface HospitalDaybookClosure {
+  id: number;
+  closureDate: string;
+  openingCash: number;
+  cashInflow: number;
+  upiInflow: number;
+  cardInflow: number;
+  totalRevenue: number;
+  totalCogs: number;
+  grossTradingGain: number;
+  expiredLoss: number;
+  damagedLoss: number;
+  totalExpenses: number;
+  netDayGain: number;
+  expectedClosingCash: number;
+  actualCashCounted: number;
+  cashVariance: number;
+  itemsInwardedCount: number;
+  itemsDispatchedCount: number;
+  itemsConsumedCount: number;
+  itemsWastedCount: number;
+  closureStatus: 'DRAFT' | 'VERIFIED_CLOSED';
+  digitalSealHash: string;
+  auditedByName: string;
+  auditedByRole: string;
+  notes?: string | null;
+  closedAt?: Date | null;
+  createdAt?: Date | null;
+}

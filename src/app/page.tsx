@@ -27,6 +27,8 @@ import {
   Activity,
   Wrench,
   Cctv,
+  PackagePlus,
+  Layers,
 } from "lucide-react";
 import { DashboardSearch } from "@/components/DashboardSearch";
 import { formatDate } from "@/lib/utils";
@@ -206,6 +208,22 @@ export default async function DashboardPage({
                 <Link href="/manager">
                   <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-blue-700 hover:bg-blue-50">
                     <Wrench className="w-4 h-4 text-blue-600" /> Stores &amp; Assets
+                  </Button>
+                </Link>
+              )}
+              {/* Material Requisitions — manager, admin, doctor, pharmacist */}
+              {(role === 'admin_doctor' || role === 'manager' || role === 'doctor' || role === 'pharmacist') && (
+                <Link href="/requisitions">
+                  <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-indigo-700 hover:bg-indigo-50">
+                    <PackagePlus className="w-4 h-4 text-indigo-600" /> Requisitions
+                  </Button>
+                </Link>
+              )}
+              {/* Operations & Cash Daybook — manager, admin, doctor */}
+              {(role === 'admin_doctor' || role === 'manager' || role === 'doctor') && (
+                <Link href="/daybook">
+                  <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-emerald-700 hover:bg-emerald-50">
+                    <Layers className="w-4 h-4 text-emerald-600" /> Daybook Audit
                   </Button>
                 </Link>
               )}
@@ -582,61 +600,598 @@ export default async function DashboardPage({
           ) : null}
         </div>
 
-        {/* Receptionist Workspace — shown only for receptionist role */}
+        {/* ======================================================== */}
+        {/* ROLE-SPECIFIC WORKSPACE ACTION CARDS                     */}
+        {/* Tailored for each staff member's specific daily function */}
+        {/* ======================================================== */}
+
+        {/* 1. HOSPITAL MANAGER WORKSPACE */}
+        {role === 'manager' && (
+          <div className="mb-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Wrench className="w-4 h-4 text-blue-600" /> Hospital Manager Operations &amp; Stores Workspace
+                </h2>
+                <p className="text-xs text-slate-500">Material Procurement, Asset Maintenance, Stock Flow &amp; Daily Cash Audit</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <Link href="/requisitions" className="block group">
+                <Card className="border-indigo-200 bg-indigo-50/70 hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-indigo-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <PackagePlus className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">Material Requisitions</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-200 text-indigo-900">Procure</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Request bulk drugs, IV fluids &amp; surgical materials</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/daybook" className="block group">
+                <Card className="border-emerald-200 bg-emerald-50/70 hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-emerald-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <Layers className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">Operations Daybook</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-200 text-emerald-900">Audit</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Track stock flow, daily P&amp;L and cash reconciliation</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/manager" className="block group">
+                <Card className="border-blue-200 bg-blue-50/70 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <Wrench className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">Stores &amp; Assets</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-200 text-blue-900">Assets</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Surgical instruments, calibration &amp; maintenance</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/inventory" className="block group">
+                <Card className="border-purple-200 bg-purple-50/70 hover:border-purple-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-purple-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <Pill className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">Pharmacy Stock</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-200 text-purple-900">Stock</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Live inventory, threshold limits &amp; expiring batches</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* 2. PHARMACIST WORKSPACE */}
+        {role === 'pharmacist' && (
+          <div className="mb-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Pill className="w-4 h-4 text-emerald-600" /> Central Pharmacy &amp; Dispensing Workspace
+                </h2>
+                <p className="text-xs text-slate-500">Prescription Dispensing, Live Stock Control, Supply Indents &amp; Usage Ledger</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <Link href="/pharmacy" className="block group">
+                <Card className="border-emerald-200 bg-emerald-50/70 hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-emerald-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <Pill className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">Dispense Station</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-200 text-emerald-900">Live Rx</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Review doctor prescriptions &amp; dispense medicines</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/inventory" className="block group">
+                <Card className="border-purple-200 bg-purple-50/70 hover:border-purple-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-purple-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <Layers className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">Pharmacy Inventory</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-200 text-purple-900">Batches</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Manage stock counts, batch numbers &amp; expiry dates</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/requisitions" className="block group">
+                <Card className="border-indigo-200 bg-indigo-50/70 hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-indigo-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <PackagePlus className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">Material Requisitions</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-200 text-indigo-900">Procure</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Order bulk oral drugs, IV fluids &amp; injectables</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/daybook" className="block group">
+                <Card className="border-teal-200 bg-teal-50/70 hover:border-teal-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-teal-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <Receipt className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">Stock Flow &amp; Usage</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-200 text-teal-900">Usage</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Daily inward stock, patient usage &amp; expired losses</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* 3. DOCTOR WORKSPACE */}
+        {role === 'doctor' && (
+          <div className="mb-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <PlusCircle className="w-4 h-4 text-blue-600" /> Clinical Care &amp; Consultation Workspace
+                </h2>
+                <p className="text-xs text-slate-500">Digital Prescriptions, Inpatient Ward Rounds, ICU Telemetry &amp; OT Material Indents</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
+              <Link href="/prescription/new" className="block group">
+                <Card className="border-blue-200 bg-blue-50/80 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform">
+                      <PlusCircle className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 text-xs">New Consultation</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">Prescribe with drug safety &amp; seal</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/appointments/queue" className="block group">
+                <Card className="border-indigo-200 bg-indigo-50/80 hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform">
+                      <CalendarCheck className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <p className="font-bold text-slate-900 text-xs">OPD Queue</p>
+                        <span className="text-[10px] font-bold text-indigo-700 bg-indigo-100 px-1 rounded">{waitingQueueCount} wait</span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-0.5">Triage status &amp; patient vitals</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/ipd" className="block group">
+                <Card className="border-purple-200 bg-purple-50/80 hover:border-purple-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-purple-600 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform">
+                      <Bed className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <p className="font-bold text-slate-900 text-xs">Inpatient Wards</p>
+                        <span className="text-[10px] font-bold text-purple-700 bg-purple-100 px-1 rounded">{activeIpdAdmissions.length} beds</span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-0.5">Ward rounds &amp; discharge</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/ipd/monitoring" className="block group">
+                <Card className="border-emerald-200 bg-emerald-50/80 hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-emerald-600 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform">
+                      <Activity className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 text-xs">ICU Telemetry</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">Live waveforms &amp; alarms</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/labs" className="block group">
+                <Card className="border-amber-200 bg-amber-50/80 hover:border-amber-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-amber-600 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform">
+                      <FlaskConical className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 text-xs">Diagnostic Labs</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">Blood, pathology &amp; scans</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/requisitions" className="block group">
+                <Card className="border-rose-200 bg-rose-50/80 hover:border-rose-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-rose-600 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform">
+                      <PackagePlus className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 text-xs">OT &amp; Drug Indents</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">Order surgical items &amp; IVs</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* 4. ADMIN DOCTOR WORKSPACE */}
+        {role === 'admin_doctor' && (
+          <div className="mb-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600" /> Hospital Executive &amp; Clinical Administration Desk
+                </h2>
+                <p className="text-xs text-slate-500">Executive Command: Consultations, Bulk Material Indents, Daybook Financial Audit &amp; Stores</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
+              <Link href="/prescription/new" className="block group">
+                <Card className="border-blue-200 bg-blue-50/70 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform">
+                      <PlusCircle className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 text-xs">Consultation Desk</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">New prescription &amp; visits</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/requisitions" className="block group">
+                <Card className="border-indigo-200 bg-indigo-50/70 hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform">
+                      <PackagePlus className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 text-xs">Material Requisitions</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">Bulk procurement &amp; indents</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/daybook" className="block group">
+                <Card className="border-emerald-200 bg-emerald-50/70 hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-emerald-600 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform">
+                      <Layers className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 text-xs">Daybook Audit</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">Daily P&amp;L &amp; cash drawer</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/manager" className="block group">
+                <Card className="border-slate-300 bg-slate-100/70 hover:border-slate-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-slate-700 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform">
+                      <Wrench className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 text-xs">Hospital Assets</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">Equipment &amp; calibration</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/reports" className="block group">
+                <Card className="border-purple-200 bg-purple-50/70 hover:border-purple-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-purple-600 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform">
+                      <BarChart3 className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 text-xs">Analytics &amp; IDSP</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">Disease reporting &amp; ledger</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/settings" className="block group">
+                <Card className="border-amber-200 bg-amber-50/70 hover:border-amber-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-amber-600 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform">
+                      <Settings className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 text-xs">Clinic Security</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">Master passcode &amp; profiles</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* 5. NURSE WORKSPACE */}
+        {role === 'nurse' && (
+          <div className="mb-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-emerald-600" /> Nursing Care &amp; Inpatient Ward Workspace
+                </h2>
+                <p className="text-xs text-slate-500">Inpatient Bed Care, Bedside Telemetry Monitoring, OPD Triage &amp; Specimen Access</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <Link href="/ipd" className="block group">
+                <Card className="border-purple-200 bg-purple-50/70 hover:border-purple-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-purple-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <Bed className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">Inpatient Wards</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-200 text-purple-900">{activeIpdAdmissions.length} Active</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Nursing care, patient vitals &amp; medication schedules</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/ipd/monitoring" className="block group">
+                <Card className="border-emerald-200 bg-emerald-50/70 hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-emerald-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <Activity className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">ICU Telemetry</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-200 text-emerald-900">Live Waveforms</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Monitor multi-parameter bedside monitors &amp; alarms</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/appointments/queue" className="block group">
+                <Card className="border-blue-200 bg-blue-50/70 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <CalendarCheck className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">OPD Triage</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-200 text-blue-900">{waitingQueueCount} Queue</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Record patient vitals (BP, SpO2, Pulse, Temp)</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/labs" className="block group">
+                <Card className="border-indigo-200 bg-indigo-50/70 hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-indigo-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <FlaskConical className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">Lab Specimens</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-200 text-indigo-900">Tests</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Review prescribed tests &amp; specimen collection</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* 6. RECEPTIONIST WORKSPACE */}
         {role === 'receptionist' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-            <Link href="/patients/register" className="block group">
-              <Card className="border-amber-200 bg-amber-50 hover:border-amber-400 hover:shadow-md transition-all cursor-pointer h-full">
-                <CardContent className="pt-5 pb-5 px-5 flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-amber-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <UserPlus className="w-6 h-6 text-white" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-amber-900 text-sm">Register New Patient</p>
-                    <p className="text-xs text-amber-700 mt-0.5">Add name, age, phone, ABHA ID</p>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
-            <Link href="/appointments" className="block group">
-              <Card className="border-blue-200 bg-blue-50 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer h-full">
-                <CardContent className="pt-5 pb-5 px-5 flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-blue-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <CalendarCheck className="w-6 h-6 text-white" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-blue-900 text-sm">OPD Queue</p>
-                    <p className="text-xs text-blue-700 mt-0.5">{waitingQueueCount} waiting · {todayAppointments.length} today</p>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
-            <Link href="/billing" className="block group">
-              <Card className="border-emerald-200 bg-emerald-50 hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer h-full">
-                <CardContent className="pt-5 pb-5 px-5 flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-emerald-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <Receipt className="w-6 h-6 text-white" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-emerald-900 text-sm">Billing</p>
-                    <p className="text-xs text-emerald-700 mt-0.5">Create & manage invoices</p>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
-            <Link href="/cctv" className="block group">
-              <Card className="border-indigo-200 bg-indigo-50 hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer h-full">
-                <CardContent className="pt-5 pb-5 px-5 flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-indigo-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <Cctv className="w-6 h-6 text-white" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-indigo-900 text-sm">CCTV Command Station</p>
-                    <p className="text-xs text-indigo-700 mt-0.5">{cctvStats.onlineCameras} live feeds · Facility safety</p>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
+          <div className="mb-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <UserPlus className="w-4 h-4 text-amber-600" /> Front Desk &amp; Patient Registration Workspace
+                </h2>
+                <p className="text-xs text-slate-500">Patient Intake, OPD Tokens, Cash/UPI Invoicing &amp; Facility Surveillance</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <Link href="/patients/register" className="block group">
+                <Card className="border-amber-200 bg-amber-50 hover:border-amber-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="pt-4 pb-4 px-5 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-amber-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <UserPlus className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-amber-900 text-sm">Register New Patient</p>
+                      <p className="text-xs text-amber-700 mt-0.5">Add name, age, phone, ABHA ID</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/appointments" className="block group">
+                <Card className="border-blue-200 bg-blue-50 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="pt-4 pb-4 px-5 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-blue-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <CalendarCheck className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-blue-900 text-sm">OPD Queue &amp; Tokens</p>
+                      <p className="text-xs text-blue-700 mt-0.5">{waitingQueueCount} waiting · {todayAppointments.length} today</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/billing" className="block group">
+                <Card className="border-emerald-200 bg-emerald-50 hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="pt-4 pb-4 px-5 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-emerald-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <Receipt className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-emerald-900 text-sm">Billing &amp; Invoices</p>
+                      <p className="text-xs text-emerald-700 mt-0.5">Create invoices &amp; collect payments</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/patients" className="block group">
+                <Card className="border-indigo-200 bg-indigo-50 hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="pt-4 pb-4 px-5 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-indigo-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <Users className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-indigo-900 text-sm">Patient Directory</p>
+                      <p className="text-xs text-indigo-700 mt-0.5">Search patient records &amp; history</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* 7. LAB TECHNICIAN WORKSPACE */}
+        {role === 'lab_technician' && (
+          <div className="mb-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <FlaskConical className="w-4 h-4 text-indigo-600" /> Diagnostic Pathology &amp; Laboratory Workspace
+                </h2>
+                <p className="text-xs text-slate-500">Sample Accessioning, Investigation Entry, Report Generation &amp; Security</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <Link href="/labs" className="block group">
+                <Card className="border-indigo-200 bg-indigo-50/70 hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-indigo-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <FlaskConical className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">Lab Workbench</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-200 text-indigo-900">{totalLabReports.length} Reports</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Enter lab findings, blood tests &amp; authorize reports</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/patients" className="block group">
+                <Card className="border-blue-200 bg-blue-50/70 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <Users className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">Patient Files</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-200 text-blue-900">Lookup</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Search patient files &amp; doctor investigation orders</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/cctv" className="block group">
+                <Card className="border-slate-300 bg-slate-50 hover:border-slate-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-slate-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs">
+                      <Cctv className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">Facility Safety</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-800">CCTV</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Monitor laboratory access doors &amp; perimeter feeds</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            </div>
           </div>
         )}
 
