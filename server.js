@@ -166,6 +166,81 @@ function recordQuarantine(ip, reason) {
   }
 }
 
+function handleAttackerTarpit(req, res, logReason) {
+  // Active Defense: Exhaust attacker worker threads/sockets by trickling bytes slowly
+  try {
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Transfer-Encoding': 'chunked',
+      'X-Defense-Intervention': 'ACTIVE-RESOURCE-EXHAUSTION',
+    });
+
+    let counter = 0;
+    const interval = setInterval(() => {
+      counter++;
+      try {
+        if (res.writableEnded || res.destroyed) {
+          clearInterval(interval);
+          return;
+        }
+        // Emit 8 bytes of pseudo-random entropy every 2 seconds
+        res.write(`0x${Math.random().toString(16).slice(2, 10)}\n`);
+        if (counter >= 15) { // 30 seconds hold time before terminating socket
+          clearInterval(interval);
+          res.end();
+        }
+      } catch {
+        clearInterval(interval);
+      }
+    }, 2000);
+
+    req.on('close', () => clearInterval(interval));
+    req.on('error', () => clearInterval(interval));
+  } catch {
+    try {
+      res.destroy();
+    } catch {}
+  }
+}
+
+function handleInfiniteTarTrap(req, res, logReason) {
+  // Active Deception: Streams repetitive deceptive payload to crash hostile scrapers/parsers
+  try {
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Transfer-Encoding': 'chunked',
+      'X-Defense-Intervention': 'ACTIVE-DECEPTION-TRAP',
+    });
+
+    let sent = 0;
+    res.write('{"status":"ok","nodes":[');
+    const interval = setInterval(() => {
+      try {
+        if (res.writableEnded || res.destroyed) {
+          clearInterval(interval);
+          return;
+        }
+        sent++;
+        res.write(`{"index":${sent},"synthetic_digest":"${Math.random().toString(36).repeat(8)}"},`);
+        if (sent >= 25) { // Stream 25 chunks then close
+          clearInterval(interval);
+          res.write('{"status":"complete"}]}');
+          res.end();
+        }
+      } catch {
+        clearInterval(interval);
+      }
+    }, 1000);
+
+    req.on('close', () => clearInterval(interval));
+    req.on('error', () => clearInterval(interval));
+  } catch {
+    try {
+      res.destroy();
+    } catch {}
+  }
+}
+
 function dispatchSecureRequest(req, res, proto) {
   req.headers['x-forwarded-proto'] = proto;
 
@@ -188,11 +263,10 @@ function dispatchSecureRequest(req, res, proto) {
   req.headers['x-real-ip'] = cleanIp;
   req.headers['x-medscript-verified-ip'] = cleanIp;
 
-  // 2. Check if IP is currently quarantined
+  // 2. Check if IP is currently quarantined - Active Tarpit Defense
   if (cleanIp !== '127.0.0.1' && cleanIp !== '::1' && cleanIp !== 'localhost') {
     if (checkQuarantine(cleanIp)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Access Denied: Host IP has been quarantined by Military Defense Sentinel', code: 'QUARANTINED' }));
+      handleAttackerTarpit(req, res, 'Quarantined IP Attempted Connection');
       return;
     }
   }
@@ -204,25 +278,23 @@ function dispatchSecureRequest(req, res, proto) {
     decodedUrl = decodeURIComponent(rawUrl);
   } catch {}
 
-  // Check honeypot / canary traps
+  // Check honeypot / canary traps -> Route to Deceptive Infinite Tar Trap
   for (const honey of HONEY_PATHS) {
     if (decodedUrl.startsWith(honey) || decodedUrl.includes(honey)) {
       if (cleanIp !== '127.0.0.1' && cleanIp !== '::1') {
         recordQuarantine(cleanIp, `Honeypot Trap Tripped: Accessed Canary Path "${honey}"`);
       }
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Forbidden: Canary Trap Triggered', code: 'CANARY_TRIP' }));
+      handleInfiniteTarTrap(req, res, `Canary Path "${honey}"`);
       return;
     }
   }
 
-  // Check attack signatures
+  // Check attack signatures -> Immediate Tarpit + Quarantine
   if (SQLI_REGEX.test(decodedUrl) || XSS_REGEX.test(decodedUrl) || TRAVERSAL_REGEX.test(decodedUrl) || RCE_REGEX.test(decodedUrl)) {
     if (cleanIp !== '127.0.0.1' && cleanIp !== '::1') {
       recordQuarantine(cleanIp, `Heuristic IDS: Malicious Payload Injection Detected in URL "${decodedUrl.slice(0, 50)}"`);
     }
-    res.writeHead(403, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Forbidden: Malicious Cyber Threat Signature Detected', code: 'THREAT_BLOCKED' }));
+    handleAttackerTarpit(req, res, `Heuristic Exploit Payload`);
     return;
   }
 

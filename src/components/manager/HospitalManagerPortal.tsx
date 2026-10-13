@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
+import Link from 'next/link';
 import {
   Wrench,
   Package,
@@ -12,6 +13,8 @@ import {
   Truck,
   ShoppingCart,
   Search,
+  PackagePlus,
+  Layers,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -373,8 +376,20 @@ export function HospitalManagerPortal({
               onClick={() => setIsOrderModalOpen(true)}
               className="gap-1.5 bg-slate-800 hover:bg-slate-700 text-white border-slate-700 text-xs"
             >
-              <ShoppingCart className="w-3.5 h-3.5 text-blue-400" /> Create Purchase Order
+              <ShoppingCart className="w-3.5 h-3.5 text-blue-400" /> Create Asset PO
             </Button>
+            <Link
+              href="/requisitions"
+              className="inline-flex items-center gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs px-3 py-1.5 rounded-md shadow-xs transition-colors"
+            >
+              <PackagePlus className="w-3.5 h-3.5" /> Drug & IV Requirement Indents
+            </Link>
+            <Link
+              href="/daybook"
+              className="inline-flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs px-3 py-1.5 rounded-md shadow-xs transition-colors"
+            >
+              <Layers className="w-3.5 h-3.5" /> Operations & Cash Daybook
+            </Link>
           </div>
         </div>
 
@@ -495,6 +510,28 @@ export function HospitalManagerPortal({
           >
             <Truck className="w-3.5 h-3.5" /> Department Dispatches
           </button>
+
+          <Link
+            href="/requisitions"
+            className="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap bg-indigo-50/70 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300 shadow-2xs"
+          >
+            <PackagePlus className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Drug, IV & Surgical Requisitions</span>
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-indigo-200/80 text-indigo-800 font-mono font-semibold">
+              Official Indents
+            </span>
+          </Link>
+
+          <Link
+            href="/daybook"
+            className="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap bg-emerald-50/70 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 hover:border-emerald-300 shadow-2xs"
+          >
+            <Layers className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Operations & Cash Daybook</span>
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-200/80 text-emerald-800 font-mono font-semibold">
+              Audit
+            </span>
+          </Link>
         </div>
 
         {(activeTab === 'instruments' || activeTab === 'consumables') && (

@@ -6,7 +6,7 @@ import { getBillingSummary } from './actions';
 import { BillingDashboard } from './BillingDashboard';
 import { getSecurityAlerts } from '@/lib/security-engine';
 import Link from 'next/link';
-import { FileText, Users, BarChart3, Settings, Receipt, ChevronLeft, Bed, FlaskConical, CalendarCheck, Pill } from 'lucide-react';
+import { FileText, Users, BarChart3, Settings, Receipt, ChevronLeft, Bed, FlaskConical, CalendarCheck, Pill, Layers } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { UserProfileMenu } from '@/components/UserProfileMenu';
 import { SecurityAlertBell } from '@/components/SecurityAlertBell';
@@ -128,6 +128,11 @@ export default async function BillingPage({
               <Link href="/reports">
                 <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-slate-600">
                   <BarChart3 className="w-4 h-4 text-blue-600" /> Reports
+                </Button>
+              </Link>
+              <Link href="/daybook">
+                <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-emerald-700 hover:bg-emerald-50">
+                  <Layers className="w-4 h-4 text-emerald-600" /> Daybook Audit
                 </Button>
               </Link>
               <Link href="/settings">

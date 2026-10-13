@@ -25,6 +25,8 @@ import {
   Activity,
   Wrench,
   Cctv,
+  PackagePlus,
+  Layers,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { canDo, ROLE_PERMISSIONS } from '@/lib/role-scope';
@@ -406,6 +408,32 @@ export function MobileNavigation({
                     </div>
                     <ChevronRight className="w-4 h-4 text-slate-400" />
                   </Link>
+                )}
+
+                {(showManager || showInventory) && (
+                  <>
+                    <Link
+                      href="/requisitions"
+                      className="flex items-center justify-between p-2.5 rounded-lg text-slate-800 hover:bg-blue-50 font-medium transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <PackagePlus className="w-4 h-4 text-indigo-600" />
+                        <span>Material Requisitions (Drugs & IV)</span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </Link>
+
+                    <Link
+                      href="/daybook"
+                      className="flex items-center justify-between p-2.5 rounded-lg text-slate-800 hover:bg-emerald-50 font-medium transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <Layers className="w-4 h-4 text-emerald-600" />
+                        <span>Operations & Cash Daybook</span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </Link>
+                  </>
                 )}
 
                 {showReports && (
