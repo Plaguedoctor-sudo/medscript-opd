@@ -21,6 +21,7 @@ import { generateConsentDigitalSeal } from "@/lib/consent-security";
 import { generateEmarDoseSeal, generateHandoverSeal } from "@/lib/military-crypto";
 import { sanitizeClinicalText } from "@/lib/phi-sanitizer";
 import { getClientIp } from "@/lib/rate-limiter";
+import { maskStateActorPatient } from "@/lib/state-actor-security";
 import {
   IpdAdmissionWithPatient,
   IpdRound,
@@ -98,7 +99,7 @@ export async function getIpdAdmissions(options: IpdFilterOptions = {}): Promise<
   admissions: IpdAdmissionWithPatient[];
   stats: IpdSummaryStats;
 }> {
-  await requirePermission('ipd:view', '/ipd');
+  const role = await requirePermission('ipd:view', '/ipd');
 
   const conditions = [];
 
@@ -173,8 +174,17 @@ export async function getIpdAdmissions(options: IpdFilterOptions = {}): Promise<
   const totalBeds = STANDARD_WARDS.reduce((acc, w) => acc + w.beds, 0);
   const occupancyRate = totalBeds > 0 ? Math.round((totalAdmitted / totalBeds) * 100) : 0;
 
+  const sanitizedRows = rows.map((r) => {
+    const maskedPatient = maskStateActorPatient(r.patient, role);
+    return {
+      ...r,
+      patient: maskedPatient,
+      ward: maskedPatient.name.startsWith('[CLASSIFIED') ? 'SECURE ENCLAVE' : r.ward,
+    };
+  });
+
   return {
-    admissions: rows as IpdAdmissionWithPatient[],
+    admissions: sanitizedRows as IpdAdmissionWithPatient[],
     stats: {
       totalAdmitted,
       totalDischarged,
