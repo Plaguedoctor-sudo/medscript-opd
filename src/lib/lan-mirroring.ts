@@ -63,10 +63,10 @@ export function computeDatabaseHash(): string {
     // Ignore checkpoint errors if another transaction is writing
   }
 
-  const dbPath = process.env.DATABASE_PATH || path.resolve(process.cwd(), 'sqlite.db');
-  if (!fs.existsSync(dbPath)) return '';
+  const dbPath = process.env.DATABASE_PATH || path.resolve(/*turbopackIgnore: true*/ process.cwd(), 'sqlite.db');
+  if (!fs.existsSync(/*turbopackIgnore: true*/ dbPath)) return '';
 
-  const fileBuffer = fs.readFileSync(dbPath);
+  const fileBuffer = fs.readFileSync(/*turbopackIgnore: true*/ dbPath);
   return crypto.createHash('sha256').update(fileBuffer).digest('hex');
 }
 

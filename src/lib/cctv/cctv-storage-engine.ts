@@ -190,7 +190,7 @@ export async function saveRecordingSegment(data: {
   const config = getCctvStorageConfig();
   const rootDir = path.isAbsolute(config.storagePath)
     ? config.storagePath
-    : path.resolve(process.cwd(), config.storagePath);
+    : path.resolve(/*turbopackIgnore: true*/ process.cwd(), config.storagePath);
 
   if (!fs.existsSync(rootDir)) {
     fs.mkdirSync(rootDir, { recursive: true, mode: 0o700 });
