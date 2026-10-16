@@ -320,7 +320,7 @@ export function applyInboundDeltas(
 
       let resolution: MeshConflictResolution['resolution'] = 'LWW_ACCEPTED';
       let shouldApplyPayload = true;
-      let effectivePayload = { ...delta.payload };
+      const effectivePayload = { ...delta.payload };
 
       if (priorDeltaRow && priorDeltaRow.vector_clock) {
         const priorClock: VectorClock = JSON.parse(priorDeltaRow.vector_clock);

@@ -796,6 +796,40 @@ export interface ThreatHuntingReport {
   findings: ThreatHuntingFinding[];
 }
 
+// ── State-Level Actor & Kinetic Defense Subsystem ──────────────────────────
+export interface StateEnclavePatientRecord {
+  id: number;
+  patientId: number;
+  classification: 'SECRET' | 'TOP_SECRET';
+  compartmentTag: string;
+  aliasCode: string;
+  assignedWard: string;
+  assignedBed: string;
+  attendingCmoId: number;
+  attendingCmoName: string;
+  securityOfficerName?: string | null;
+  deviceLockdownActive: boolean;
+  cctvBlackoutActive: boolean;
+  tpiMandatoryForMeds: boolean;
+  status: 'ACTIVE' | 'DISCHARGED' | 'TRANSFERRED';
+  createdAt: Date;
+  updatedAt: Date;
+  unmaskedIdentity?: {
+    realName: string;
+    diplomaticTitle?: string;
+    actualId?: string;
+    vipNotes?: string;
+  } | null;
+}
+
+export interface DeviceTelemetryValidationResult {
+  valid: boolean;
+  anomalyDetected: boolean;
+  reason?: string;
+  kineticThreatFlag: boolean;
+  tamperScore: number;
+}
+
 // ── Hospital CCTV & Facility Surveillance ──────────────────────────────────
 export type CctvZone =
   | 'ICU'

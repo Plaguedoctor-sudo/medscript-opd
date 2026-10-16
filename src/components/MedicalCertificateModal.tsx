@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Award,
   FileCheck,
@@ -215,14 +215,8 @@ export function MedicalCertificateModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sealStatus, setSealStatus] = useState<Record<string, { isValid: boolean; checked: boolean }>>({});
 
-  // Load history on open
-  useEffect(() => {
-    if (isOpen && patient?.id) {
-      loadHistory();
-    }
-  }, [isOpen, patient?.id]);
-
-  const loadHistory = async () => {
+  const loadHistory = useCallback(async () => {
+    if (!patient?.id) return;
     setIsLoadingHistory(true);
     try {
       const history = await getMedicalCertificatesAction(patient.id);
@@ -232,7 +226,14 @@ export function MedicalCertificateModal({
     } finally {
       setIsLoadingHistory(false);
     }
-  };
+  }, [patient?.id]);
+
+  // Load history on open
+  useEffect(() => {
+    if (isOpen && patient?.id) {
+      loadHistory();
+    }
+  }, [isOpen, patient?.id, loadHistory]);
 
   const handleVerifySeal = async (certificateNo: string) => {
     try {

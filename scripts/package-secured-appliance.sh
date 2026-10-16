@@ -64,6 +64,12 @@ cp "$ROOT_DIR/server.js" "$APPLIANCE_DIR/server.js"
 mkdir -p "$APPLIANCE_DIR/scripts"
 cp "$ROOT_DIR/scripts/generate-ssl.sh" "$APPLIANCE_DIR/scripts/" 2>/dev/null || true
 
+# Include CycloneDX v1.6 SBOM in compliance with EO 14028 / NIST SSDF
+if [ -f "$ROOT_DIR/bom.json" ]; then
+  cp "$ROOT_DIR/bom.json" "$APPLIANCE_DIR/bom.json"
+  cp "$ROOT_DIR/bom.json" "$DIST_DIR/medscript-opd-appliance-v${VERSION}-bom.json"
+fi
+
 # Remove any stray source or development files from payload
 find "$APPLIANCE_DIR" -type f -name "*.ts" -delete
 find "$APPLIANCE_DIR" -type f -name "*.tsx" -delete

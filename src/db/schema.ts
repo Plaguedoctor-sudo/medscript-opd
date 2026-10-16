@@ -1419,4 +1419,41 @@ export const hospitalDaybookClosures = sqliteTable("hospital_daybook_closures", 
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 
+// ==========================================
+// State-Level Enclave Records (SCI / Dignitary Protection)
+// ==========================================
+
+export const stateEnclaveRecords = sqliteTable("state_enclave_records", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  patientId: integer("patient_id")
+    .notNull()
+    .unique()
+    .references(() => patients.id),
+  classification: text("classification").notNull().default("TOP_SECRET"), // 'SECRET' | 'TOP_SECRET'
+  compartmentTag: text("compartment_tag").notNull().default("SCI-ALPHA-STATE-VIP"),
+  aliasCode: text("alias_code").notNull().unique(), // e.g. "ASSET-SOVEREIGN-01"
+  encryptedIdentity: text("encrypted_identity").notNull(), // AES-256-GCM encrypted real name, diplomatic title, VIP notes
+  iv: text("iv").notNull(),
+  authTag: text("auth_tag").notNull(),
+  assignedWard: text("assigned_ward").notNull().default("ICU-Sovereign-Enclave"),
+  assignedBed: text("assigned_bed").notNull().default("Bed-VIP-01"),
+  attendingCmoId: integer("attending_cmo_id").notNull(),
+  attendingCmoName: text("attending_cmo_name").notNull(),
+  securityOfficerName: text("security_officer_name"),
+  deviceLockdownActive: integer("device_lockdown_active", { mode: "boolean" }).$defaultFn(() => true),
+  cctvBlackoutActive: integer("cctv_blackout_active", { mode: "boolean" }).$defaultFn(() => true),
+  tpiMandatoryForMeds: integer("tpi_mandatory_for_meds", { mode: "boolean" }).$defaultFn(() => true),
+  status: text("status").notNull().default("ACTIVE"), // 'ACTIVE' | 'DISCHARGED' | 'TRANSFERRED'
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+export const stateEnclaveRecordsRelations = relations(stateEnclaveRecords, ({ one }) => ({
+  patient: one(patients, {
+    fields: [stateEnclaveRecords.patientId],
+    references: [patients.id],
+  }),
+}));
+
+
 

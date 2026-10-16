@@ -997,6 +997,33 @@ sqlite.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_daybook_closure_date ON hospital_daybook_closures(closure_date);
+
+  -- State-Level Actor Enclave Records (SCI / Sovereign Dignitary Enclave)
+  CREATE TABLE IF NOT EXISTS state_enclave_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id INTEGER NOT NULL UNIQUE REFERENCES patients(id),
+    classification TEXT NOT NULL DEFAULT 'TOP_SECRET',
+    compartment_tag TEXT NOT NULL DEFAULT 'SCI-ALPHA-STATE-VIP',
+    alias_code TEXT NOT NULL UNIQUE,
+    encrypted_identity TEXT NOT NULL,
+    iv TEXT NOT NULL,
+    auth_tag TEXT NOT NULL,
+    assigned_ward TEXT NOT NULL DEFAULT 'ICU-Sovereign-Enclave',
+    assigned_bed TEXT NOT NULL DEFAULT 'Bed-VIP-01',
+    attending_cmo_id INTEGER NOT NULL,
+    attending_cmo_name TEXT NOT NULL,
+    security_officer_name TEXT,
+    device_lockdown_active INTEGER NOT NULL DEFAULT 1,
+    cctv_blackout_active INTEGER NOT NULL DEFAULT 1,
+    tpi_mandatory_for_meds INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    created_at INTEGER,
+    updated_at INTEGER
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_state_enclave_patient ON state_enclave_records(patient_id);
+  CREATE INDEX IF NOT EXISTS idx_state_enclave_alias ON state_enclave_records(alias_code);
+  CREATE INDEX IF NOT EXISTS idx_state_enclave_status ON state_enclave_records(status);
 `);
 
 // Note: Hardcoded default staff accounts and demo passwords have been permanently eliminated (CWE-798 / CWE-1188 compliance).
@@ -1355,11 +1382,32 @@ try {
   // Triggers already exist or error
 }
 
-// Enforce POSIX 0600 file permissions on database at rest
+// Enforce POSIX 0600 file permissions on database at rest and 0700 on backup directories (NIST SP 800-218)
 try {
   if (fs.existsSync(/*turbopackIgnore: true*/ dbPath)) fs.chmodSync(dbPath, 0o600);
   if (fs.existsSync(/*turbopackIgnore: true*/ `${dbPath}-wal`)) fs.chmodSync(`${dbPath}-wal`, 0o600);
   if (fs.existsSync(/*turbopackIgnore: true*/ `${dbPath}-shm`)) fs.chmodSync(`${dbPath}-shm`, 0o600);
+
+  const backupsDir = path.resolve(process.cwd(), 'backups');
+  if (!fs.existsSync(backupsDir)) {
+    fs.mkdirSync(backupsDir, { recursive: true, mode: 0o700 });
+  } else {
+    fs.chmodSync(backupsDir, 0o700);
+  }
+
+  // Ensure any existing backup files within directory have chmod 600
+  const backupEntries = fs.readdirSync(backupsDir);
+  for (const entry of backupEntries) {
+    const entryPath = path.join(backupsDir, entry);
+    try {
+      const stat = fs.statSync(entryPath);
+      if (stat.isFile()) {
+        fs.chmodSync(entryPath, 0o600);
+      } else if (stat.isDirectory()) {
+        fs.chmodSync(entryPath, 0o700);
+      }
+    } catch {}
+  }
 } catch {
   // Ignore on non-POSIX filesystems
 }

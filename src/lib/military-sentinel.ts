@@ -15,7 +15,15 @@ import { DefconLevel, DefconThreatStatus, QuarantinedIpRecord } from '@/types';
 
 export interface ThreatAnalysisResult {
   isMalicious: boolean;
-  threatType?: 'SQL_INJECTION' | 'XSS_ATTEMPT' | 'PATH_TRAVERSAL' | 'COMMAND_INJECTION' | 'CANARY_TRIP';
+  threatType?:
+    | 'SQL_INJECTION'
+    | 'XSS_ATTEMPT'
+    | 'PATH_TRAVERSAL'
+    | 'COMMAND_INJECTION'
+    | 'CANARY_TRIP'
+    | 'APT_BEACON_C2'
+    | 'MEMORY_EXTRACTION'
+    | 'STATE_COMPARTMENT_BREACH';
   matchedPattern?: string;
   threatScore: number; // 0 (Benign) to 100 (Critical Exploit)
 }
@@ -31,6 +39,12 @@ const PATH_TRAVERSAL_REGEX = /(\.\.[\/\\]|\/etc\/(passwd|shadow|hosts)|boot\.ini
 
 // Remote Command Execution (RCE) / Shell Metacharacters
 const RCE_REGEX = /(\||;|`|\$\()\s*(cat|ls|whoami|id|curl|wget|nc|sh|bash|powershell|cmd|rm\s+-rf)/i;
+
+// Nation-State Advanced Persistent Threat (APT) C2 Beaconing & Reverse Shell Signatures
+const APT_C2_REGEX = /(\/activity|\/submit\.php\?id=|\/j\.ad|\/pixel|\/dpixel|\/text\/beacon|cs_beacon|stager_payload|meterpreter|\/dev\/tcp\/|socat\s+exec:|nc(\.traditional)?\s+-[el]|bash\s+-i\s+>&|mkfifo\s+\/tmp\/)/i;
+
+// Memory Extraction / Dump / Forensic Espionage Signatures
+const MEMORY_EXTRACTION_REGEX = /(\/proc\/(self|\d+)\/(mem|maps|kcore)|procdump|gcore|mimikatz|lsass(\.dmp)?|\/etc\/ld\.so\.preload)/i;
 
 /**
  * Inspects a string or URL query for malicious cyber attack signatures.
@@ -48,6 +62,28 @@ export function inspectPayload(rawInput: string): ThreatAnalysisResult {
       isMalicious: true,
       threatType: 'CANARY_TRIP',
       matchedPattern: 'Canary Trap Parameter Accessed',
+      threatScore: 100,
+    };
+  }
+
+  // Check Nation-State APT & C2 Beacon Signatures (Prioritized over generic commands)
+  const aptMatch = decoded.match(APT_C2_REGEX);
+  if (aptMatch) {
+    return {
+      isMalicious: true,
+      threatType: 'APT_BEACON_C2',
+      matchedPattern: aptMatch[0].slice(0, 40),
+      threatScore: 100,
+    };
+  }
+
+  // Check Memory Extraction / Forensic Exploitation (Prioritized over path traversal)
+  const memMatch = decoded.match(MEMORY_EXTRACTION_REGEX);
+  if (memMatch) {
+    return {
+      isMalicious: true,
+      threatType: 'MEMORY_EXTRACTION',
+      matchedPattern: memMatch[0].slice(0, 40),
       threatScore: 100,
     };
   }
@@ -312,16 +348,31 @@ export function calculateDynamicDefcon(): DefconThreatStatus {
     let calculatedLevel: DefconLevel = 5;
     let threatScore = 0;
 
-    if (lockdownActive || tamperAlerts > 0) {
+    let activeStateActors = 0;
+    try {
+      const stateActorRow = sqlite
+        .prepare("SELECT COUNT(*) as count FROM state_enclave_records WHERE status = 'ACTIVE'")
+        .get() as { count: number } | undefined;
+      activeStateActors = stateActorRow?.count || 0;
+    } catch {}
+
+    if (activeStateActors > 0) {
+      indicators.push(`${activeStateActors} State-Level Dignitary Asset(s) Admitted (Sovereign Enclave Active)`);
+    }
+
+    if (lockdownActive || tamperAlerts > 0 || (activeStateActors > 0 && (criticalAlerts > 0 || activeQuarantine > 0))) {
       calculatedLevel = 1;
       threatScore = 100;
-      indicators.push('Emergency System Lockdown Active');
+      if (lockdownActive) indicators.push('Emergency System Lockdown Active');
       if (tamperAlerts > 0) indicators.push(`${tamperAlerts} Cryptographic Tamper Event(s) Detected`);
-    } else if (criticalAlerts >= 2 || activeQuarantine >= 2) {
+      if (activeStateActors > 0 && (criticalAlerts > 0 || activeQuarantine > 0)) {
+        indicators.push('CITADEL ALERT: State Actor Present During Active Intrusion Incident');
+      }
+    } else if (activeStateActors > 0 || criticalAlerts >= 2 || activeQuarantine >= 2) {
       calculatedLevel = 2;
-      threatScore = 75;
-      indicators.push(`${criticalAlerts} Critical Threat Incident(s) Active`);
-      indicators.push(`${activeQuarantine} Host IP(s) in Perimeter Quarantine`);
+      threatScore = Math.max(75, activeStateActors > 0 ? 80 : 75);
+      if (criticalAlerts > 0) indicators.push(`${criticalAlerts} Critical Threat Incident(s) Active`);
+      if (activeQuarantine > 0) indicators.push(`${activeQuarantine} Host IP(s) in Perimeter Quarantine`);
     } else if (activeQuarantine >= 1 || criticalAlerts === 1) {
       calculatedLevel = 3;
       threatScore = 50;

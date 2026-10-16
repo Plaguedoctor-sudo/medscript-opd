@@ -304,7 +304,7 @@ export async function pruneExpiredRecordings(actorRole = 'SYSTEM'): Promise<{
     `)
     .all(cutoffTime) as CandidateRow[];
 
-  let toPrune: CandidateRow[] = [...expiredCandidates];
+  const toPrune: CandidateRow[] = [...expiredCandidates];
 
   // 2. Check if total size exceeds max quota even after time-based expiry
   const totalRow = sqlite
