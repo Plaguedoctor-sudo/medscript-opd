@@ -79,18 +79,15 @@ export function getSessionSecret(): string {
 }
 
 /**
- * Constant-time comparison to prevent timing side-channel attacks (CWE-208)
+ * Constant-time comparison to prevent timing side-channel attacks (CWE-208 / NIST SP 800-218)
+ * Hashes inputs with SHA-256 before timingSafeEqual to eliminate length and prefix timing leakage.
  */
 export function safeCompare(a: string | undefined | null, b: string | undefined | null): boolean {
-  if (!a || !b || typeof a !== 'string' || typeof b !== 'string') return false;
-  const bufferA = Buffer.from(a, 'utf8');
-  const bufferB = Buffer.from(b, 'utf8');
-
-  if (bufferA.length !== bufferB.length) {
-    return false;
-  }
-
-  return crypto.timingSafeEqual(bufferA, bufferB);
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  const hashesMatch = crypto.timingSafeEqual(hashA, hashB);
+  return hashesMatch && a.length === b.length;
 }
 
 /**
@@ -113,9 +110,19 @@ export function hashPin(pin: string): string {
 /**
  * Constant-time verification of PIN against stored hash.
  * Supports memory-hard scrypt with seamless migration from legacy HMAC.
+ * Performs dummy KDF operation on invalid/missing hashes to prevent account enumeration via timing.
  */
 export function verifyPinHash(inputPin: string, storedHash: string): boolean {
-  if (!inputPin || !storedHash) return false;
+  if (!inputPin || !storedHash) {
+    // Dummy scrypt execution to eliminate timing differences between valid and missing hashes
+    crypto.scryptSync('dummy_pin_padding', '0123456789abcdef', 32, {
+      N: 16384,
+      r: 8,
+      p: 1,
+      maxmem: 32 * 1024 * 1024,
+    });
+    return false;
+  }
   const clean = inputPin.trim();
 
   // Modern scrypt KDF hash format

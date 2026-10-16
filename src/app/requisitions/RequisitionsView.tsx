@@ -450,11 +450,13 @@ export function RequisitionsView({
                           </button>
                         </div>
                         <div className="text-[10px] text-slate-400 mt-0.5">
-                          {new Date(req.createdAt || Date.now()).toLocaleDateString('en-IN', {
-                            day: '2-digit',
-                            month: 'short',
-                            year: 'numeric',
-                          })}
+                          {req.createdAt
+                            ? new Date(req.createdAt).toLocaleDateString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : '—'}
                         </div>
                       </td>
 

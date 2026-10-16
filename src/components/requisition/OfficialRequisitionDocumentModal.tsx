@@ -225,7 +225,7 @@ export function OfficialRequisitionDocumentModal({
                 {requisition.indentNo}
               </div>
               <div className="text-xs text-slate-500 mt-0.5">
-                Date: {new Date(requisition.createdAt || Date.now()).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                Date: {requisition.createdAt ? new Date(requisition.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
               </div>
             </div>
           </div>

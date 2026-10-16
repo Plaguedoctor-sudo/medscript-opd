@@ -20,6 +20,7 @@ import {
   DeviceThresholds,
   DEFAULT_THRESHOLDS,
 } from '@/lib/device-telemetry-engine';
+import { validateDeviceTelemetryKinetic, isStateActorPatient } from '@/lib/state-actor-security';
 
 export interface DeviceWithPatientInfo {
   id: number;
@@ -346,6 +347,30 @@ export async function ingestDeviceTelemetryAction(payload: {
 
   if (!dev) {
     throw new Error(`Device ${payload.deviceId} is not registered in the system.`);
+  }
+
+  // Kinetic Sabotage & Physiological Telemetry Validation (IEC 60601-1-8 / State Actor Defense)
+  const previousTele = sqlite
+    .prepare('SELECT heart_rate as heartRate, spo2, systolic_bp as systolicBp, diastolic_bp as diastolicBp FROM device_telemetry_records WHERE device_id = ? ORDER BY id DESC LIMIT 1')
+    .get(payload.deviceId) as any;
+
+  let isStateActorBed = false;
+  if (dev.currentAdmissionId) {
+    const adm = sqlite.prepare('SELECT patient_id FROM ipd_admissions WHERE id = ?').get(dev.currentAdmissionId) as { patient_id: number } | undefined;
+    if (adm) {
+      isStateActorBed = isStateActorPatient(adm.patient_id);
+    }
+  }
+
+  const kineticCheck = validateDeviceTelemetryKinetic(payload, previousTele, isStateActorBed);
+  if (kineticCheck.kineticThreatFlag) {
+    await logAuditEvent({
+      action: 'SECURITY_ALERT_TRIGGERED',
+      actorRole: 'DEVICE',
+      details: `Kinetic Telemetry Sabotage Rejected for Device ${payload.deviceId}: ${kineticCheck.reason}`,
+      status: 'FAILURE',
+    });
+    throw new Error(`Device Telemetry Ingestion Rejected: ${kineticCheck.reason}`);
   }
 
   // Parse thresholds

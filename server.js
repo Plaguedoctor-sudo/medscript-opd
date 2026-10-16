@@ -81,6 +81,19 @@ function getSentinelDb() {
     try {
       sentinelDb = new Database(dbPath, { readonly: false, timeout: 5000 });
       sentinelDb.pragma('journal_mode = WAL');
+
+      // Enforce strict POSIX file permissions (chmod 600 on DB, 700 on backups)
+      try {
+        if (fs.existsSync(dbPath)) fs.chmodSync(dbPath, 0o600);
+        if (fs.existsSync(`${dbPath}-wal`)) fs.chmodSync(`${dbPath}-wal`, 0o600);
+        if (fs.existsSync(`${dbPath}-shm`)) fs.chmodSync(`${dbPath}-shm`, 0o600);
+        const backupsDir = path.resolve(process.cwd(), 'backups');
+        if (!fs.existsSync(backupsDir)) {
+          fs.mkdirSync(backupsDir, { recursive: true, mode: 0o700 });
+        } else {
+          fs.chmodSync(backupsDir, 0o700);
+        }
+      } catch {}
     } catch (e) {
       console.error('[DEFENSE] Database connection error in Gateway:', e.message);
     }
@@ -93,6 +106,8 @@ const SQLI_REGEX = /(\b(UNION(\s+ALL)?\s+SELECT|SELECT\s+.+\s+FROM|INSERT\s+INTO
 const XSS_REGEX = /(<\s*script\b|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html|<\s*iframe\b|on(error|load|click|mouseover)\s*=)/i;
 const TRAVERSAL_REGEX = /(\.\.[\/\\]|\/etc\/(passwd|shadow|hosts)|boot\.ini|win\.ini|%2e%2e[\/\\]|\/proc\/self)/i;
 const RCE_REGEX = /(\||;|`|\$\()\s*(cat|ls|whoami|id|curl|wget|nc|sh|bash|powershell|cmd|rm\s+-rf)/i;
+const APT_C2_REGEX = /(\b(\/activity|\/submit\.php\?id=|\/j\.ad|\/pixel|\/ca|\/a|\/dpixel|\/text\/beacon|cs_beacon|stager_payload|meterpreter|\/dev\/tcp\/\d|socat\s+exec:|nc(\.traditional)?\s+-[el]|bash\s+-i\s+>&|mkfifo\s+\/tmp\/)\b)/i;
+const MEMORY_EXTRACTION_REGEX = /(\/proc\/(self|\d+)\/(mem|maps|environ|kcore)|procdump|gcore|mimikatz|lsass(\.dmp)?|\/etc\/ld\.so\.preload)/i;
 const HONEY_PATHS = ['/.env', '/.git', '/wp-admin', '/wp-login.php', '/phpmyadmin', '/.aws', '/config.json', '/actuator', '/admin_debug_override'];
 
 const gatewayPeerMap = new Map();
@@ -290,9 +305,16 @@ function dispatchSecureRequest(req, res, proto) {
   }
 
   // Check attack signatures -> Immediate Tarpit + Quarantine
-  if (SQLI_REGEX.test(decodedUrl) || XSS_REGEX.test(decodedUrl) || TRAVERSAL_REGEX.test(decodedUrl) || RCE_REGEX.test(decodedUrl)) {
+  if (
+    SQLI_REGEX.test(decodedUrl) ||
+    XSS_REGEX.test(decodedUrl) ||
+    TRAVERSAL_REGEX.test(decodedUrl) ||
+    RCE_REGEX.test(decodedUrl) ||
+    APT_C2_REGEX.test(decodedUrl) ||
+    MEMORY_EXTRACTION_REGEX.test(decodedUrl)
+  ) {
     if (cleanIp !== '127.0.0.1' && cleanIp !== '::1') {
-      recordQuarantine(cleanIp, `Heuristic IDS: Malicious Payload Injection Detected in URL "${decodedUrl.slice(0, 50)}"`);
+      recordQuarantine(cleanIp, `Heuristic IDS: Advanced Threat / Payload Injection Detected in URL "${decodedUrl.slice(0, 50)}"`);
     }
     handleAttackerTarpit(req, res, `Heuristic Exploit Payload`);
     return;

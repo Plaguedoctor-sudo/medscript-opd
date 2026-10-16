@@ -12,6 +12,7 @@ import {
   CctvIncidentType,
   CctvIncidentSeverity,
 } from '@/types';
+import { isCctvZoneRestrictedForStateActor, getSanitizedCctvStreamUrl } from '@/lib/state-actor-security';
 
 export interface CctvStats {
   totalCameras: number;
@@ -22,7 +23,7 @@ export interface CctvStats {
 
 export async function getCctvCameras(): Promise<CctvCamera[]> {
   try {
-    await requirePermission('cctv:view', '/cctv');
+    const role = await requirePermission('cctv:view', '/cctv');
     const rows = sqlite
       .prepare(`
         SELECT 
@@ -63,23 +64,27 @@ export async function getCctvCameras(): Promise<CctvCamera[]> {
         updatedAt: number | null;
       }>;
 
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      zone: r.zone,
-      location: r.location || '',
-      streamUrl: r.streamUrl,
-      status: r.status,
-      resolution: r.resolution,
-      fps: r.fps,
-      hasPtz: Boolean(r.hasPtz),
-      privacyMasking: Boolean(r.privacyMasking),
-      motionDetectionEnabled: Boolean(r.motionDetectionEnabled),
-      ipAddress: r.ipAddress,
-      lastPingAt: r.lastPingAt ? new Date(r.lastPingAt) : null,
-      createdAt: r.createdAt ? new Date(r.createdAt) : null,
-      updatedAt: r.updatedAt ? new Date(r.updatedAt) : null,
-    }));
+    return rows.map((r) => {
+      const isRestricted = isCctvZoneRestrictedForStateActor(r.zone, r.name, role);
+      const effectiveStreamUrl = getSanitizedCctvStreamUrl(r.streamUrl, isRestricted);
+      return {
+        id: r.id,
+        name: r.name,
+        zone: r.zone,
+        location: r.location || '',
+        streamUrl: effectiveStreamUrl,
+        status: r.status,
+        resolution: r.resolution,
+        fps: r.fps,
+        hasPtz: Boolean(r.hasPtz),
+        privacyMasking: isRestricted ? true : Boolean(r.privacyMasking),
+        motionDetectionEnabled: Boolean(r.motionDetectionEnabled),
+        ipAddress: r.ipAddress,
+        lastPingAt: r.lastPingAt ? new Date(r.lastPingAt) : null,
+        createdAt: r.createdAt ? new Date(r.createdAt) : null,
+        updatedAt: r.updatedAt ? new Date(r.updatedAt) : null,
+      };
+    });
   } catch (err) {
     console.error('Failed to get CCTV cameras:', err);
     return [];

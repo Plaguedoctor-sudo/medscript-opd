@@ -276,7 +276,15 @@ export interface TwoPersonTicket {
   ticketId: string;
   initiatorId: number;
   initiatorRole: UserRole;
-  action: 'ZEROIZE_DATABASE' | 'EMERGENCY_LOCKDOWN' | 'PURGE_AUDIT_LOGS' | 'EXPORT_PHI_DATABASE';
+  action:
+    | 'ZEROIZE_DATABASE'
+    | 'EMERGENCY_LOCKDOWN'
+    | 'PURGE_AUDIT_LOGS'
+    | 'EXPORT_PHI_DATABASE'
+    | 'STATE_ACTOR_MEDICATION'
+    | 'STATE_ACTOR_DEVICE_OVERRIDE'
+    | 'STATE_ACTOR_DISCHARGE'
+    | 'STATE_ACTOR_UNMASK';
   details: string;
   createdAt: number;
   expiresAt: number;

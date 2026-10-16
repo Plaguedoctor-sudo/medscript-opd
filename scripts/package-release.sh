@@ -48,7 +48,13 @@ cp -r \
   LICENSE \
   SECURITY.md \
   CONTRIBUTING.md \
+  bom.json \
   "$STAGE_DIR/medscript-opd/"
+
+# Copy official CycloneDX SBOM directly to dist for direct release attachment
+if [ -f "bom.json" ]; then
+  cp bom.json "$DIST_DIR/medscript-opd-v${VERSION}-bom.json"
+fi
 
 # Copy production build but clean turbopack cache to reduce bundle size
 mkdir -p "$STAGE_DIR/medscript-opd/.next"
