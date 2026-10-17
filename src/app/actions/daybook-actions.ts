@@ -60,9 +60,11 @@ export async function getDailyOperationsReport(
     ? dateStr
     : getLocalDateString();
 
-  // Day timestamps (start of day to end of day in UTC/local ms)
-  const startOfDay = new Date(`${targetDate}T00:00:00.000`).getTime();
-  const endOfDay = new Date(`${targetDate}T23:59:59.999`).getTime();
+  // Day timestamps (both ms epoch and seconds epoch to support both Drizzle and raw SQLite records)
+  const startOfDayMs = new Date(`${targetDate}T00:00:00.000`).getTime();
+  const endOfDayMs = new Date(`${targetDate}T23:59:59.999`).getTime();
+  const startOfDaySec = Math.floor(startOfDayMs / 1000);
+  const endOfDaySec = Math.floor(endOfDayMs / 1000);
 
   try {
     // ----------------------------------------------------
@@ -75,10 +77,13 @@ export async function getDailyOperationsReport(
         SELECT pt.quantity, pt.remarks, pt.created_at, pi.medicine_name, pi.category, pi.purchase_cost
         FROM pharmacy_transactions pt
         JOIN pharmacy_inventory pi ON pt.inventory_id = pi.id
-        WHERE pt.type = 'INWARD' AND pt.created_at >= ? AND pt.created_at <= ?
+        WHERE pt.type = 'INWARD' AND (
+          (pt.created_at >= ? AND pt.created_at <= ?) OR
+          (pt.created_at >= ? AND pt.created_at <= ?)
+        )
         ORDER BY pt.created_at DESC
       `)
-      .all(startOfDay, endOfDay) as any[];
+      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as any[];
 
     const inwardItems: MaterialFlowItem[] = inwardRows.map((r) => ({
       name: r.medicine_name,
@@ -115,10 +120,13 @@ export async function getDailyOperationsReport(
         SELECT pt.quantity, pt.remarks, pt.created_at, pi.medicine_name, pi.category, pi.purchase_cost, pi.selling_price
         FROM pharmacy_transactions pt
         JOIN pharmacy_inventory pi ON pt.inventory_id = pi.id
-        WHERE pt.type = 'DISPENSED' AND pt.created_at >= ? AND pt.created_at <= ?
+        WHERE pt.type = 'DISPENSED' AND (
+          (pt.created_at >= ? AND pt.created_at <= ?) OR
+          (pt.created_at >= ? AND pt.created_at <= ?)
+        )
         ORDER BY pt.created_at DESC
       `)
-      .all(startOfDay, endOfDay) as any[];
+      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as any[];
 
     let totalCogs = 0;
     const consumedItems: MaterialFlowItem[] = dispensedRows.map((r) => {
@@ -141,10 +149,13 @@ export async function getDailyOperationsReport(
         SELECT pt.type, pt.quantity, pt.remarks, pi.medicine_name, pi.category, pi.purchase_cost
         FROM pharmacy_transactions pt
         JOIN pharmacy_inventory pi ON pt.inventory_id = pi.id
-        WHERE pt.type IN ('EXPIRED', 'ADJUSTMENT') AND pt.created_at >= ? AND pt.created_at <= ?
+        WHERE pt.type IN ('EXPIRED', 'ADJUSTMENT') AND (
+          (pt.created_at >= ? AND pt.created_at <= ?) OR
+          (pt.created_at >= ? AND pt.created_at <= ?)
+        )
         ORDER BY pt.created_at DESC
       `)
-      .all(startOfDay, endOfDay) as any[];
+      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as any[];
 
     let expiredLoss = 0;
     let damagedLoss = 0;
@@ -189,10 +200,13 @@ export async function getDailyOperationsReport(
         SELECT inv.id, inv.invoice_no, inv.total_amount, inv.payment_method, inv.payment_status, inv.created_at, p.name as patient_name
         FROM invoices inv
         LEFT JOIN patients p ON inv.patient_id = p.id
-        WHERE inv.payment_status = 'PAID' AND inv.created_at >= ? AND inv.created_at <= ?
+        WHERE inv.payment_status = 'PAID' AND (
+          (inv.created_at >= ? AND inv.created_at <= ?) OR
+          (inv.created_at >= ? AND inv.created_at <= ?)
+        )
         ORDER BY inv.created_at DESC
       `)
-      .all(startOfDay, endOfDay) as any[];
+      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as any[];
 
     let invoiceCash = 0;
     let invoiceUpi = 0;
@@ -210,8 +224,10 @@ export async function getDailyOperationsReport(
       else if (method.includes('CARD')) invoiceCard += amt;
       else invoiceOther += amt;
 
+      const rawTs = Number(inv.created_at);
+      const invMs = rawTs > 0 && rawTs < 10000000000 ? rawTs * 1000 : rawTs;
       const timeStr = inv.created_at
-        ? new Date(inv.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+        ? new Date(invMs).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
         : '—';
 
       moneyTransactions.push({
@@ -232,10 +248,13 @@ export async function getDailyOperationsReport(
         SELECT dep.id, dep.receipt_no, dep.amount, dep.payment_method, dep.type, dep.created_at, p.name as patient_name
         FROM ipd_deposits dep
         LEFT JOIN patients p ON dep.patient_id = p.id
-        WHERE dep.created_at >= ? AND dep.created_at <= ?
+        WHERE (
+          (dep.created_at >= ? AND dep.created_at <= ?) OR
+          (dep.created_at >= ? AND dep.created_at <= ?)
+        )
         ORDER BY dep.created_at DESC
       `)
-      .all(startOfDay, endOfDay) as any[];
+      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as any[];
 
     let depositCash = 0;
     let depositUpi = 0;
@@ -249,8 +268,10 @@ export async function getDailyOperationsReport(
       else if (method.includes('UPI')) depositUpi += amt;
       else if (method.includes('CARD')) depositCard += amt;
 
+      const rawDepTs = Number(dep.created_at);
+      const depMs = rawDepTs > 0 && rawDepTs < 10000000000 ? rawDepTs * 1000 : rawDepTs;
       const timeStr = dep.created_at
-        ? new Date(dep.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+        ? new Date(depMs).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
         : '—';
 
       moneyTransactions.push({
@@ -337,7 +358,7 @@ export async function getDailyOperationsReport(
     const gainLossSummary: DailyGainLossSummary = {
       date: targetDate,
       totalRevenue: Math.round(totalRevenue * 100) / 100,
-      consultationRevenue: Math.round((invoiceCash + invoiceUpi + invoiceCard) * 100) / 100,
+      consultationRevenue: Math.round((invoiceCash + invoiceUpi + invoiceCard + invoiceOther) * 100) / 100,
       pharmacyRevenue: Math.round(totalCogs * 1.35 * 100) / 100,
       ipdRevenue: Math.round((depositCash + depositUpi + depositCard) * 100) / 100,
       totalCogs: Math.round(totalCogs * 100) / 100,
@@ -475,7 +496,23 @@ export async function recordHospitalExpense(data: {
 
   if (!cleanDesc) return { success: false, error: 'Expense description is required.' };
   if (!cleanPaidTo) return { success: false, error: 'Payee name is required.' };
-  if (!amount || amount <= 0) return { success: false, error: 'Valid expense amount is required.' };
+  if (!Number.isFinite(amount) || amount <= 0) return { success: false, error: 'Valid expense amount is required (must be greater than 0).' };
+
+  const ALLOWED_CATEGORIES: HospitalExpenseCategory[] = [
+    'VENDOR_PAYMENT',
+    'MEDICAL_GAS_OXYGEN',
+    'EQUIPMENT_REPAIR',
+    'HOUSEKEEPING',
+    'STAFF_PETTY_CASH',
+    'PATIENT_REFUND',
+    'OTHER',
+  ];
+  if (!ALLOWED_CATEGORIES.includes(data.category)) {
+    return { success: false, error: 'Invalid expense category.' };
+  }
+
+  const ALLOWED_PAYMENT_METHODS = ['Cash', 'UPI', 'Bank Transfer'] as const;
+  const paymentMethod = ALLOWED_PAYMENT_METHODS.includes(data.paymentMethod) ? data.paymentMethod : 'Cash';
 
   const targetDate = data.expenseDate && /^\d{4}-\d{2}-\d{2}$/.test(data.expenseDate)
     ? data.expenseDate
@@ -499,7 +536,7 @@ export async function recordHospitalExpense(data: {
         data.category,
         cleanDesc,
         amount,
-        data.paymentMethod || 'Cash',
+        paymentMethod,
         cleanPaidTo,
         data.approvedBy?.trim() || user?.name || role,
         data.receiptRef?.trim() || null,
@@ -589,7 +626,11 @@ export async function closeAndSealDaybook(data: {
     // Generate fresh calculation for the day
     const report = await getDailyOperationsReport(targetDate);
     const expectedCash = report.cashbook.expectedClosingCash;
-    const actualCash = Number(data.actualCashCounted ?? data.actualPhysicalCash ?? expectedCash);
+    const rawActual = data.actualCashCounted ?? data.actualPhysicalCash ?? expectedCash;
+    const actualCash = Number(rawActual);
+    if (!Number.isFinite(actualCash) || actualCash < 0) {
+      return { success: false, error: 'Valid physical cash count (non-negative number) is required.' };
+    }
     const cashVariance = Math.round((actualCash - expectedCash) * 100) / 100;
     const now = Date.now();
 

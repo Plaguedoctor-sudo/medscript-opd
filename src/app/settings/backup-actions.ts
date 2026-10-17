@@ -60,7 +60,8 @@ export async function createManualBackupSnapshot(): Promise<{ success: boolean; 
 
 export async function getLocalBackupSnapshots(): Promise<BackupItem[]> {
   const authed = await isAuthenticated();
-  if (!authed) {
+  const role = await getCurrentUserRole();
+  if (!authed || !isDoctor(role)) {
     return [];
   }
 
