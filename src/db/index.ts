@@ -10,10 +10,14 @@ export const sqlite = new Database(dbPath);
 
 sqlite.pragma('journal_mode = WAL');
 sqlite.pragma('foreign_keys = ON');
+sqlite.pragma('synchronous = NORMAL');
 
 // High-Assurance Storage Hardening (DoD STIG / NIST SP 800-88 / FIPS 140-3)
 // 1. Overwrite deleted pages with zeroes immediately to prevent data recovery from raw storage blocks
 sqlite.pragma('secure_delete = ON');
+
+// 2. Prevent temporary tables, index sorts, and intermediate queries from touching unencrypted disk (CWE-312)
+sqlite.pragma('temp_store = MEMORY');
 
 // 2. Hardware & Block Tamper Detection on startup
 try {
