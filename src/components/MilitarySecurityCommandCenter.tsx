@@ -34,6 +34,7 @@ import {
   quarantineIpManualAction,
   runSecurityDrillAction,
 } from '@/app/settings/military-actions';
+import { lockLuksVaultAction } from '@/app/actions/security-alert-actions';
 
 function Badge({
   children,
@@ -221,6 +222,34 @@ export function MilitarySecurityCommandCenter({
     });
   };
 
+  // One-Click In-App Emergency LUKS Vault Lock
+  const [vaultLocked, setVaultLocked] = useState(false);
+  const handleLockVault = () => {
+    if (
+      !window.confirm(
+        '⚠️ EMERGENCY SEAL: Are you sure you want to lock the LUKS2 hardware encrypted vault? The database will be unmounted and inaccessible until reboot/passphrase entry.'
+      )
+    ) {
+      return;
+    }
+    startTransition(async () => {
+      try {
+        const res = await lockLuksVaultAction();
+        if (res.success) {
+          setVaultLocked(true);
+          toast.success(
+            'Hardware Vault Sealed',
+            'LUKS2 volume closed and unmounted. Storage is now cryptographically locked.'
+          );
+        } else {
+          toast.error('Vault Lock Failed', res.error || 'Check sudo permissions.');
+        }
+      } catch (err: any) {
+        toast.error('Vault Lock Failed', err.message);
+      }
+    });
+  };
+
   // Color mappings for DEFCON levels
   const getDefconColor = (level: DefconLevel) => {
     switch (level) {
@@ -370,6 +399,67 @@ export function MilitarySecurityCommandCenter({
             </div>
           )}
         </div>
+      </Card>
+
+      {/* LUKS2 ENCRYPTED HARDWARE STORAGE VAULT CARD */}
+      <Card className="border border-slate-800 bg-slate-950 text-white shadow-md">
+        <CardHeader className="pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center">
+                <Lock className="w-5 h-5 text-emerald-400" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <CardTitle className="text-base font-bold text-white">
+                    LUKS2 Hardware Storage Vault (AES-512-XTS)
+                  </CardTitle>
+                  <span
+                    className={`px-2 py-0.5 text-[10px] font-mono font-bold rounded-full border ${
+                      vaultLocked
+                        ? 'bg-red-500/10 text-red-400 border-red-500/30'
+                        : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                    }`}
+                  >
+                    {vaultLocked ? 'SEALED & INACCESSIBLE' : 'UNLOCKED & MOUNTED'}
+                  </span>
+                </div>
+                <CardDescription className="text-xs text-slate-400">
+                  Hardware-level full partition encryption protecting database &amp; backups against physical theft
+                </CardDescription>
+              </div>
+            </div>
+
+            {isAdmin && (
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={isPending || vaultLocked}
+                onClick={handleLockVault}
+                className="gap-1.5 text-xs font-bold bg-red-600 hover:bg-red-700 text-white shadow-xs"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                {vaultLocked ? 'Vault Already Sealed' : 'Emergency Seal Vault (1-Click)'}
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-mono">
+            <div className="bg-slate-900/80 p-2.5 rounded-md border border-slate-800">
+              <span className="text-[10px] text-slate-500 block uppercase">Encrypted Block Device</span>
+              <span className="text-slate-200">/dev/mapper/medscript_secure</span>
+            </div>
+            <div className="bg-slate-900/80 p-2.5 rounded-md border border-slate-800">
+              <span className="text-[10px] text-slate-500 block uppercase">Secure Mount Point</span>
+              <span className="text-slate-200">/mnt/medscript-secure</span>
+            </div>
+            <div className="bg-slate-900/80 p-2.5 rounded-md border border-slate-800">
+              <span className="text-[10px] text-slate-500 block uppercase">Cipher Standard</span>
+              <span className="text-emerald-400">AES-XTS 512-bit (Argon2id)</span>
+            </div>
+          </div>
+        </CardContent>
       </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
