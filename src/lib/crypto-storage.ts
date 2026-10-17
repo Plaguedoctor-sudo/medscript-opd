@@ -8,7 +8,7 @@ import crypto from 'crypto';
 import { getSessionSecret } from '@/lib/auth';
 
 /**
- * Derives a 256-bit (32-byte) key using SHA-256
+ * Derives a 256-bit (32-byte) key using SHA-256 (v1 legacy)
  */
 function getDerivedKey(secret?: string): Buffer {
   const effectiveSecret = secret || process.env.DATA_ENCRYPTION_KEY || getSessionSecret();
@@ -16,7 +16,22 @@ function getDerivedKey(secret?: string): Buffer {
 }
 
 /**
- * Encrypts a string using AES-256-GCM (Authenticated Encryption)
+ * Derives a domain-separated 256-bit key using RFC 5869 / NIST SP 800-108 HKDF-SHA256
+ */
+export function deriveKeyHkdf(
+  secret?: string,
+  salt: string | Buffer = 'medscript-phi-kdf-salt-v2',
+  info: string = 'medscript-opd:phi-encryption:v2',
+  keyLength: number = 32
+): Buffer {
+  const effectiveSecret = secret || process.env.DATA_ENCRYPTION_KEY || getSessionSecret();
+  const saltBuf = Buffer.isBuffer(salt) ? salt : Buffer.from(salt, 'utf8');
+  const rawKey = crypto.hkdfSync('sha256', Buffer.from(effectiveSecret, 'utf8'), saltBuf, Buffer.from(info, 'utf8'), keyLength);
+  return Buffer.from(rawKey);
+}
+
+/**
+ * Encrypts a string using AES-256-GCM (Authenticated Encryption - v1)
  * Produces format: `enc:v1:<hex-iv>:<hex-tag>:<hex-data>`
  */
 export function encryptPhi(plainText: string | null | undefined, customSecret?: string): string {
@@ -32,16 +47,53 @@ export function encryptPhi(plainText: string | null | undefined, customSecret?: 
 }
 
 /**
- * Decrypts an AES-256-GCM encrypted string, verifying authentication tag integrity
+ * Encrypts a string using AES-256-GCM with RFC 5869 HKDF domain separation (v2 high-assurance)
+ * Produces format: `enc:v2:<hex-salt>:<hex-iv>:<hex-tag>:<hex-data>`
+ */
+export function encryptPhiV2(plainText: string | null | undefined, customSecret?: string): string {
+  if (!plainText) return '';
+  const salt = crypto.randomBytes(16);
+  const key = deriveKeyHkdf(customSecret, salt, 'medscript-opd:phi-encryption:v2');
+  const iv = crypto.randomBytes(12);
+
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plainText, 'utf8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+
+  return `enc:v2:${salt.toString('hex')}:${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+/**
+ * Decrypts an AES-256-GCM encrypted string (supporting both v1 and v2 HKDF envelopes),
+ * verifying authentication tag integrity.
  */
 export function decryptPhi(encryptedString: string | null | undefined, customSecret?: string): string {
   if (!encryptedString) return '';
-  if (!encryptedString.startsWith('enc:v1:')) {
+  if (!encryptedString.startsWith('enc:v1:') && !encryptedString.startsWith('enc:v2:')) {
     // If not encrypted, return as-is (backward compatibility)
     return encryptedString;
   }
 
   try {
+    // v2 HKDF format: enc:v2:<salt>:<iv>:<tag>:<ciphertext>
+    if (encryptedString.startsWith('enc:v2:')) {
+      const parts = encryptedString.split(':');
+      if (parts.length !== 6) return encryptedString;
+
+      const salt = Buffer.from(parts[2], 'hex');
+      const iv = Buffer.from(parts[3], 'hex');
+      const authTag = Buffer.from(parts[4], 'hex');
+      const encrypted = Buffer.from(parts[5], 'hex');
+      const key = deriveKeyHkdf(customSecret, salt, 'medscript-opd:phi-encryption:v2');
+
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+      decipher.setAuthTag(authTag);
+
+      const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
+      return decrypted.toString('utf8');
+    }
+
+    // v1 legacy format: enc:v1:<iv>:<tag>:<ciphertext>
     const parts = encryptedString.split(':');
     if (parts.length !== 5) return encryptedString;
 
@@ -85,12 +137,16 @@ export function validateCredentialPolicy(
     return { valid: false, reason: 'Passcode cannot exceed 32 characters.' };
   }
 
-  // Check trivial sequences (1234, 0000, 1111)
-  if (/^(\d)\1+$/.test(clean)) {
+  // Check trivial sequences and keyboard walks
+  if (/^(\d)\1+$/.test(clean) || /^([a-zA-Z])\1+$/.test(clean)) {
     return { valid: false, reason: 'Passcode cannot consist of identical repeated characters.' };
   }
-  if (['1234', '12345', '123456', '12345678', '0123', '9876'].includes(clean)) {
-    return { valid: false, reason: 'Passcode cannot be a trivial sequential sequence.' };
+  const trivialPatterns = [
+    '1234', '12345', '123456', '12345678', '0123', '9876',
+    'qwerty', 'qwertyuiop', 'asdfgh', 'asdfghjkl', 'zxcvbn',
+  ];
+  if (trivialPatterns.includes(clean.toLowerCase())) {
+    return { valid: false, reason: 'Passcode cannot be a trivial sequential sequence or keyboard walk.' };
   }
 
   if (options.requireComplexity) {
@@ -126,8 +182,13 @@ export function validateCredentialPolicy(
       'pharm123',
       'manager123',
       'welcome123',
+      'clinic123',
       'clinic1234',
       'medscript123',
+      'opd1234',
+      'opd12345',
+      'hospital123',
+      'pass1234',
       '12345678',
     ];
     if (commonSprayPatterns.includes(clean.toLowerCase())) {
