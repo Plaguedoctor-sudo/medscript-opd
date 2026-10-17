@@ -159,6 +159,7 @@ function getWeekDates(year: number, week: number): { startDate: string; endDate:
  * Computes current ISO week number
  */
 export async function getCurrentEpidemiologicalWeek(): Promise<{ year: number; week: number }> {
+  await requireAuth();
   const d = new Date();
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7));
@@ -171,16 +172,18 @@ export async function getCurrentEpidemiologicalWeek(): Promise<{ year: number; w
  * Fetch aggregated weekly IDSP disease surveillance report
  */
 export async function getIdspSurveillanceData(year: number, weekNumber: number): Promise<IdspWeeklyReport> {
-  await requireRole(['doctor'], '/reports');
+  await requireRole(['admin_doctor', 'doctor'], '/reports');
 
   const { startDate, endDate } = getWeekDates(year, weekNumber);
-  // Drizzle mode:"timestamp" stores Unix epoch in SECONDS, not milliseconds
-  const startTs = Math.floor(new Date(`${startDate}T00:00:00Z`).getTime() / 1000);
-  const endTs = Math.floor(new Date(`${endDate}T23:59:59Z`).getTime() / 1000);
+  // Support both Unix epoch in SECONDS and Unix epoch in MILLISECONDS
+  const startTsSec = Math.floor(new Date(`${startDate}T00:00:00Z`).getTime() / 1000);
+  const endTsSec = Math.floor(new Date(`${endDate}T23:59:59Z`).getTime() / 1000);
+  const startTsMs = startTsSec * 1000;
+  const endTsMs = endTsSec * 1000 + 999;
 
   const settings = await db.query.clinicSettings.findFirst();
 
-  // Fetch prescriptions in week range
+  // Fetch prescriptions in week range (supporting both seconds and ms timestamps)
   const rxRows = sqlite
     .prepare(`
       SELECT
@@ -192,9 +195,12 @@ export async function getIdspSurveillanceData(year: number, weekNumber: number):
         pat.gender
       FROM prescriptions p
       JOIN patients pat ON p.patient_id = pat.id
-      WHERE p.created_at >= ? AND p.created_at <= ?
+      WHERE (
+        (p.created_at >= ? AND p.created_at <= ?) OR
+        (p.created_at >= ? AND p.created_at <= ?)
+      )
     `)
-    .all(startTs, endTs) as {
+    .all(startTsSec, endTsSec, startTsMs, endTsMs) as {
       rx_id: number;
       diagnosis: string | null;
       chief_complaints: string | null;
@@ -203,7 +209,7 @@ export async function getIdspSurveillanceData(year: number, weekNumber: number):
       gender: string;
     }[];
 
-  // Fetch IPD admissions in week range
+  // Fetch IPD admissions in week range (admission_date is stored in ms)
   const ipdRows = sqlite
     .prepare(`
       SELECT
@@ -214,9 +220,12 @@ export async function getIdspSurveillanceData(year: number, weekNumber: number):
         pat.gender
       FROM ipd_admissions i
       JOIN patients pat ON i.patient_id = pat.id
-      WHERE i.admission_date >= ? AND i.admission_date <= ?
+      WHERE (
+        (i.admission_date >= ? AND i.admission_date <= ?) OR
+        (i.admission_date >= ? AND i.admission_date <= ?)
+      )
     `)
-    .all(startTs, endTs) as {
+    .all(startTsSec, endTsSec, startTsMs, endTsMs) as {
       ipd_id: number;
       admitting_diagnosis: string | null;
       chief_complaints: string | null;
@@ -318,6 +327,7 @@ export async function getIdspSurveillanceData(year: number, weekNumber: number):
  * Generate official IDSP Form P CSV export
  */
 export async function exportIdspFormPCsvAction(year: number, weekNumber: number): Promise<string> {
+  await requireRole(['admin_doctor', 'doctor'], '/reports');
   const report = await getIdspSurveillanceData(year, weekNumber);
 
   await logAuditEvent({
