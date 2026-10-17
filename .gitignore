@@ -51,7 +51,10 @@ next-env.d.ts
 *.db-wal
 *.db-shm
 *.sqlite*
-/backups/
+*.pre-luks-bak*
+backups
+/unlock-vault.sh
+/lock-vault.sh
 
 # packaging & distribution
 /dist/

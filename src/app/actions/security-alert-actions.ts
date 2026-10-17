@@ -12,8 +12,9 @@ import {
   toggleDeceptionMode,
   SecurityAlertStats,
 } from "@/lib/security-engine";
-import { getCurrentUserRole, getCurrentUser, requireAuth } from "@/lib/auth";
+import { getCurrentUserRole, getCurrentUser, requireAuth, isDoctor } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
+import { sqlite } from "@/db";
 
 export async function getSecurityAlertsAction(): Promise<SecurityAlertStats> {
   try {
@@ -175,7 +176,7 @@ export async function toggleDeceptionModeAction(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const role = await getCurrentUserRole();
-    if (role !== "doctor") {
+    if (!isDoctor(role)) {
       return { success: false, error: "Doctor authorization required." };
     }
     const ok = await toggleDeceptionMode(enabled);
@@ -187,5 +188,53 @@ export async function toggleDeceptionModeAction(
   } catch (err) {
     console.error("Failed to toggle deception mode:", err);
     return { success: false, error: "Internal error updating deception mode." };
+  }
+}
+
+export async function getLuksVaultStatusAction(): Promise<{
+  isMounted: boolean;
+  isMapped: boolean;
+  mountPoint: string;
+}> {
+  await requireAuth();
+  const fs = await import('fs');
+  const isMapped = fs.existsSync('/dev/mapper/medscript_secure');
+  let isMounted = false;
+  try {
+    const { execSync } = await import('child_process');
+    const mountOutput = execSync('mount', { encoding: 'utf8' });
+    isMounted = mountOutput.includes('/mnt/medscript-secure');
+  } catch {}
+  return { isMounted, isMapped, mountPoint: '/mnt/medscript-secure' };
+}
+
+export async function lockLuksVaultAction(): Promise<{ success: boolean; error?: string }> {
+  const role = await getCurrentUserRole();
+  if (!isDoctor(role)) {
+    return { success: false, error: 'Unauthorized: Doctor or CMO authorization required to lock hardware vault.' };
+  }
+
+  try {
+    const { execSync } = await import('child_process');
+    // Cleanly checkpoint SQLite WAL before unmounting
+    try {
+      sqlite.pragma('wal_checkpoint(TRUNCATE)');
+    } catch {}
+
+    // Execute lock script with sudo
+    execSync('sudo /home/nitin/medscript-opd/scripts/lock-vault.sh', { timeout: 10000 });
+
+    await logAuditEvent({
+      action: 'SECURITY_LOCKDOWN_TRIGGERED',
+      actorRole: role.toUpperCase(),
+      details: 'One-Click In-App Hardware LUKS Vault Lock executed by Doctor. Volume sealed and unmounted.',
+      status: 'WARNING',
+    });
+
+    revalidatePath('/', 'layout');
+    return { success: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to lock encrypted vault';
+    return { success: false, error: msg };
   }
 }
