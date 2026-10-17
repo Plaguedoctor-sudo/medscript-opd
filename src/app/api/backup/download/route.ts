@@ -75,9 +75,10 @@ export async function GET(request?: Request) {
 
   // Strict Zero-Trust Rule: An explicit verified session token belonging to admin_doctor is MANDATORY.
   // Anonymous requests or downgraded permissions are completely prohibited from downloading raw database archives.
+  const clientIp = await getClientIp();
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  const parsed = parseSessionToken(sessionCookie);
+  const parsed = parseSessionToken(sessionCookie, clientIp);
 
   if (!parsed.valid || parsed.role !== 'admin_doctor') {
     await logAuditEvent({
@@ -91,7 +92,6 @@ export async function GET(request?: Request) {
     });
   }
 
-  const clientIp = await getClientIp();
   const rateLimitKey = `${clientIp}_admin_${parsed.userId || 'root'}`;
   const rateLimit = checkBackupDownloadRateLimit(rateLimitKey);
   if (!rateLimit.allowed) {
