@@ -36,6 +36,7 @@ import { PrescriptionDispatchModal } from '@/components/PrescriptionDispatchModa
 import { sendPrescriptionDirectly } from '@/lib/prescription-message';
 import { LabEntryModal } from '@/app/labs/LabEntryModal';
 import { canDo } from '@/lib/role-scope';
+import { printElement, usePrintShortcut } from '@/lib/print-service';
 
 interface PrescriptionPreviewProps {
   prescription: Prescription;
@@ -74,8 +75,29 @@ export default function PrescriptionPreview({
       'PRESCRIPTION_PRINTED',
       `Prescription #${prescription.id} printed for patient ${patient.name}`
     ).catch(() => {});
-    window.print();
-  }, [prescription.id, patient.name]);
+    toast.dismissAll?.();
+    const target = document.getElementById('prescription-print-area');
+    if (target) {
+      printElement(target, {
+        title: `Prescription_${patient.name.replace(/\s+/g, '_')}_#${prescription.id}`,
+        pageSize,
+        orientation: 'portrait',
+      });
+    } else {
+      window.print();
+    }
+  }, [prescription.id, patient.name, pageSize]);
+
+  usePrintShortcut(handlePrintAudit);
+
+  // Cleanly dismiss any onscreen notifications before printing starts (including via Ctrl+P)
+  useEffect(() => {
+    const handleBeforePrint = () => {
+      toast.dismissAll?.();
+    };
+    window.addEventListener('beforeprint', handleBeforePrint);
+    return () => window.removeEventListener('beforeprint', handleBeforePrint);
+  }, []);
 
   const handleDownloadPdfAudit = useCallback(() => {
     logClinicalAuditAction(
@@ -177,8 +199,30 @@ export default function PrescriptionPreview({
             print-color-adjust: exact !important;
           }
           .print-hidden,
-          .print\\:hidden {
+          .print\\:hidden,
+          [data-base-ui-portal],
+          [data-base-ui-portal] *,
+          [data-slot^="toast"],
+          [data-slot^="toast"] *,
+          [role="region"][aria-label="Notifications"],
+          [role="region"][aria-label="Notifications"] *,
+          [data-slot="toast-viewport"],
+          [data-slot="toast-portal"],
+          [data-slot="toast"],
+          [data-slot="toast-content"],
+          [data-slot="toast-title"],
+          [data-slot="toast-description"] {
             display: none !important;
+            visibility: hidden !important;
+            opacity: 0 !important;
+            height: 0 !important;
+            width: 0 !important;
+            max-height: 0 !important;
+            max-width: 0 !important;
+            overflow: hidden !important;
+            position: absolute !important;
+            left: -99999px !important;
+            top: -99999px !important;
           }
           .print-block,
           .print\\:block {
@@ -543,6 +587,8 @@ export default function PrescriptionPreview({
 
           {/* VIEW MODE 1: High-Definition HTML Letterhead Sheet (Instant View & Reliable Print) */}
           <div
+            id="prescription-print-area"
+            data-printable-document="true"
             className={`prescription-sheet bg-white rounded-xl shadow-md border border-slate-200 p-8 sm:p-12 text-slate-900 font-sans ${
               viewMode === 'letterhead' ? 'block' : 'hidden print:block'
             }`}

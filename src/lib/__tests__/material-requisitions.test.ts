@@ -34,6 +34,7 @@ import {
 import {
   createMaterialRequisition,
   getMaterialRequisitions,
+  getMaterialRequisitionById,
   approveAndIssueRequisition,
   receiveAndInwardRequisitionItems,
   getLowStockInventoryForRequisition,
@@ -332,6 +333,70 @@ describe('Official Hospital Material Requisition Module', () => {
         expect(first.quantityRequired).toBeGreaterThan(0);
         expect(first.category).toBeDefined();
       }
+    });
+
+    it('retrieves requisition by both numeric database ID and string indent number (REQ-*)', async () => {
+      const createRes = await createMaterialRequisition({
+        title: 'Indent Lookup Test',
+        recipientType: 'PHARMACY_AGENCY',
+        recipientName: 'Lookup Agency',
+        category: 'DRUGS',
+        priority: 'ROUTINE',
+        department: 'CENTRAL_PHARMACY',
+        items: [
+          {
+            id: 'item-lookup-1',
+            name: 'Tab Paracetamol 650mg',
+            category: 'DRUG',
+            quantityRequired: 500,
+            unit: 'Tablets',
+            estimatedUnitPrice: 1.5,
+            totalEstimatedPrice: 750,
+          },
+        ],
+        status: 'DRAFT',
+      });
+
+      expect(createRes.success).toBe(true);
+      const reqId = createRes.requisitionId!;
+      const indentNo = createRes.indentNo!;
+
+      // Lookup by integer ID
+      const resById = await getMaterialRequisitionById(reqId);
+      expect(resById.requisition).toBeDefined();
+      expect(resById.requisition?.id).toBe(reqId);
+      expect(resById.requisition?.indentNo).toBe(indentNo);
+      expect(resById.requisition?.items?.length).toBe(1);
+
+      // Lookup by string indent number
+      const resByIndentNo = await getMaterialRequisitionById(indentNo);
+      expect(resByIndentNo.requisition).toBeDefined();
+      expect(resByIndentNo.requisition?.id).toBe(reqId);
+      expect(resByIndentNo.requisition?.indentNo).toBe(indentNo);
+      expect(resByIndentNo.requisition?.title).toBe('Indent Lookup Test');
+    });
+
+    it('verifies dedicated indent print page and route existence', async () => {
+      const fs = await import('fs');
+      const path = await import('path');
+
+      // Standalone requisition ID route
+      const detailPagePath = path.resolve(process.cwd(), 'src/app/requisitions/[id]/page.tsx');
+      expect(fs.existsSync(detailPagePath)).toBe(true);
+
+      const detailContent = fs.readFileSync(detailPagePath, 'utf8');
+      expect(detailContent).toContain('export default function RequisitionDetailPage');
+      expect(detailContent).toContain('requisition-document-view');
+      expect(detailContent).toContain('Print Official A4');
+      expect(detailContent).toContain('Print Studio');
+
+      // Check next.config.ts rewrites for /indent and /requisition
+      const nextConfigPath = path.resolve(process.cwd(), 'next.config.ts');
+      const nextConfigContent = fs.readFileSync(nextConfigPath, 'utf8');
+      expect(nextConfigContent).toContain('source: "/indent"');
+      expect(nextConfigContent).toContain('destination: "/requisitions"');
+      expect(nextConfigContent).toContain('source: "/indent/:id*"');
+      expect(nextConfigContent).toContain('destination: "/requisitions/:id*"');
     });
   });
 });

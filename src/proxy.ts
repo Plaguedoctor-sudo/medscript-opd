@@ -1,11 +1,22 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import crypto from 'crypto';
 
 // Lightweight in-proxy payload inspection heuristics (Edge/Proxy compliant)
-const SQLI_REGEX = /(\b(UNION(\s+ALL)?\s+SELECT|SELECT\s+.+\s+FROM|INSERT\s+INTO.+VALUES|DELETE\s+FROM|DROP\s+(TABLE|DATABASE)|ALTER\s+TABLE|EXEC(\s|\+)+(SP_|XP_)|WAITFOR\s+DELAY|BENCHMARK\s*\(|SLEEP\s*\(|OR\s+['"]?1['"]?\s*=\s*['"]?1|AND\s+['"]?1['"]?\s*=\s*['"]?1|--|\/\*|\*\/)\b)/i;
-const XSS_REGEX = /(<\s*script\b[^>]*>|javascript\s*:\s*|data\s*:\s*text\/html|<\s*iframe\b|on(error|load|click|mouseover)\s*=)/i;
 const PATH_TRAVERSAL_REGEX = /(\.\.[\/\\]|\/etc\/(passwd|shadow)|boot\.ini|win\.ini|%2e%2e[\/\\]|\/proc\/self)/i;
 const RCE_REGEX = /(\||;|`|\$\()\s*(cat|ls|whoami|id|curl|wget|nc|sh|bash|rm\s+-rf)/i;
+
+function verifyGatewaySig(ip: string, sig: string, secret: string): boolean {
+  try {
+    const expected = crypto.createHmac('sha256', secret).update(`gateway:${ip}`).digest('hex');
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expected);
+    if (sigBuf.length !== expBuf.length) return false;
+    return crypto.timingSafeEqual(sigBuf, expBuf);
+  } catch {
+    return false;
+  }
+}
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -47,11 +58,11 @@ export function proxy(request: NextRequest) {
     );
   }
 
-  // 3. Inspect Search Query Parameters for Web Exploit Signatures
+  // 3. Inspect Search Query Parameters for Path Traversal & Command Injection Signatures
+  // Note: SQLi and XSS protection is authoritatively enforced via Drizzle ORM parameterized queries
+  // and React JSX escaping to eliminate ReDoS overhead and prevent false positives on clinical notes.
   const fullTarget = `${decodedPath}?${decodedSearch}`;
   const isMalicious =
-    SQLI_REGEX.test(fullTarget) ||
-    XSS_REGEX.test(fullTarget) ||
     PATH_TRAVERSAL_REGEX.test(fullTarget) ||
     RCE_REGEX.test(fullTarget);
 
@@ -59,7 +70,7 @@ export function proxy(request: NextRequest) {
     return new NextResponse(
       JSON.stringify({
         error: 'INTRUSION_DETECTED_BLOCKED',
-        message: 'Request blocked by MedScript Military Threat Sentinel: Malicious payload signature detected.',
+        message: 'Request blocked by MedScript Threat Sentinel: Malicious payload signature detected.',
         status: 403,
       }),
       {
@@ -72,9 +83,38 @@ export function proxy(request: NextRequest) {
     );
   }
 
-  // 4. Inject Military-Grade Defensive Headers
-  const response = NextResponse.next();
-  response.headers.set('X-Defense-Level', 'MILITARY-STIG-VERIFIED');
+  // 4. SEC-06: Verified IP Header Spoofing Protection (CWE-290)
+  // An inbound x-medscript-verified-ip header is untrusted unless signed by server.js via x-medscript-gateway-sig.
+  const inboundVerifiedIp = request.headers.get('x-medscript-verified-ip');
+  const inboundGatewaySig = request.headers.get('x-medscript-gateway-sig');
+  const gatewaySecret = process.env.INTERNAL_GATEWAY_SECRET;
+
+  const requestHeaders = new Headers(request.headers);
+
+  if (inboundVerifiedIp) {
+    const isValid = Boolean(
+      gatewaySecret &&
+      inboundGatewaySig &&
+      verifyGatewaySig(inboundVerifiedIp, inboundGatewaySig, gatewaySecret)
+    );
+    if (!isValid) {
+      requestHeaders.delete('x-medscript-verified-ip');
+      requestHeaders.delete('x-medscript-gateway-sig');
+      requestHeaders.delete('x-real-ip');
+    }
+  }
+
+  // 5. Inject High-Assurance Healthcare Defensive Headers & Dynamic Nonce (ABDM / DISHA / HIPAA)
+  const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
+  requestHeaders.set('x-nonce', nonce);
+
+  const response = NextResponse.next({
+    request: {
+      headers: requestHeaders,
+    },
+  });
+  response.headers.set('X-Defense-Level', 'HEALTHCARE-ZERO-TRUST-VERIFIED');
+  response.headers.set('x-nonce', nonce);
   response.headers.set('X-Frame-Options', 'DENY');
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');

@@ -566,16 +566,37 @@ export async function getCurrentUser(): Promise<SafeStaffUser | null> {
   return null;
 }
 
+export function signGatewayIp(ip: string, secret?: string): string {
+  const s = secret || process.env.INTERNAL_GATEWAY_SECRET || '';
+  if (!s) return '';
+  return crypto.createHmac('sha256', s).update(`gateway:${ip}`).digest('hex');
+}
+
+export function verifyGatewaySignature(ip: string, sig?: string | null, secret?: string): boolean {
+  const s = secret || process.env.INTERNAL_GATEWAY_SECRET || '';
+  if (!s || !sig) return false;
+  const expected = crypto.createHmac('sha256', s).update(`gateway:${ip}`).digest('hex');
+  return safeCompare(sig, expected);
+}
+
 async function isLocalHostRequest(): Promise<boolean> {
   try {
     const headerList = await headers();
     // CWE-290 Hardened: Rely solely on the gateway-stamped x-medscript-verified-ip header
     const verifiedIp = headerList.get('x-medscript-verified-ip');
-    if (verifiedIp) {
-      const clean = verifiedIp.trim().replace(/^::ffff:/, '');
-      return clean === '127.0.0.1' || clean === '::1' || clean === 'localhost';
+    if (!verifiedIp) return false;
+
+    // SEC-06: When internal gateway secret is configured, require valid gateway signature
+    const gatewaySecret = process.env.INTERNAL_GATEWAY_SECRET;
+    if (gatewaySecret) {
+      const gatewaySig = headerList.get('x-medscript-gateway-sig');
+      if (!gatewaySig || !verifyGatewaySignature(verifiedIp, gatewaySig, gatewaySecret)) {
+        return false;
+      }
     }
-    return false;
+
+    const clean = verifiedIp.trim().replace(/^::ffff:/, '');
+    return clean === '127.0.0.1' || clean === '::1' || clean === 'localhost';
   } catch {
     return false;
   }

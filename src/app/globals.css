@@ -161,9 +161,138 @@
     print-color-adjust: exact !important;
   }
 
+  /* Complete Print Suppression for Notifications, Modals & Portals */
   .print-hidden,
-  .print\:hidden {
+  .print\:hidden,
+  [data-base-ui-portal]:not(:has([data-slot="dialog-content"])):not(:has(.printable-portal-document)):not(:has([data-printable-document="true"])),
+  [data-base-ui-portal]:not(:has([data-slot="dialog-content"])):not(:has(.printable-portal-document)):not(:has([data-printable-document="true"])) *,
+  [data-slot^="toast"],
+  [data-slot^="toast"] *,
+  [role="region"][aria-label="Notifications"],
+  [role="region"][aria-label="Notifications"] *,
+  [data-slot="toast-viewport"],
+  [data-slot="toast-portal"],
+  [data-slot="toast"],
+  [data-slot="toast-content"],
+  [data-slot="toast-title"],
+  [data-slot="toast-description"] {
     display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    height: 0 !important;
+    width: 0 !important;
+    max-height: 0 !important;
+    max-width: 0 !important;
+    overflow: hidden !important;
+    position: absolute !important;
+    left: -99999px !important;
+    top: -99999px !important;
+  }
+
+  /* Allow dialog portals containing printable documents to be visible during print */
+  [data-base-ui-portal]:has([data-slot="dialog-content"]) {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    position: static !important;
+    height: auto !important;
+    width: auto !important;
+    max-height: none !important;
+    max-width: none !important;
+    overflow: visible !important;
+  }
+
+  /* CRITICAL: WHEN IN MEDSCRIPT PRINTING MODE, COMPLETELY HIDE THE ENTIRE APP TREE */
+  body.medscript-printing-mode > *:not(#__medscript_print_portal),
+  body:has(#__medscript_print_portal) > *:not(#__medscript_print_portal) {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    max-height: 0 !important;
+    overflow: hidden !important;
+    opacity: 0 !important;
+    position: absolute !important;
+    left: -99999px !important;
+    top: -99999px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* SHOW ONLY THE ACTIVE PRINT PORTAL */
+  #__medscript_print_portal {
+    display: block !important;
+    visibility: visible !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  #__medscript_print_portal * {
+    visibility: visible !important;
+  }
+
+  #__medscript_print_portal .print-hidden,
+  #__medscript_print_portal .print\:hidden,
+  #__medscript_print_portal button,
+  #__medscript_print_portal [role="button"] {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  /* Direct Print Isolation: When printing while a prescription, certificate, indent, or modal document is active, suppress the background page */
+  body:has(#prescription-print-area) > *:not(:has(#prescription-print-area)),
+  body:has(#certificate-print-area) > *:not(:has(#certificate-print-area)),
+  body:has(#requisition-print-area) > *:not([data-base-ui-portal]):not(:has(#requisition-print-area)),
+  body:has(#daybook-print-area) > *:not([data-base-ui-portal]):not(:has(#daybook-print-area)),
+  body:has([data-printable-document="true"]) > *:not([data-base-ui-portal]):not(:has([data-printable-document="true"])) {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    max-height: 0 !important;
+    overflow: hidden !important;
+  }
+
+  /* Reset modal backdrops and dimming overlays during print */
+  [data-slot="dialog-overlay"],
+  .modal-backdrop-print-hide {
+    display: none !important;
+    background: transparent !important;
+  }
+
+  /* Un-constrain dialogs and modal wrappers for A4 pagination */
+  [data-slot="dialog-content"]:has(#requisition-print-area),
+  [data-slot="dialog-content"]:has(#daybook-print-area),
+  [data-slot="dialog-content"]:has([data-printable-document="true"]),
+  .printable-modal-wrapper {
+    position: static !important;
+    transform: none !important;
+    top: auto !important;
+    left: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  /* Suppress print engine iframe */
+  #__clinical_print_iframe {
+    display: none !important;
+    visibility: hidden !important;
   }
 
   .print-block,

@@ -22,12 +22,14 @@ import { getLanMirrorConfig } from "@/lib/lan-mirroring";
 import { MeshReplicationCard } from "@/components/MeshReplicationCard";
 import { getMeshClusterOverview } from "@/lib/mesh-replication";
 import { isDoctor } from "@/lib/auth";
+import { SslCertificateTrustCard } from "@/components/SslCertificateTrustCard";
+import { getSslCertificateInfoAction } from "./actions";
 
 export const dynamic = 'force-dynamic';
 
 export default async function SettingsPage() {
   await requirePermission('settings:clinic', '/settings');
-  const [settings, securityConfig, backupSnapshots, recentAuditLogs, role, currentUser, staffUsers, gdriveConfig, militaryData, lanMirrorStatus, lanMirrorConfig, meshOverview] = await Promise.all([
+  const [settings, securityConfig, backupSnapshots, recentAuditLogs, role, currentUser, staffUsers, gdriveConfig, militaryData, lanMirrorStatus, lanMirrorConfig, meshOverview, sslInfo] = await Promise.all([
     getSettings(),
     getSecurityConfig(),
     getLocalBackupSnapshots(),
@@ -40,6 +42,7 @@ export default async function SettingsPage() {
     getLanMirrorStatusAction(),
     Promise.resolve(getLanMirrorConfig()),
     Promise.resolve(getMeshClusterOverview()),
+    getSslCertificateInfoAction(),
   ]);
 
   return (
@@ -116,6 +119,10 @@ export default async function SettingsPage() {
         />
         <GoogleDriveBackupCard
           initialConfig={gdriveConfig}
+        />
+        <SslCertificateTrustCard
+          initialInfo={sslInfo}
+          isAdmin={role === 'admin_doctor'}
         />
         <LanMirroringCard
           initialStatus={lanMirrorStatus}

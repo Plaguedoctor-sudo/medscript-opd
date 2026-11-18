@@ -288,6 +288,7 @@ export type MedicineCategory = 'Tablet' | 'Capsule' | 'Syrup' | 'Injection' | 'I
 export interface PharmacyInventoryItem {
   id: number;
   medicineName: string;
+  genericName?: string | null;
   brandName?: string | null;
   category: MedicineCategory | string;
   batchNo: string;
@@ -299,6 +300,12 @@ export interface PharmacyInventoryItem {
   sellingPrice: number;
   rackLocation?: string | null;
   supplierName?: string | null;
+  barcode?: string | null;
+  hsnCode?: string | null;
+  scheduleType?: 'OTC' | 'Schedule H' | 'Schedule H1' | 'Schedule X' | string | null;
+  dualApprovedBy?: string | null;
+  dualApprovedAt?: Date | null;
+  approvalStatus?: 'APPROVED' | 'PENDING_APPROVAL' | null;
   createdAt: Date | null;
   updatedAt?: Date | null;
 }
@@ -484,6 +491,14 @@ export interface EmarRecord {
   nurseName?: string | null;
   prescribedBy?: string | null;
   notes?: string | null;
+  coSignerNurseId?: number | null;
+  coSignerNurseName?: string | null;
+  wastedQuantity?: number | null;
+  wasteWitnessNurseId?: number | null;
+  wasteWitnessNurseName?: string | null;
+  isControlledSubstance?: boolean | null;
+  dualWitnessVerifiedAt?: Date | null;
+  digitalSealHash?: string | null;
   createdAt: Date | null;
 }
 
@@ -1481,3 +1496,103 @@ export interface HospitalDaybookClosure {
   closedAt?: Date | null;
   createdAt?: Date | null;
 }
+
+// ==========================================
+// ECG & X-Ray Diagnostics Types
+// ==========================================
+
+export type EcgRhythmRegularity = 'REGULAR' | 'IRREGULAR' | 'REGULARLY_IRREGULAR';
+export type DiagnosticStudyStatus = 'PENDING' | 'PRELIMINARY' | 'VERIFIED' | 'COMPLETED';
+
+export interface EcgRecord {
+  id: number;
+  recordNo: string;
+  patientId: number;
+  prescriptionId?: number | null;
+  ipdAdmissionId?: number | null;
+  testDate: Date;
+  clinicalIndication: string;
+  heartRate: number;
+  rhythm: string;
+  rhythmRegularity: EcgRhythmRegularity;
+  prInterval?: number | null;
+  qrsDuration?: number | null;
+  qtInterval?: number | null;
+  qtcInterval?: number | null;
+  pAxis?: string | null;
+  qrsAxis?: string | null;
+  tAxis?: string | null;
+  stSegment?: string | null;
+  stTerritory?: string | null;
+  tWave?: string | null;
+  conduction?: string | null;
+  hypertrophy?: string | null;
+  interpretation: string;
+  urgentFinding: boolean;
+  urgentNotes?: string | null;
+  tracingImage?: string | null;
+  technicianName?: string | null;
+  reportingDoctor: string;
+  doctorRegNo?: string | null;
+  status: DiagnosticStudyStatus;
+  digitalSeal: string;
+  createdAt: Date | null;
+}
+
+export interface EcgRecordWithPatient extends EcgRecord {
+  patient: Patient;
+  prescription?: Prescription | null;
+  admission?: IpdAdmission | null;
+}
+
+export interface XrayRecord {
+  id: number;
+  studyNo: string;
+  patientId: number;
+  prescriptionId?: number | null;
+  ipdAdmissionId?: number | null;
+  studyDate: Date;
+  anatomicalRegion: string;
+  viewPosition: string;
+  clinicalIndication: string;
+  findings: string;
+  ctrRatio?: string | null;
+  impression: string;
+  recommendations?: string | null;
+  urgentFinding: boolean;
+  urgentNotes?: string | null;
+  xrayImage?: string | null;
+  radiographerName?: string | null;
+  reportingDoctor: string;
+  doctorRegNo?: string | null;
+  status: DiagnosticStudyStatus;
+  digitalSeal: string;
+  createdAt: Date | null;
+}
+
+export interface XrayRecordWithPatient extends XrayRecord {
+  patient: Patient;
+  prescription?: Prescription | null;
+  admission?: IpdAdmission | null;
+}
+
+export interface DiagnosticsFilterOptions {
+  query?: string;
+  patientId?: number;
+  urgency?: 'ALL' | 'URGENT' | 'ROUTINE';
+  status?: string;
+  region?: string;
+  rhythm?: string;
+  limit?: number;
+}
+
+export interface DiagnosticsSummaryStats {
+  totalEcg: number;
+  totalXray: number;
+  urgentEcg: number;
+  urgentXray: number;
+  pendingEcg: number;
+  pendingXray: number;
+  todayCount: number;
+}
+

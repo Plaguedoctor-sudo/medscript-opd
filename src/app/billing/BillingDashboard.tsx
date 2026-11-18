@@ -308,13 +308,15 @@ export function BillingDashboard({
               <TrendingUp className="w-4 h-4 text-slate-400" />
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-2xl font-extrabold text-slate-900">
-              ₹{summary.totalBilled.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          <CardContent className="p-4 pt-0 flex items-baseline justify-between">
+            <div>
+              <div className="text-2xl font-extrabold text-slate-900">
+                ₹{summary.totalBilled.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">
+                {summary.totalInvoicesCount} total invoices recorded
+              </p>
             </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              {summary.totalInvoicesCount} total invoices recorded
-            </p>
           </CardContent>
         </Card>
 
@@ -325,11 +327,13 @@ export function BillingDashboard({
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-2xl font-extrabold text-emerald-800">
-              ₹{summary.totalCollected.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          <CardContent className="p-4 pt-0 flex items-baseline justify-between">
+            <div>
+              <div className="text-2xl font-extrabold text-emerald-800">
+                ₹{summary.totalCollected.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <p className="text-[11px] text-emerald-600 mt-1">Paid & settled revenue</p>
             </div>
-            <p className="text-[11px] text-emerald-600 mt-1">Paid & settled revenue</p>
           </CardContent>
         </Card>
 
@@ -340,11 +344,13 @@ export function BillingDashboard({
               <Clock className="w-4 h-4 text-amber-600" />
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-2xl font-extrabold text-amber-800">
-              ₹{summary.totalPending.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          <CardContent className="p-4 pt-0 flex items-baseline justify-between">
+            <div>
+              <div className="text-2xl font-extrabold text-amber-800">
+                ₹{summary.totalPending.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <p className="text-[11px] text-amber-600 mt-1">Unsettled patient balances</p>
             </div>
-            <p className="text-[11px] text-amber-600 mt-1">Unsettled patient balances</p>
           </CardContent>
         </Card>
 
@@ -355,11 +361,13 @@ export function BillingDashboard({
               <DollarSign className="w-4 h-4 text-blue-600" />
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-2xl font-extrabold text-blue-800">
-              ₹{summary.todayBilled.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          <CardContent className="p-4 pt-0 flex items-baseline justify-between">
+            <div>
+              <div className="text-2xl font-extrabold text-blue-800">
+                ₹{summary.todayBilled.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <p className="text-[11px] text-blue-600 mt-1">Generated during today&apos;s clinic hours</p>
             </div>
-            <p className="text-[11px] text-blue-600 mt-1">Generated during today&apos;s clinic hours</p>
           </CardContent>
         </Card>
       </div>

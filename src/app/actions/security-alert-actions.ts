@@ -12,7 +12,7 @@ import {
   toggleDeceptionMode,
   SecurityAlertStats,
 } from "@/lib/security-engine";
-import { getCurrentUserRole, getCurrentUser, requireAuth, isDoctor } from "@/lib/auth";
+import { getCurrentUserRole, getCurrentUser, requireAuth, isDoctor, requirePermission } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { sqlite } from "@/db";
 
@@ -36,13 +36,8 @@ export async function acknowledgeAlertAction(
   id: number
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const [role, currentUser] = await Promise.all([
-      getCurrentUserRole(),
-      getCurrentUser(),
-    ]);
-    if (!role) {
-      return { success: false, error: "Unauthorized: Active session required." };
-    }
+    const role = await requirePermission('security:manage');
+    const currentUser = await getCurrentUser();
     const actorName = currentUser?.name || (role === "admin_doctor" ? "Admin Doctor" : role === "doctor" ? "Doctor" : "Authorized Staff");
 
     const ok = await acknowledgeAlert(id, actorName);
@@ -68,13 +63,8 @@ export async function acknowledgeAllAlertsAction(): Promise<{
   error?: string;
 }> {
   try {
-    const [role, currentUser] = await Promise.all([
-      getCurrentUserRole(),
-      getCurrentUser(),
-    ]);
-    if (!role) {
-      return { success: false, error: "Unauthorized: Active session required." };
-    }
+    const role = await requirePermission('security:manage');
+    const currentUser = await getCurrentUser();
     const actorName = currentUser?.name || (role === "admin_doctor" ? "Admin Doctor" : role === "doctor" ? "Doctor" : "Authorized Staff");
 
     const ok = await acknowledgeAllAlerts(actorName);
@@ -99,8 +89,8 @@ export async function triggerSecurityTestIncidentAction(
   type: "brute_force" | "data_transfer" | "break_glass" | "tamper_seal" | "containment_breach"
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const role = await getCurrentUserRole();
-    if (role !== "doctor") {
+    const role = await requirePermission('security:manage');
+    if (!isDoctor(role)) {
       return { success: false, error: "Forbidden: Only verified Doctor accounts can trigger security incident simulations." };
     }
 
@@ -123,6 +113,7 @@ export async function triggerSecurityTestIncidentAction(
 
 export async function getLockdownStatusAction() {
   try {
+    await requirePermission('security:view');
     return await getLockdownStatus();
   } catch (err) {
     console.error("Failed to fetch lockdown status:", err);
@@ -140,8 +131,8 @@ export async function triggerEmergencyLockdownAction(
   enableDeception = false
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const role = await getCurrentUserRole();
-    if (role !== "doctor") {
+    const role = await requirePermission('security:manage');
+    if (!isDoctor(role)) {
       return { success: false, error: "Doctor authorization required to trigger emergency lockdown." };
     }
     const ok = await triggerEmergencyLockdown(reason, enableDeception);
@@ -160,6 +151,7 @@ export async function liftEmergencyLockdownAction(
   pin: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    // Lockdown lifting requires a high-entropy PIN verified by the security engine
     const res = await liftEmergencyLockdown(pin);
     if (res.success) {
       revalidatePath("/", "layout");
@@ -175,7 +167,7 @@ export async function toggleDeceptionModeAction(
   enabled: boolean
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const role = await getCurrentUserRole();
+    const role = await requirePermission('security:manage');
     if (!isDoctor(role)) {
       return { success: false, error: "Doctor authorization required." };
     }
@@ -196,7 +188,7 @@ export async function getLuksVaultStatusAction(): Promise<{
   isMapped: boolean;
   mountPoint: string;
 }> {
-  await requireAuth();
+  await requirePermission('security:view');
   const fs = await import('fs');
   const isMapped = fs.existsSync('/dev/mapper/medscript_secure');
   let isMounted = false;
@@ -209,7 +201,7 @@ export async function getLuksVaultStatusAction(): Promise<{
 }
 
 export async function lockLuksVaultAction(): Promise<{ success: boolean; error?: string }> {
-  const role = await getCurrentUserRole();
+  const role = await requirePermission('security:manage');
   if (!isDoctor(role)) {
     return { success: false, error: 'Unauthorized: Doctor or CMO authorization required to lock hardware vault.' };
   }

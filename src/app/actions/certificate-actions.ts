@@ -39,6 +39,115 @@ export async function getCertificateByIdAction(
   }
 }
 
+export async function getCertificateByAnyIdAction(
+  idOrNo: string | number
+): Promise<{
+  success: boolean;
+  certificate?: MedicalCertificate;
+  patient?: any;
+  settings?: any;
+  error?: string;
+}> {
+  await requirePermission('patient:view');
+  try {
+    const isNum = !isNaN(Number(idOrNo));
+    const certRow = sqlite
+      .prepare('SELECT * FROM medical_certificates WHERE id = ? OR certificate_no = ?')
+      .get(isNum ? Number(idOrNo) : -1, String(idOrNo)) as any | undefined;
+
+    if (!certRow) {
+      return { success: false, error: 'Certificate record not found.' };
+    }
+
+    const cert: MedicalCertificate = {
+      ...certRow,
+      certificateNo: certRow.certificate_no,
+      patientId: certRow.patient_id,
+      doctorId: certRow.doctor_id,
+      doctorName: certRow.doctor_name,
+      doctorRegNo: certRow.doctor_reg_no,
+      startDate: certRow.start_date,
+      endDate: certRow.end_date,
+      restDays: certRow.rest_days,
+      referralHospital: certRow.referral_hospital,
+      referralSpecialist: certRow.referral_specialist,
+      treatmentDetails: certRow.treatment_details,
+      identificationMarks: certRow.identification_marks,
+      fitnessStatus: certRow.fitness_status,
+      vaccineDetails: certRow.vaccine_details,
+      disabilityPercentage: certRow.disability_percentage,
+      causeOfDeathPrimary: certRow.cause_of_death_primary,
+      causeOfDeathSecondary: certRow.cause_of_death_secondary,
+      dateTimeOfEvent: certRow.date_time_of_event,
+      extraData: certRow.extra_data,
+      issuedAt: certRow.issued_at,
+      digitalSealHash: certRow.digital_seal_hash,
+    };
+
+    const patient = sqlite.prepare('SELECT * FROM patients WHERE id = ?').get(cert.patientId);
+    const settings = sqlite.prepare('SELECT * FROM clinic_settings LIMIT 1').get();
+
+    return { success: true, certificate: cert, patient, settings };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to retrieve certificate';
+    return { success: false, error: msg };
+  }
+}
+
+export async function getAllCertificatesAction(
+  searchQuery?: string
+): Promise<{ certificates: (MedicalCertificate & { patientName?: string; patientAge?: number; patientGender?: string })[] }> {
+  await requirePermission('patient:view');
+  try {
+    let sql = `
+      SELECT mc.*, p.name as patient_name, p.age as patient_age, p.gender as patient_gender
+      FROM medical_certificates mc
+      LEFT JOIN patients p ON p.id = mc.patient_id
+    `;
+    const params: any[] = [];
+    if (searchQuery && searchQuery.trim()) {
+      const q = `%${searchQuery.trim().toLowerCase()}%`;
+      sql += ` WHERE lower(mc.certificate_no) LIKE ? OR lower(p.name) LIKE ? OR lower(mc.diagnosis) LIKE ? OR lower(mc.type) LIKE ?`;
+      params.push(q, q, q, q);
+    }
+    sql += ` ORDER BY mc.id DESC LIMIT 100`;
+
+    const rows = sqlite.prepare(sql).all(...params) as any[];
+    return {
+      certificates: rows.map((r) => ({
+        ...r,
+        certificateNo: r.certificate_no,
+        patientId: r.patient_id,
+        doctorId: r.doctor_id,
+        doctorName: r.doctor_name,
+        doctorRegNo: r.doctor_reg_no,
+        startDate: r.start_date,
+        endDate: r.end_date,
+        restDays: r.rest_days,
+        referralHospital: r.referral_hospital,
+        referralSpecialist: r.referral_specialist,
+        treatmentDetails: r.treatment_details,
+        identificationMarks: r.identification_marks,
+        fitnessStatus: r.fitness_status,
+        vaccineDetails: r.vaccine_details,
+        disabilityPercentage: r.disability_percentage,
+        causeOfDeathPrimary: r.cause_of_death_primary,
+        causeOfDeathSecondary: r.cause_of_death_secondary,
+        dateTimeOfEvent: r.date_time_of_event,
+        extraData: r.extra_data,
+        issuedAt: r.issued_at,
+        digitalSealHash: r.digital_seal_hash,
+        patientName: r.patient_name,
+        patientAge: r.patient_age,
+        patientGender: r.patient_gender,
+      })),
+    };
+  } catch (err: unknown) {
+    console.error('Failed to load certificates:', err);
+    return { certificates: [] };
+  }
+}
+
 import { getClientIp, checkCertificateVerifyRateLimit, recordCertificateVerifyAttempt } from '@/lib/rate-limiter';
 
 export async function verifyCertificateDigitalSealAction(

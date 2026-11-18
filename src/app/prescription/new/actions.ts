@@ -10,7 +10,7 @@
 import { db, sqlite } from "@/db";
 import { patients, prescriptions, clinicSettings } from "@/db/schema";
 import { revalidatePath } from "next/cache";
-import { or, like, eq } from "drizzle-orm";
+import { or, like, eq, desc } from "drizzle-orm";
 import { Medication, Patient } from "@/types";
 import { requireAuth, requireRole, requirePermission, getCurrentUser, isDoctor } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
@@ -20,6 +20,7 @@ import {
   formatDigitalSealCode,
 } from "@/lib/prescription-security";
 import { sanitizeClinicalText } from "@/lib/phi-sanitizer";
+import { encryptPhiV2, decryptPhi } from "@/lib/crypto-storage";
 
 export interface PrescriptionFormData {
   patientId?: number | string;
@@ -80,14 +81,23 @@ export async function generatePatientRegNo(targetDate: Date = new Date()): Promi
   return `${datePrefix}-${nextSeq}`;
 }
 
-export async function searchPatients(query: string): Promise<Patient[]> {
+export async function searchPatients(query?: string): Promise<Patient[]> {
   await requirePermission('patient:view', '/prescription/new');
-  if (!query || query.trim().length < 1) return [];
-  const clean = query.trim();
+  const clean = query ? query.trim() : "";
+  if (!clean) {
+    const recent = await db.select().from(patients).orderBy(desc(patients.id)).limit(10);
+    return recent.map(p => ({
+      ...p,
+      phone: decryptPhi(p.phone),
+      abhaId: decryptPhi(p.abhaId),
+      abhaAddress: decryptPhi(p.abhaAddress),
+    })) as Patient[];
+  }
   let hyphenated = clean;
   if (/^\d{9,}$/.test(clean)) {
     hyphenated = `${clean.slice(0, 8)}-${clean.slice(8)}`;
   }
+  const digitsOnly = clean.replace(/\D/g, "");
 
   const results = await db
     .select()
@@ -96,14 +106,20 @@ export async function searchPatients(query: string): Promise<Patient[]> {
       or(
         like(patients.name, `%${clean}%`),
         like(patients.phone, `%${clean}%`),
+        digitsOnly.length >= 3 ? like(patients.phone, `%${digitsOnly}%`) : undefined,
         like(patients.regNo, `%${clean}%`),
         like(patients.regNo, `%${hyphenated}%`),
         like(patients.abhaId, `%${clean}%`)
       )
     )
-    .limit(8);
+    .limit(10);
 
-  return results as Patient[];
+  return results.map(p => ({
+    ...p,
+    phone: decryptPhi(p.phone),
+    abhaId: decryptPhi(p.abhaId),
+    abhaAddress: decryptPhi(p.abhaAddress),
+  })) as Patient[];
 }
 
 export async function getPatientById(id: number): Promise<Patient | null> {
@@ -111,7 +127,13 @@ export async function getPatientById(id: number): Promise<Patient | null> {
   const patient = await db.query.patients.findFirst({
     where: (patients, { eq }) => eq(patients.id, id)
   });
-  return (patient as Patient) || null;
+  if (!patient) return null;
+  return {
+    ...patient,
+    phone: decryptPhi(patient.phone),
+    abhaId: decryptPhi(patient.abhaId),
+    abhaAddress: decryptPhi(patient.abhaAddress),
+  } as Patient;
 }
 
 function sanitizeString(val: unknown, maxLen: number): string | null {
@@ -167,11 +189,11 @@ export async function createPrescription(formData: PrescriptionFormData) {
       name: rawName,
       age: Math.max(0, Math.min(130, rawAge)),
       gender: ["Male", "Female", "Other"].includes(rawGender) ? rawGender : "Other",
-      phone: sanitizeString(formData.patientPhone, 25),
-      abhaId: sanitizeString(formData.abhaId, 30),
+      phone: encryptPhiV2(sanitizeString(formData.patientPhone, 25)),
+      abhaId: encryptPhiV2(sanitizeString(formData.abhaId, 30)),
       allergies: sanitizeString(formData.allergies, 500),
       bloodGroup: sanitizeString(formData.bloodGroup, 10),
-      abhaAddress: sanitizeString(formData.abhaAddress, 100),
+      abhaAddress: encryptPhiV2(sanitizeString(formData.abhaAddress, 100)),
     };
 
     const [newPatient] = await db.insert(patients).values(patientData).returning();
@@ -206,10 +228,10 @@ export async function createPrescription(formData: PrescriptionFormData) {
     doctorName,
     chiefComplaints: sanitizeString(formData.chiefComplaints, 1000),
     clinicalHistory: sanitizeString(formData.clinicalHistory, 2000),
-    diagnosis: sanitizeString(formData.diagnosis, 500),
-    medications: JSON.stringify(sanitizeMedications(formData.medications)),
-    advice: sanitizeString(formData.advice, 2000),
-    labTests: sanitizeString(formData.labTests, 2500),
+    diagnosis: encryptPhiV2(sanitizeString(formData.diagnosis, 500)),
+    medications: encryptPhiV2(JSON.stringify(sanitizeMedications(formData.medications))),
+    advice: encryptPhiV2(sanitizeString(formData.advice, 2000)),
+    labTests: encryptPhiV2(sanitizeString(formData.labTests, 2500)),
     followUpDate: sanitizeString(formData.followUpDate, 30),
   };
 
@@ -272,10 +294,10 @@ export async function updatePrescription(id: number, formData: PrescriptionFormD
     doctorName,
     chiefComplaints: sanitizeString(formData.chiefComplaints, 1000),
     clinicalHistory: sanitizeString(formData.clinicalHistory, 2000),
-    diagnosis: sanitizeString(formData.diagnosis, 500),
-    medications: JSON.stringify(sanitizeMedications(formData.medications)),
-    advice: sanitizeString(formData.advice, 2000),
-    labTests: sanitizeString(formData.labTests, 2500),
+    diagnosis: encryptPhiV2(sanitizeString(formData.diagnosis, 500)),
+    medications: encryptPhiV2(JSON.stringify(sanitizeMedications(formData.medications))),
+    advice: encryptPhiV2(sanitizeString(formData.advice, 2000)),
+    labTests: encryptPhiV2(sanitizeString(formData.labTests, 2500)),
     followUpDate: sanitizeString(formData.followUpDate, 30),
   };
 
@@ -421,11 +443,11 @@ export async function updatePatient(
       name: rawName,
       age: Math.max(0, Math.min(130, rawAge)),
       gender: ["Male", "Female", "Other"].includes(rawGender) ? rawGender : "Other",
-      phone: sanitizeString(data.phone, 25),
-      abhaId: sanitizeString(data.abhaId, 30),
+      phone: encryptPhiV2(sanitizeString(data.phone, 25)),
+      abhaId: encryptPhiV2(sanitizeString(data.abhaId, 30)),
       allergies: sanitizeString(data.allergies, 500),
       bloodGroup: sanitizeString(data.bloodGroup, 10),
-      abhaAddress: sanitizeString(data.abhaAddress, 100),
+      abhaAddress: encryptPhiV2(sanitizeString(data.abhaAddress, 100)),
     })
     .where(eq(patients.id, id));
 

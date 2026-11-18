@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { prescriptions, patients, ipdAdmissions, labReports, appointments, pharmacyInventory } from "@/db/schema";
+import { prescriptions, patients, ipdAdmissions, labReports, appointments, pharmacyInventory, ecgRecords, xrayRecords } from "@/db/schema";
 import { desc, eq, or, like } from "drizzle-orm";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,7 +32,8 @@ import {
 } from "lucide-react";
 import { DashboardSearch } from "@/components/DashboardSearch";
 import { formatDate } from "@/lib/utils";
-import { requireAuth, getSecurityConfig, getCurrentUserRole, getCurrentUser } from "@/lib/auth";
+import { requireAuth, getSecurityConfig, getCurrentUserRole, getCurrentUser, canDo } from "@/lib/auth";
+import { Patient } from "@/types";
 import { LockDeskButton } from "@/components/LockDeskButton";
 import { PrivacyShield } from "@/components/PrivacyShield";
 import { UserProfileMenu } from "@/components/UserProfileMenu";
@@ -79,6 +80,7 @@ export default async function DashboardPage({
   if (/^\d{9,}$/.test(clean)) {
     hyphenated = `${clean.slice(0, 8)}-${clean.slice(8)}`;
   }
+  const digitsOnly = clean.replace(/\D/g, "");
 
   // Fetch prescriptions with patient data, filtered by search query if present
   const results = await db
@@ -101,6 +103,7 @@ export default async function DashboardPage({
         ? or(
             like(patients.name, `%${clean}%`),
             like(patients.phone, `%${clean}%`),
+            digitsOnly.length >= 3 ? like(patients.phone, `%${digitsOnly}%`) : undefined,
             like(patients.regNo, `%${clean}%`),
             like(patients.regNo, `%${hyphenated}%`),
             like(prescriptions.diagnosis, `%${clean}%`)
@@ -110,9 +113,28 @@ export default async function DashboardPage({
     .orderBy(desc(prescriptions.createdAt))
     .limit(25);
 
+  // If search query is present, also fetch matching patients directly from patients directory
+  const matchingPatients = clean
+    ? ((await db
+        .select()
+        .from(patients)
+        .where(
+          or(
+            like(patients.name, `%${clean}%`),
+            like(patients.phone, `%${clean}%`),
+            digitsOnly.length >= 3 ? like(patients.phone, `%${digitsOnly}%`) : undefined,
+            like(patients.regNo, `%${clean}%`),
+            like(patients.regNo, `%${hyphenated}%`),
+            like(patients.abhaId, `%${clean}%`)
+          )
+        )
+        .orderBy(desc(patients.createdAt))
+        .limit(12)) as Patient[])
+    : [];
+
   const todayStr = new Date().toISOString().split('T')[0];
 
-  const [totalPatients, totalPrescriptions, activeIpdAdmissions, totalLabReports, todayAppointments, inventoryItems, settings, cctvStats] = await Promise.all([
+  const [totalPatients, totalPrescriptions, activeIpdAdmissions, totalLabReports, todayAppointments, inventoryItems, settings, cctvStats, totalEcgRecords, totalXrayRecords] = await Promise.all([
     db.select({ id: patients.id }).from(patients),
     db.select({ id: prescriptions.id }).from(prescriptions),
     db.select({ id: ipdAdmissions.id }).from(ipdAdmissions).where(eq(ipdAdmissions.status, 'ADMITTED')),
@@ -121,10 +143,13 @@ export default async function DashboardPage({
     db.select({ id: pharmacyInventory.id, currentStock: pharmacyInventory.quantityInStock, minStockLevel: pharmacyInventory.minThreshold }).from(pharmacyInventory),
     db.query.clinicSettings.findFirst(),
     getCctvStats(),
+    db.select({ id: ecgRecords.id }).from(ecgRecords),
+    db.select({ id: xrayRecords.id }).from(xrayRecords),
   ]);
 
   const waitingQueueCount = todayAppointments.filter((a) => a.status === 'WAITING' || a.status === 'BOOKED').length;
   const lowStockCount = inventoryItems.filter((i) => i.currentStock <= i.minStockLevel).length;
+  const totalDiagnosticStudies = totalEcgRecords.length + totalXrayRecords.length;
 
   const typedResults = results as ConsultationRow[];
 
@@ -132,12 +157,12 @@ export default async function DashboardPage({
     <div className="min-h-screen bg-slate-50">
       {/* Navbar */}
       <nav className="bg-white border-b shadow-sm sticky top-0 z-10">
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between">
+        <div className="container mx-auto px-4 h-16 flex items-center justify-between max-w-[1440px]">
           <Link href="/" className="flex items-center gap-2.5">
             <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-sm">
               <FileText className="text-white w-5 h-5" />
             </div>
-            <div>
+            <div className="flex flex-col">
               <div className="flex items-center gap-2">
                 <span className="text-xl font-bold text-slate-900 tracking-tight">MedScript OPD</span>
                 <span className="hidden sm:inline-block text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-medium">
@@ -166,6 +191,18 @@ export default async function DashboardPage({
                 <Cctv className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                 <span>CCTV</span>
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse hidden sm:inline-block" />
+              </Button>
+            </Link>
+
+            {/* Prominent ECG & X-Ray Diagnostics Button (always visible across screen sizes) */}
+            <Link href="/diagnostics" title="Diagnostic Imaging & 12-Lead ECG Records">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 px-2 sm:px-2.5 gap-1.5 text-xs border-sky-200 bg-sky-50/80 text-sky-800 hover:bg-sky-100 hover:text-sky-900 transition-colors font-medium shadow-2xs"
+              >
+                <span className="text-xs">🩻</span>
+                <span>ECG &amp; X-Ray</span>
               </Button>
             </Link>
             
@@ -248,6 +285,14 @@ export default async function DashboardPage({
                 <Link href="/labs">
                   <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-slate-600">
                     <FlaskConical className="w-4 h-4 text-indigo-600" /> Labs
+                  </Button>
+                </Link>
+              )}
+              {/* ECG & X-Ray Diagnostics — doctors, lab_technician, nurse, receptionist, admin */}
+              {(role === 'admin_doctor' || role === 'doctor' || role === 'nurse' || role === 'lab_technician' || role === 'receptionist') && (
+                <Link href="/diagnostics">
+                  <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-sky-700 hover:text-sky-800 hover:bg-sky-50">
+                    <span className="text-xs">🩻</span> ECG &amp; X-Ray
                   </Button>
                 </Link>
               )}
@@ -338,16 +383,27 @@ export default async function DashboardPage({
 
         {/* Role Access Warning Banner */}
         {(unauthorized === 'clinical_doctor_required' || unauthorized?.startsWith('access_denied_role_')) && (
-          <div className="mb-6 p-4 bg-amber-50 border border-amber-300 rounded-xl flex items-center justify-between gap-3 text-amber-900 shadow-2xs animate-in fade-in">
-            <div className="flex items-center gap-3">
-              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+          <div className="mb-6 p-4 bg-amber-50 border border-amber-300 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900 shadow-2xs animate-in fade-in">
+            <Link
+              href={`/login?switch=true&redirect=${encodeURIComponent('/prescription/new')}`}
+              className="flex items-center gap-3 flex-1 group hover:opacity-90 transition-opacity"
+              title="Click warning sign to sign in with doctor credentials"
+            >
+              <div className="p-2 bg-amber-100 rounded-lg shrink-0 text-amber-700 group-hover:bg-amber-200 transition-colors">
+                <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+              </div>
               <div>
-                <p className="font-semibold text-sm">Elevated Authorization Required</p>
+                <p className="font-semibold text-sm flex items-center gap-2">
+                  <span>Elevated Authorization Required</span>
+                  <span className="text-[10px] bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded font-mono font-bold">
+                    Click to Unlock
+                  </span>
+                </p>
                 <p className="text-xs text-amber-800 mt-0.5">
-                  This clinical or administrative action is restricted for your active role ({role}). Admin Doctor or Consulting Physician credentials are required.
+                  This clinical action is restricted for your active role ({role}). Admin Doctor or Consulting Physician credentials are required. Click here or use the button to switch accounts.
                 </p>
               </div>
-            </div>
+            </Link>
             <Link href={`/login?switch=true&redirect=${encodeURIComponent('/prescription/new')}`}>
               <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white text-xs shrink-0">
                 Switch Account
@@ -407,7 +463,7 @@ export default async function DashboardPage({
                   </div>
                   <span className="text-[10px] text-blue-600 font-medium">Queue &rarr;</span>
                 </div>
-                <div>
+                <div className="flex-1 flex flex-col justify-end">
                   <p className="text-[11px] font-medium text-slate-500">OPD Queue</p>
                   <div className="flex items-baseline gap-1.5">
                     <h3 className="text-xl font-bold text-slate-900">{todayAppointments.length}</h3>
@@ -516,6 +572,29 @@ export default async function DashboardPage({
             </Card>
           </Link>
 
+          {/* ECG & X-Ray Diagnostics Card */}
+          <Link href="/diagnostics" className="block group">
+            <Card className="hover:border-sky-400 hover:shadow-md transition-all cursor-pointer h-full border-slate-200">
+              <CardContent className="pt-4 pb-4 px-3 flex flex-col justify-between h-full">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="p-2 bg-sky-100 rounded-lg text-sky-600 group-hover:bg-sky-600 group-hover:text-white transition-colors">
+                    <span className="text-sm">🩻</span>
+                  </div>
+                  <span className="text-[10px] text-sky-600 font-medium">Studies &rarr;</span>
+                </div>
+                <div>
+                  <p className="text-[11px] font-medium text-slate-500">ECG &amp; X-Ray</p>
+                  <div className="flex items-baseline gap-1.5">
+                    <h3 className="text-xl font-bold text-sky-700">{totalDiagnosticStudies}</h3>
+                    <span className="text-[10px] text-slate-500 font-semibold">
+                      ({totalXrayRecords.length}X / {totalEcgRecords.length}E)
+                    </span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
+
           <Link href="/reports" className="block group">
             <Card className="hover:border-blue-400 hover:shadow-md transition-all cursor-pointer h-full border-slate-200">
               <CardContent className="pt-4 pb-4 px-3 flex flex-col justify-between h-full">
@@ -616,7 +695,7 @@ export default async function DashboardPage({
                 <p className="text-xs text-slate-500">Material Procurement, Asset Maintenance, Stock Flow &amp; Daily Cash Audit</p>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               <Link href="/requisitions" className="block group">
                 <Card className="border-indigo-200 bg-indigo-50/70 hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer h-full">
                   <CardContent className="p-4 flex items-center gap-3.5">
@@ -699,7 +778,7 @@ export default async function DashboardPage({
                 <p className="text-xs text-slate-500">Prescription Dispensing, Live Stock Control, Supply Indents &amp; Usage Ledger</p>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               <Link href="/pharmacy" className="block group">
                 <Card className="border-emerald-200 bg-emerald-50/70 hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer h-full">
                   <CardContent className="p-4 flex items-center gap-3.5">
@@ -782,7 +861,7 @@ export default async function DashboardPage({
                 <p className="text-xs text-slate-500">Digital Prescriptions, Inpatient Ward Rounds, ICU Telemetry &amp; OT Material Indents</p>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7 gap-3.5">
               <Link href="/prescription/new" className="block group">
                 <Card className="border-blue-200 bg-blue-50/80 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer h-full">
                   <CardContent className="p-3.5 flex flex-col justify-between h-full">
@@ -859,6 +938,20 @@ export default async function DashboardPage({
                 </Card>
               </Link>
 
+              <Link href="/diagnostics" className="block group">
+                <Card className="border-sky-200 bg-sky-50/80 hover:border-sky-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-sky-600 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform text-base">
+                      🩻
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 text-xs">ECG &amp; X-Ray</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">PACS imaging &amp; 12-lead ECG</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
               <Link href="/requisitions" className="block group">
                 <Card className="border-rose-200 bg-rose-50/80 hover:border-rose-400 hover:shadow-md transition-all cursor-pointer h-full">
                   <CardContent className="p-3.5 flex flex-col justify-between h-full">
@@ -887,7 +980,7 @@ export default async function DashboardPage({
                 <p className="text-xs text-slate-500">Executive Command: Consultations, Bulk Material Indents, Daybook Financial Audit &amp; Stores</p>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7 gap-3.5">
               <Link href="/prescription/new" className="block group">
                 <Card className="border-blue-200 bg-blue-50/70 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer h-full">
                   <CardContent className="p-3.5 flex flex-col justify-between h-full">
@@ -958,6 +1051,20 @@ export default async function DashboardPage({
                 </Card>
               </Link>
 
+              <Link href="/diagnostics" className="block group">
+                <Card className="border-sky-200 bg-sky-50/70 hover:border-sky-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-3.5 flex flex-col justify-between h-full">
+                    <div className="w-9 h-9 rounded-lg bg-sky-600 flex items-center justify-center text-white mb-2 group-hover:scale-105 transition-transform text-base">
+                      🩻
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 text-xs">ECG &amp; X-Ray</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">Imaging &amp; cardiology</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
               <Link href="/settings" className="block group">
                 <Card className="border-amber-200 bg-amber-50/70 hover:border-amber-400 hover:shadow-md transition-all cursor-pointer h-full">
                   <CardContent className="p-3.5 flex flex-col justify-between h-full">
@@ -986,7 +1093,7 @@ export default async function DashboardPage({
                 <p className="text-xs text-slate-500">Inpatient Bed Care, Bedside Telemetry Monitoring, OPD Triage &amp; Specimen Access</p>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               <Link href="/ipd" className="block group">
                 <Card className="border-purple-200 bg-purple-50/70 hover:border-purple-400 hover:shadow-md transition-all cursor-pointer h-full">
                   <CardContent className="p-4 flex items-center gap-3.5">
@@ -1050,6 +1157,23 @@ export default async function DashboardPage({
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-200 text-indigo-900">Tests</span>
                       </div>
                       <p className="text-xs text-slate-600 mt-0.5">Review prescribed tests &amp; specimen collection</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/diagnostics" className="block group">
+                <Card className="border-sky-200 bg-sky-50/70 hover:border-sky-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-sky-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs text-xl">
+                      🩻
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">ECG &amp; X-Ray</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-200 text-sky-900">Imaging</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">View patient radiographs &amp; 12-lead ECGs</p>
                     </div>
                   </CardContent>
                 </Card>
@@ -1140,7 +1264,7 @@ export default async function DashboardPage({
                 <p className="text-xs text-slate-500">Sample Accessioning, Investigation Entry, Report Generation &amp; Security</p>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <Link href="/labs" className="block group">
                 <Card className="border-indigo-200 bg-indigo-50/70 hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer h-full">
                   <CardContent className="p-4 flex items-center gap-3.5">
@@ -1153,6 +1277,23 @@ export default async function DashboardPage({
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-200 text-indigo-900">{totalLabReports.length} Reports</span>
                       </div>
                       <p className="text-xs text-slate-600 mt-0.5">Enter lab findings, blood tests &amp; authorize reports</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+
+              <Link href="/diagnostics" className="block group">
+                <Card className="border-sky-200 bg-sky-50/70 hover:border-sky-400 hover:shadow-md transition-all cursor-pointer h-full">
+                  <CardContent className="p-4 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-sky-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform text-white shadow-xs text-xl">
+                      🩻
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-slate-900 text-sm">ECG &amp; X-Ray Station</p>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-200 text-sky-900">{totalDiagnosticStudies} Studies</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">Upload radiograph scans, record ECG tracings &amp; intervals</p>
                     </div>
                   </CardContent>
                 </Card>
@@ -1195,13 +1336,103 @@ export default async function DashboardPage({
           </div>
         )}
 
+        {/* Matching Patients Results (Shown when search query is active) */}
+        {clean && (
+          <div className="mb-6">
+            <Card className="border-blue-200 bg-white shadow-sm">
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 gap-2">
+                <div>
+                  <CardTitle className="text-base font-semibold text-blue-900 flex items-center gap-2">
+                    <Users className="w-4 h-4 text-blue-600" />
+                    Matching Patients ({matchingPatients.length})
+                  </CardTitle>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Registered patient records matching &quot;{query}&quot;
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Link href={`/patients?q=${encodeURIComponent(clean)}`}>
+                    <Button variant="outline" size="sm" className="text-xs h-8">
+                      View in Patients Directory
+                    </Button>
+                  </Link>
+                  {canDo(role, 'patient:register') && (
+                    <Link href="/patients/register">
+                      <Button size="sm" className="text-xs h-8 bg-amber-600 hover:bg-amber-700 text-white gap-1">
+                        <UserPlus className="w-3.5 h-3.5" /> Register New
+                      </Button>
+                    </Link>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent>
+                {matchingPatients.length === 0 ? (
+                  <div className="text-center py-6 text-slate-500 border border-dashed rounded-lg bg-slate-50">
+                    <Users className="w-8 h-8 mx-auto mb-1.5 opacity-30 text-slate-400" />
+                    <p className="text-sm font-medium">No registered patients found matching &quot;{query}&quot;</p>
+                    <p className="text-xs text-slate-400 mt-0.5">Check spelling or register a new patient.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {matchingPatients.map((p) => (
+                      <div key={p.id} className="bg-slate-50/70 border border-slate-200 rounded-lg p-3 hover:border-blue-300 transition-colors">
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <Link href={`/patient/${p.id}`} className="font-semibold text-slate-900 hover:text-blue-600 hover:underline">
+                              {p.name}
+                            </Link>
+                            {p.regNo && (
+                              <span className="block font-mono text-[11px] text-blue-700 font-medium">
+                                Reg: {p.regNo}
+                              </span>
+                            )}
+                            <p className="text-xs text-slate-600 mt-1">
+                              {p.age}y / {p.gender} {p.phone ? `• ${p.phone}` : ''}
+                            </p>
+                            {p.abhaId && (
+                              <p className="text-[10px] text-slate-500 font-mono mt-0.5">
+                                ABHA: {p.abhaId}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 mt-3 pt-2 border-t border-slate-200">
+                          <Link href={`/patient/${p.id}`} className="flex-1">
+                            <Button variant="outline" size="sm" className="w-full text-xs h-7">
+                              Profile
+                            </Button>
+                          </Link>
+                          {canDo(role, 'prescription:create') && (
+                            <Link href={`/prescription/new?patientId=${p.id}`} className="flex-1">
+                              <Button size="sm" className="w-full text-xs h-7 bg-blue-600 hover:bg-blue-700 text-white">
+                                Consult
+                              </Button>
+                            </Link>
+                          )}
+                          {canDo(role, 'appointment:manage') && (
+                            <Link href="/appointments" className="flex-1">
+                              <Button variant="ghost" size="sm" className="w-full text-xs h-7 text-slate-600">
+                                Queue
+                              </Button>
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
         {/* Recent Records — only shown for clinical roles */}
         {role !== 'receptionist' && role !== 'lab_technician' && (
         <Card className="border-slate-200">
           <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <CardTitle className="text-lg">
-                {query ? `Search Results for "${query}"` : "Recent Consultations"}
+                {query ? `Matching Consultations for "${query}"` : "Recent Consultations"}
               </CardTitle>
               <p className="text-xs text-slate-500 mt-0.5">
                 {query ? `${typedResults.length} matching consultations found` : "Latest patient consultations and issued prescriptions"}
@@ -1213,13 +1444,23 @@ export default async function DashboardPage({
             {typedResults.length === 0 ? (
               <div className="text-center py-16 text-slate-500">
                 <FileText className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                <p className="text-base font-medium">{query ? "No matching records found." : "No prescriptions issued yet."}</p>
+                <p className="text-base font-medium">{query ? "No matching consultation records found." : "No prescriptions issued yet."}</p>
                 <p className="text-xs text-slate-400 mt-1 mb-4">
-                  {query ? "Try searching for a different name, phone number, or diagnosis." : "Create your first consultation to generate digital prescriptions."}
+                  {clean && matchingPatients.length > 0
+                    ? "See matched registered patients above to start a new consultation."
+                    : query
+                    ? "Try searching for a different name, phone number, or diagnosis."
+                    : "Create your first consultation to generate digital prescriptions."}
                 </p>
-                <Link href="/prescription/new">
-                  <Button size="sm">Start First Consultation</Button>
-                </Link>
+                {canDo(role, 'prescription:create') ? (
+                  <Link href="/prescription/new">
+                    <Button size="sm">Start First Consultation</Button>
+                  </Link>
+                ) : (
+                  <Link href="/patients/register">
+                    <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white">Register New Patient</Button>
+                  </Link>
+                )}
               </div>
             ) : (
               <Table>

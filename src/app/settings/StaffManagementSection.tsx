@@ -79,7 +79,7 @@ export function StaffManagementSection({
   const [editRegNumber, setEditRegNumber] = useState('');
   const [editNewPassword, setEditNewPassword] = useState('');
 
-  const isAdmin = currentRole === 'admin_doctor' || currentRole === 'doctor';
+  const isAdmin = currentRole === 'admin_doctor';
 
   const resetNewForm = () => {
     setNewLoginId('');

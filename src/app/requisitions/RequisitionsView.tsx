@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
+import Link from 'next/link';
 import {
   HospitalMaterialRequisition,
   RequisitionMaterialItem,
@@ -511,18 +512,47 @@ export function RequisitionsView({
                       {/* Actions */}
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
-                          {/* Official Document View & Print */}
+                          {/* Dedicated Open Page */}
+                          <Link href={`/requisitions/${req.indentNo}`}>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2 text-[11px] gap-1 border-slate-300 text-slate-700 hover:bg-slate-100"
+                              title="Open Full Indent Document"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              Open
+                            </Button>
+                          </Link>
+
+                          {/* Instant Print Button */}
+                          <Link
+                            href={`/print?type=indent&id=${req.indentNo}&autoprint=1`}
+                            target="_blank"
+                            title="Direct Print Official Indent A4"
+                          >
+                            <Button
+                              size="sm"
+                              className="h-7 px-2.5 text-[11px] gap-1 bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-2xs"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              Print
+                            </Button>
+                          </Link>
+
+                          {/* Official Document Modal Preview */}
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-7 px-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 text-[11px] gap-1 font-medium"
+                            className="h-7 px-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-[11px] gap-1 font-medium"
                             onClick={() => {
                               setViewingRequisition(req);
                               setIsDocModalOpen(true);
                             }}
+                            title="Quick View Official Document"
                           >
                             <FileText className="w-3.5 h-3.5" />
-                            Official Sheet
+                            Sheet
                           </Button>
 
                           {/* Receive Delivery (if Issued or Approved) */}
@@ -530,11 +560,12 @@ export function RequisitionsView({
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-7 px-2 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 text-[11px] gap-1 font-medium"
+                              className="h-7 px-2 text-emerald-700 hover:text-emerald-900 hover:bg-emerald-50 text-[11px] gap-1 font-medium"
                               onClick={() => {
                                 setReceivingRequisition(req);
                                 setIsReceiveModalOpen(true);
                               }}
+                              title="Receive Consignment & Inward to Pharmacy Stock"
                             >
                               <PackageCheck className="w-3.5 h-3.5" />
                               Receive
@@ -551,6 +582,7 @@ export function RequisitionsView({
                                 setEditingRequisition(req);
                                 setIsCreateModalOpen(true);
                               }}
+                              title="Edit Indent"
                             >
                               <Edit className="w-3.5 h-3.5" />
                             </Button>
@@ -563,6 +595,7 @@ export function RequisitionsView({
                               size="sm"
                               className="h-7 w-7 p-0 text-slate-400 hover:text-red-600 hover:bg-red-50"
                               onClick={() => handleDelete(req.id)}
+                              title="Delete Draft Indent"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </Button>

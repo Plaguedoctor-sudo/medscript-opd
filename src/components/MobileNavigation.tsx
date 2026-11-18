@@ -113,6 +113,7 @@ export function MobileNavigation({
   const showPatients = canDo(userRole as any, 'patient:view');
   const showIpd = canDo(userRole as any, 'ipd:view');
   const showLabs = canDo(userRole as any, 'lab:view');
+  const showDiagnostics = canDo(userRole as any, 'diagnostic:view');
   const showBilling = canDo(userRole as any, 'billing:view');
   const showInventory = canDo(userRole as any, 'inventory:view');
   const showPharmacy = canDo(userRole as any, 'pharmacy:dispense');
@@ -353,6 +354,19 @@ export function MobileNavigation({
                     <div className="flex items-center gap-3">
                       <FlaskConical className="w-4 h-4 text-indigo-600" />
                       <span>Laboratory Reports</span>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  </Link>
+                )}
+
+                {showDiagnostics && (
+                  <Link
+                    href="/diagnostics"
+                    className="flex items-center justify-between p-2.5 rounded-lg text-slate-800 hover:bg-sky-50 font-medium transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="text-sm">🩻</span>
+                      <span>ECG &amp; X-Ray Diagnostics</span>
                     </div>
                     <ChevronRight className="w-4 h-4 text-slate-400" />
                   </Link>

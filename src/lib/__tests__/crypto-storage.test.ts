@@ -1,4 +1,31 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import crypto from 'crypto';
+import { getSessionSecret } from '@/lib/auth';
+
+vi.mock('next/headers', () => ({
+  cookies: vi.fn(async () => ({
+    get: vi.fn((name: string) => {
+      if (name === 'medscript_session') {
+        const ts = Date.now().toString();
+        const role = 'doctor';
+        const sig = crypto.createHmac('sha256', getSessionSecret()).update(`session:${ts}:${role}`).digest('hex');
+        return { value: `${ts}.${role}.${sig}` };
+      }
+      return undefined;
+    }),
+  })),
+  headers: vi.fn(async () => ({
+    get: vi.fn((name: string) => {
+      if (name === 'x-medscript-verified-ip') return '127.0.0.1';
+      return null;
+    }),
+  })),
+}));
+
+vi.mock('next/cache', () => ({
+  revalidatePath: vi.fn(),
+}));
+
 import {
   encryptPhi,
   decryptPhi,
@@ -66,5 +93,59 @@ describe('Cryptographic Storage & PHI Protection', () => {
     // Hospital spray patterns
     const sprayRes = validateCredentialPolicy('opd1234', { minLength: 4, requireComplexity: true });
     expect(sprayRes.valid).toBe(false);
+  });
+
+  it('enforces enc:v2 ciphertext at rest for patient registration and CSV bulk import (SEC-03)', async () => {
+    const { registerPatientAction } = await import('@/app/patients/register/actions');
+    const { importPatientsFromCsvAction } = await import('@/app/patients/actions');
+    const { sqlite } = await import('@/db');
+
+    // 1. Test registerPatientAction encrypts phone and abhaId
+    const regRes = await registerPatientAction({
+      name: 'Test Encrypted Patient',
+      age: 45,
+      gender: 'Male',
+      phone: '+91 9876543210',
+      bloodGroup: 'O+',
+      allergies: 'None',
+      abhaId: '14-1234-5678-9012',
+    });
+
+    expect(regRes.success).toBe(true);
+    expect(regRes.patient?.id).toBeDefined();
+
+    const patRow = sqlite
+      .prepare('SELECT phone, abha_id FROM patients WHERE id = ?')
+      .get(regRes.patient!.id) as { phone: string; abha_id: string };
+
+    expect(patRow.phone).toMatch(/^enc:v2:/);
+    expect(patRow.phone).not.toContain('9876543210');
+    expect(patRow.abha_id).toMatch(/^enc:v2:/);
+    expect(patRow.abha_id).not.toContain('1234-5678');
+
+    expect(decryptPhi(patRow.phone)).toBe('+91 9876543210');
+    expect(decryptPhi(patRow.abha_id)).toBe('14-1234-5678-9012');
+
+    // 2. Test importPatientsFromCsvAction encrypts imported phone and abhaId
+    const csvData = [
+      'Name,Age,Gender,Phone,Allergies,Blood Group,ABHA ID',
+      'CSV Encrypted Subject,38,Female,+91 9123456789,Penicillin,B+,14-9999-8888-7777',
+    ].join('\n');
+
+    const csvRes = await importPatientsFromCsvAction(csvData);
+    expect(csvRes.success).toBe(true);
+    expect(csvRes.importedCount).toBe(1);
+
+    const csvPatRow = sqlite
+      .prepare('SELECT phone, abha_id FROM patients WHERE name = ? ORDER BY id DESC LIMIT 1')
+      .get('CSV Encrypted Subject') as { phone: string; abha_id: string };
+
+    expect(csvPatRow.phone).toMatch(/^enc:v2:/);
+    expect(csvPatRow.phone).not.toContain('9123456789');
+    expect(csvPatRow.abha_id).toMatch(/^enc:v2:/);
+    expect(csvPatRow.abha_id).not.toContain('9999-8888');
+
+    expect(decryptPhi(csvPatRow.phone)).toBe('+91 9123456789');
+    expect(decryptPhi(csvPatRow.abha_id)).toBe('14-9999-8888-7777');
   });
 });

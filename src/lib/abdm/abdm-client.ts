@@ -18,13 +18,14 @@ export interface AbhaValidationResult {
 
 export interface AbhaVerificationResponse {
   verified: boolean;
+  provisional?: boolean;
   abhaNumber?: string;
   abhaAddress?: string;
   name?: string;
   gender?: string;
   yearOfBirth?: string;
   maskedMobile?: string;
-  status: 'ACTIVE' | 'INACTIVE' | 'UNVERIFIED';
+  status: 'ACTIVE' | 'INACTIVE' | 'UNVERIFIED' | 'PROVISIONALLY_OFFLINE';
   error?: string;
 }
 
@@ -138,13 +139,15 @@ export async function verifyAbhaWithGateway(
     }
   }
 
-  // Offline-First Deterministic Verification for Standalone Clinics & Test Environments
+  // Offline-First Deterministic Validation for Standalone Clinics & Disconnected Environments
+  // Preserves OPD workflow continuity without falsely presenting an unverified offline entry as nationally authenticated
   const isNumber = check.type === 'ABHA_NUMBER';
   return {
-    verified: true,
+    verified: false,
+    provisional: true,
     abhaNumber: isNumber ? check.normalized : '14-8899-3322-1100',
     abhaAddress: isNumber ? `patient.${check.normalized.slice(-4)}@abdm` : check.normalized,
-    status: 'ACTIVE',
+    status: 'PROVISIONALLY_OFFLINE',
   };
 }
 

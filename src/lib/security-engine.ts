@@ -4,7 +4,7 @@
  * Unauthorized reproduction, reverse engineering, or redistribution is strictly prohibited.
  * See LICENSE at project root for full terms.
  */
-import { db } from '@/db';
+import { db, sqlite } from '@/db';
 import { auditLogs, securityAlerts, clinicSettings } from '@/db/schema';
 import { desc, isNull, and, gte, eq } from 'drizzle-orm';
 import { logAuditEvent, type AuditAction, type ActorRole, type AuditStatus } from './audit';
@@ -578,10 +578,32 @@ export async function liftEmergencyLockdown(doctorPin: string): Promise<{ succes
     const settings = await db.query.clinicSettings.findFirst();
     if (!settings) return { success: false, error: 'Clinic settings not found' };
 
-    // Verify doctor PIN if security is configured
+    // Verify doctor PIN or Doctor Account Password if security is configured
     if (settings.pinHash) {
-      if (!doctorPin || !verifyPinHash(doctorPin, settings.pinHash)) {
-        return { success: false, error: 'Invalid Doctor PIN. Lockdown recovery denied.' };
+      if (!doctorPin || !doctorPin.trim()) {
+        return { success: false, error: 'Doctor PIN or Account Password required to authorize lockdown removal.' };
+      }
+
+      const cleanPin = doctorPin.trim();
+      let isAuthorized = verifyPinHash(cleanPin, settings.pinHash);
+
+      // If clinic PIN didn't match, verify against active doctor accounts in staff_users
+      if (!isAuthorized) {
+        try {
+          const doctorUsers = sqlite
+            .prepare("SELECT password_hash FROM staff_users WHERE LOWER(role) IN ('doctor', 'admin_doctor') AND is_active = 1")
+            .all() as { password_hash: string }[];
+          for (const u of doctorUsers) {
+            if (u.password_hash && verifyPinHash(cleanPin, u.password_hash)) {
+              isAuthorized = true;
+              break;
+            }
+          }
+        } catch {}
+      }
+
+      if (!isAuthorized) {
+        return { success: false, error: 'Invalid Doctor PIN or Account Password. Lockdown recovery denied.' };
       }
     }
 

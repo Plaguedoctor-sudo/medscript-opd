@@ -1,6 +1,6 @@
 'use server';
 
-import { db, sqlite } from '@/db';
+import { db, sqlite, edgeDb } from '@/db';
 import {
   medicalDevices,
   deviceTelemetryRecords,
@@ -21,6 +21,7 @@ import {
   DEFAULT_THRESHOLDS,
 } from '@/lib/device-telemetry-engine';
 import { validateDeviceTelemetryKinetic, isStateActorPatient } from '@/lib/state-actor-security';
+import { withBusyRetry } from '@/lib/db-concurrency';
 
 export interface DeviceWithPatientInfo {
   id: number;
@@ -406,64 +407,66 @@ export async function ingestDeviceTelemetryAction(payload: {
     alertLevel = 'LOW';
   }
 
-  // Insert Telemetry Record
+  // Insert Telemetry Record into Isolated Edge Compartment (Zero Write Lock Contention with OPD Prescription Desks)
   const now = new Date();
-  await db.insert(deviceTelemetryRecords).values({
-    deviceId: payload.deviceId,
-    admissionId: dev.currentAdmissionId,
-    heartRate: payload.heartRate,
-    pulseRate: payload.pulseRate || payload.heartRate,
-    spo2: payload.spo2,
-    systolicBp: payload.systolicBp,
-    diastolicBp: payload.diastolicBp,
-    meanArterialPressure:
-      payload.meanArterialPressure ||
-      (payload.systolicBp && payload.diastolicBp
-        ? Math.round((payload.systolicBp + 2 * payload.diastolicBp) / 3)
-        : null),
-    respiratoryRate: payload.respiratoryRate,
-    bodyTemperature: payload.bodyTemperature,
-    etco2: payload.etco2,
-    ventilatorMode: payload.ventilatorMode,
-    fio2: payload.fio2,
-    peep: payload.peep,
-    tidalVolume: payload.tidalVolume,
-    peakInspiratoryPressure: payload.peakInspiratoryPressure,
-    minuteVentilation: payload.minuteVentilation,
-    infusionDrug: payload.infusionDrug,
-    infusionRate: payload.infusionRate,
-    infusionDose: payload.infusionDose,
-    totalVolumeInfused: payload.totalVolumeInfused,
-    infusionStatus: payload.infusionStatus,
-    news2Score: news2.score,
-    alertLevel,
-    activeAlerts: JSON.stringify(alarms.map((a) => `${a.title}: ${a.description}`)),
-    rawPayload: payload.rawPayload || null,
-    recordedAt: now,
-  });
-
-  // Update device status and ping
-  await db
-    .update(medicalDevices)
-    .set({
-      lastTelemetryAt: now,
-      status: alarms.length > 0 ? 'ALARM' : 'STREAMING',
-    })
-    .where(eq(medicalDevices.deviceId, payload.deviceId));
-
-  // Record alarms into device_alerts table
-  for (const alarm of alarms) {
-    await db.insert(deviceAlerts).values({
+  await withBusyRetry(async () => {
+    await edgeDb.insert(deviceTelemetryRecords).values({
       deviceId: payload.deviceId,
       admissionId: dev.currentAdmissionId,
-      severity: alarm.severity,
-      category: alarm.category,
-      title: alarm.title,
-      description: alarm.description,
-      isAcknowledged: false,
-      createdAt: now,
+      heartRate: payload.heartRate,
+      pulseRate: payload.pulseRate || payload.heartRate,
+      spo2: payload.spo2,
+      systolicBp: payload.systolicBp,
+      diastolicBp: payload.diastolicBp,
+      meanArterialPressure:
+        payload.meanArterialPressure ||
+        (payload.systolicBp && payload.diastolicBp
+          ? Math.round((payload.systolicBp + 2 * payload.diastolicBp) / 3)
+          : null),
+      respiratoryRate: payload.respiratoryRate,
+      bodyTemperature: payload.bodyTemperature,
+      etco2: payload.etco2,
+      ventilatorMode: payload.ventilatorMode,
+      fio2: payload.fio2,
+      peep: payload.peep,
+      tidalVolume: payload.tidalVolume,
+      peakInspiratoryPressure: payload.peakInspiratoryPressure,
+      minuteVentilation: payload.minuteVentilation,
+      infusionDrug: payload.infusionDrug,
+      infusionRate: payload.infusionRate,
+      infusionDose: payload.infusionDose,
+      totalVolumeInfused: payload.totalVolumeInfused,
+      infusionStatus: payload.infusionStatus,
+      news2Score: news2.score,
+      alertLevel,
+      activeAlerts: JSON.stringify(alarms.map((a) => `${a.title}: ${a.description}`)),
+      rawPayload: payload.rawPayload || null,
+      recordedAt: now,
     });
-  }
+
+    // Update device status and ping in edge compartment
+    await edgeDb
+      .update(medicalDevices)
+      .set({
+        lastTelemetryAt: now,
+        status: alarms.length > 0 ? 'ALARM' : 'STREAMING',
+      })
+      .where(eq(medicalDevices.deviceId, payload.deviceId));
+
+    // Record alarms into edge device_alerts table
+    for (const alarm of alarms) {
+      await edgeDb.insert(deviceAlerts).values({
+        deviceId: payload.deviceId,
+        admissionId: dev.currentAdmissionId,
+        severity: alarm.severity,
+        category: alarm.category,
+        title: alarm.title,
+        description: alarm.description,
+        isAcknowledged: false,
+        createdAt: now,
+      });
+    }
+  });
 
   return { success: true, news2, alerts: alarms, alertLevel };
 }
@@ -777,13 +780,15 @@ export async function seedDemoIcuDevicesAction() {
       bodyTemperature: tick.bodyTemperature,
     });
 
-    await db.insert(deviceTelemetryRecords).values({
-      deviceId: d.deviceId,
-      admissionId: d.currentAdmissionId,
-      ...tick,
-      news2Score: news2.score,
-      alertLevel: 'NORMAL',
-      recordedAt: new Date(),
+    await withBusyRetry(async () => {
+      await edgeDb.insert(deviceTelemetryRecords).values({
+        deviceId: d.deviceId,
+        admissionId: d.currentAdmissionId,
+        ...tick,
+        news2Score: news2.score,
+        alertLevel: 'NORMAL',
+        recordedAt: new Date(),
+      });
     });
   }
 }

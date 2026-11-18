@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { SafeStaffUser, UserRole } from '@/types';
 import { UserRoleBadge } from './UserRoleBadge';
 import { logoutUser, changeOwnPasswordAction } from '@/app/login/actions';
+import { sanitizeClientSession } from '@/lib/client-security';
 import { getRoleScope } from '@/lib/role-scope';
 import { toast } from '@/components/ui/toast';
 import { Input } from '@/components/ui/input';
@@ -56,6 +57,7 @@ export function UserProfileMenu({ user, role, securityEnabled = true }: UserProf
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
+    await sanitizeClientSession({ clearDrafts: true });
     await logoutUser();
   };
 

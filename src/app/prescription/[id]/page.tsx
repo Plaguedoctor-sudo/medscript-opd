@@ -6,6 +6,7 @@ import PrescriptionPreview from "./preview";
 import { ClinicSettings, SafeClinicSettings, Patient, Prescription } from "@/types";
 import { requirePermission } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
+import { decryptPhi } from "@/lib/crypto-storage";
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -28,11 +29,26 @@ export default async function PrescriptionPage({
 
   if (!prescription) notFound();
 
+  const decryptedPrescription = {
+    ...prescription,
+    diagnosis: decryptPhi(prescription.diagnosis),
+    medications: decryptPhi(prescription.medications),
+    advice: decryptPhi(prescription.advice),
+    labTests: decryptPhi(prescription.labTests),
+  };
+
   const patient = await db.query.patients.findFirst({
     where: eq(patients.id, prescription.patientId),
   });
 
   if (!patient) notFound();
+
+  const decryptedPatient = {
+    ...patient,
+    phone: decryptPhi(patient.phone),
+    abhaId: decryptPhi(patient.abhaId),
+    abhaAddress: decryptPhi(patient.abhaAddress),
+  };
 
   // Log clinical audit event for record viewing
   await logAuditEvent({
@@ -81,10 +97,10 @@ export default async function PrescriptionPage({
     : defaultSettings;
 
   return (
-    <PrescriptionPreview 
-      prescription={prescription as Prescription} 
-      patient={patient as Patient} 
-      settings={safeSettings} 
+    <PrescriptionPreview
+      prescription={decryptedPrescription as Prescription}
+      patient={decryptedPatient as Patient}
+      settings={safeSettings}
       isDefaultSettings={!rawSettings}
       userRole={role}
       autoPrint={resolvedSearchParams.print === 'true'}
