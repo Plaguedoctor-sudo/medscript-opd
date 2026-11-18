@@ -482,13 +482,8 @@ export async function recordHospitalExpense(data: {
   approvedBy?: string;
   receiptRef?: string;
 }): Promise<{ success: boolean; voucherNo?: string; error?: string }> {
-  await requirePermission('billing:view', '/daybook');
-  const role = await getCurrentUserRole();
+  const role = await requirePermission('billing:manage', '/daybook');
   const user = await getCurrentUser();
-
-  if (!isHospitalManager(role) && !isDoctor(role)) {
-    return { success: false, error: 'Unauthorized: Hospital Manager or Admin authorization required to record expenses.' };
-  }
 
   const cleanDesc = (data.description || '').trim();
   const cleanPaidTo = (data.paidTo || '').trim();
@@ -568,13 +563,8 @@ export async function recordHospitalExpense(data: {
 export async function deleteHospitalExpense(
   id: number
 ): Promise<{ success: boolean; error?: string }> {
-  await requirePermission('billing:view', '/daybook');
-  const role = await getCurrentUserRole();
+  const role = await requirePermission('billing:manage', '/daybook');
   const user = await getCurrentUser();
-
-  if (!isHospitalManager(role) && !isDoctor(role)) {
-    return { success: false, error: 'Unauthorized: Manager or Doctor authorization required.' };
-  }
 
   try {
     const exp = sqlite.prepare('SELECT * FROM hospital_cash_expenses WHERE id = ?').get(id) as any;

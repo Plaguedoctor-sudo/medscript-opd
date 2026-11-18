@@ -2,6 +2,7 @@
 
 import { useTransition } from 'react';
 import { lockDeskAction } from '@/app/login/actions';
+import { sanitizeClientSession } from '@/lib/client-security';
 import { Lock } from 'lucide-react';
 
 export function LockDeskButton() {
@@ -9,6 +10,7 @@ export function LockDeskButton() {
 
   const handleLock = () => {
     startTransition(async () => {
+      await sanitizeClientSession({ clearDrafts: false });
       await lockDeskAction();
     });
   };

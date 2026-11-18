@@ -110,7 +110,7 @@ export function MilitarySecurityCommandCenter({
   // Handle DEFCON Manual Override
   const handleDefconOverride = () => {
     if (!overrideReason.trim()) {
-      toast.error('Reason Required', 'Provide a military justification for changing the defense posture.');
+      toast.error('Reason Required', 'Provide a clinical or operational justification for changing the defense posture.');
       return;
     }
 
@@ -294,10 +294,10 @@ export function MilitarySecurityCommandCenter({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs uppercase tracking-widest font-mono opacity-80">
-                    DoD Cyber Command Threat Matrix
+                    Healthcare Threat &amp; Incident Matrix (ISO 27799 / DISHA)
                   </span>
                   <Badge className={`font-mono text-xs px-2.5 py-0.5 font-bold ${getDefconBadge(defcon.level)}`}>
-                    DEFCON {defcon.level}
+                    SECURITY LEVEL {defcon.level}
                   </Badge>
                 </div>
                 <h2 className="text-2xl font-black tracking-tight text-white mt-0.5">
@@ -366,7 +366,7 @@ export function MilitarySecurityCommandCenter({
           {isAdmin && (
             <div className="mt-6 pt-4 border-t border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
               <span className="font-semibold text-white/90 flex items-center gap-1.5">
-                <Terminal className="w-3.5 h-3.5" /> Manual DEFCON Override (Admin Doctor Authorized)
+                <Terminal className="w-3.5 h-3.5" /> Security Posture Override (Admin Doctor Authorized)
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -374,11 +374,11 @@ export function MilitarySecurityCommandCenter({
                   onChange={(e) => setTargetDefcon(Number(e.target.value) as DefconLevel)}
                   className="bg-black/30 text-white border border-white/20 rounded-md px-2.5 py-1.5 text-xs font-mono focus:outline-hidden"
                 >
-                  <option value={5}>DEFCON 5 (Normal Clinical)</option>
-                  <option value={4}>DEFCON 4 (Guarded Monitoring)</option>
-                  <option value={3}>DEFCON 3 (Elevated Threat)</option>
-                  <option value={2}>DEFCON 2 (High Posture)</option>
-                  <option value={1}>DEFCON 1 (Maximum Lockdown)</option>
+                  <option value={5}>Level 5 (Normal Clinical Operations)</option>
+                  <option value={4}>Level 4 (Guarded / Elevated Auditing)</option>
+                  <option value={3}>Level 3 (Heightened Threat Monitoring)</option>
+                  <option value={2}>Level 2 (Active Incident Response)</option>
+                  <option value={1}>Level 1 (Emergency Protective Lockdown)</option>
                 </select>
                 <Input
                   placeholder="Operational justification..."
@@ -628,7 +628,7 @@ export function MilitarySecurityCommandCenter({
                 <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto" />
                 <div className="text-xs font-semibold text-slate-700">Perimeter Clear</div>
                 <p className="text-[11px] text-slate-500">
-                  Zero host IP addresses currently flagged or quarantined by the military intrusion sentinel.
+                  Zero host IP addresses currently flagged or quarantined by the healthcare security perimeter sentinel.
                 </p>
               </div>
             )}
@@ -851,3 +851,6 @@ export function MilitarySecurityCommandCenter({
     </div>
   );
 }
+
+export const ClinicalSecurityCommandCenter = MilitarySecurityCommandCenter;
+

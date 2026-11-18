@@ -112,10 +112,10 @@ describe('Pharmacist & Hospital Manager Roles and Permissions (RBAC)', () => {
     });
   });
 
-  describe('Admin Doctor & Doctor Staff Management Authority', () => {
-    it('ensures admin_doctor and doctor can manage staff profiles', () => {
+  describe('Admin Doctor Staff Management Authority (SEC-02)', () => {
+    it('ensures only admin_doctor has settings:staff_management authority', () => {
       expect(canDo('admin_doctor', 'settings:staff_management')).toBe(true);
-      expect(canDo('doctor', 'settings:staff_management')).toBe(true);
+      expect(canDo('doctor', 'settings:staff_management')).toBe(false);
       expect(isDoctor('admin_doctor')).toBe(true);
       expect(isDoctor('doctor')).toBe(true);
     });

@@ -32,12 +32,19 @@ interface LoginFormProps {
   clinicName: string;
   initialStaffUsers?: SafeStaffUser[];
   setupRequired?: boolean;
+  initialRedirectUrl?: string;
 }
 
-export function LoginForm({ doctorName, clinicName, initialStaffUsers = [], setupRequired = false }: LoginFormProps) {
+export function LoginForm({
+  doctorName,
+  clinicName,
+  initialStaffUsers = [],
+  setupRequired = false,
+  initialRedirectUrl = '/',
+}: LoginFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectUrl = searchParams.get('redirect') || '/';
+  const redirectUrl = searchParams?.get('redirect') || initialRedirectUrl || '/';
 
   // Initial Admin Provisioning State (when no active admin password exists)
   const [setupDoctorName, setSetupDoctorName] = useState(doctorName || 'Dr. Nitin Hiralal Sonare');

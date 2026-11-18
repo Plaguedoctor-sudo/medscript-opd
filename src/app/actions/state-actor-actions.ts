@@ -1,6 +1,7 @@
 'use server';
 
 import { requireRole, requirePermission, getCurrentUser, isDoctor } from '@/lib/auth';
+import { logAuditEvent } from '@/lib/audit';
 import {
   admitStateActorEnclave,
   getStateActorEnclaveRecord,
@@ -44,6 +45,12 @@ export async function admitStateActorAction(
     role,
     cmoId
   );
+
+  await logAuditEvent({
+    action: 'STATE_ENCLAVE_ADMISSION',
+    details: `Admitted patient to Sovereign State Enclave. Alias: ${result.aliasCode}`,
+    status: result.success ? 'SUCCESS' : 'FAILURE',
+  });
 
   revalidatePath('/ipd');
   revalidatePath('/patients');
@@ -154,6 +161,13 @@ export async function dischargeStateActorAction(
   const authorizerName = user?.name || 'Admin Doctor';
 
   const result = await dischargeStateActorEnclave(patientId, authorizerId, role, authorizerName);
+
+  await logAuditEvent({
+    action: 'STATE_ENCLAVE_DISCHARGE',
+    details: `Discharged state actor patient ID: ${patientId}`,
+    status: result.success ? 'SUCCESS' : 'FAILURE',
+  });
+
   revalidatePath('/ipd');
   revalidatePath('/patients');
   return result;

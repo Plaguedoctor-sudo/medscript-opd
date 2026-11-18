@@ -479,6 +479,7 @@ export async function searchPatientsForBilling(query: string): Promise<Patient[]
   if (/^\d{9,}$/.test(clean)) {
     hyphenated = `${clean.slice(0, 8)}-${clean.slice(8)}`;
   }
+  const digitsOnly = clean.replace(/\D/g, "");
 
   const results = await db
     .select()
@@ -487,8 +488,10 @@ export async function searchPatientsForBilling(query: string): Promise<Patient[]
       or(
         like(patients.name, `%${clean}%`),
         like(patients.phone, `%${clean}%`),
+        digitsOnly.length >= 3 ? like(patients.phone, `%${digitsOnly}%`) : undefined,
         like(patients.regNo, `%${clean}%`),
-        like(patients.regNo, `%${hyphenated}%`)
+        like(patients.regNo, `%${hyphenated}%`),
+        like(patients.abhaId, `%${clean}%`)
       )
     )
     .limit(10);

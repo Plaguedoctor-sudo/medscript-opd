@@ -11,7 +11,7 @@ import {
   getCctvStorageConfig,
   updateCctvStorageConfig,
 } from '@/lib/cctv/cctv-storage-engine';
-import { sqlite } from '@/db';
+import { cctvSqlite as sqlite } from '@/db';
 
 describe('Hospital CCTV Feed Storage, Retention & NVR Archive', () => {
   const testDir = path.join(process.cwd(), 'backups', 'test_cctv_storage');

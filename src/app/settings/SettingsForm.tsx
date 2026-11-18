@@ -279,6 +279,56 @@ export default function SettingsForm({
   // Backup State
   const [backups, setBackups] = useState<BackupItem[]>(initialBackups);
   const [isCreatingSnapshot, startBackupTransition] = useTransition();
+  const [isDownloadingBackup, setIsDownloadingBackup] = useState(false);
+
+  async function handleDownloadBackup(encrypted: boolean) {
+    setIsDownloadingBackup(true);
+    try {
+      const res = await fetch('/api/backup/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ encrypted }),
+      });
+      if (!res.ok) {
+        const errorText = await res.text();
+        toast.show({
+          title: "Download Failed",
+          description: errorText || "Failed to download database backup snapshot.",
+          type: "error",
+        });
+        return;
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get('Content-Disposition');
+      let filename = encrypted
+        ? `medscript-backup-${new Date().toISOString().split('T')[0]}.enc.db`
+        : `medscript-backup-${new Date().toISOString().split('T')[0]}.db`;
+      if (disposition && disposition.includes('filename="')) {
+        filename = disposition.split('filename="')[1].split('"')[0];
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      toast.show({
+        title: "Backup Downloaded",
+        description: `${encrypted ? "Encrypted (AES-256-GCM)" : "Plain SQLite"} snapshot saved as ${filename}.`,
+        type: "success",
+      });
+    } catch (err: unknown) {
+      toast.show({
+        title: "Download Error",
+        description: err instanceof Error ? err.message : "Error downloading backup.",
+        type: "error",
+      });
+    } finally {
+      setIsDownloadingBackup(false);
+    }
+  }
 
   async function handleSeedDemo() {
     setIsSeeding(true);
@@ -1142,30 +1192,40 @@ export default function SettingsForm({
         <CardContent className="space-y-6">
           {/* Quick Action Buttons */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <a
-              href="/api/backup/download?encrypted=true"
-              download
-              className="inline-flex items-center justify-center gap-2 p-3.5 rounded-xl border-2 border-indigo-500/40 bg-indigo-50/60 hover:bg-indigo-100/80 text-indigo-900 font-semibold text-xs sm:text-sm transition-all shadow-xs text-center"
+            <button
+              type="button"
+              onClick={() => handleDownloadBackup(true)}
+              disabled={isDownloadingBackup}
+              className="inline-flex items-center justify-center gap-2 p-3.5 rounded-xl border-2 border-indigo-500/40 bg-indigo-50/60 hover:bg-indigo-100/80 text-indigo-900 font-semibold text-xs sm:text-sm transition-all shadow-xs text-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               title="Recommended for USB / PenDrive backups: encrypted at rest using AES-256-GCM and memory-hard scrypt derivation"
             >
-              <ShieldCheck className="w-5 h-5 text-indigo-600 shrink-0" />
+              {isDownloadingBackup ? (
+                <Loader2 className="w-5 h-5 text-indigo-600 shrink-0 animate-spin" />
+              ) : (
+                <ShieldCheck className="w-5 h-5 text-indigo-600 shrink-0" />
+              )}
               <div>
                 <div>Encrypted Backup (.enc.db)</div>
-                <div className="text-[10px] text-indigo-700 font-normal">AES-256-GCM Security</div>
+                <div className="text-[10px] text-indigo-700 font-normal">AES-256-GCM Security (POST)</div>
               </div>
-            </a>
+            </button>
 
-            <a
-              href="/api/backup/download"
-              download
-              className="inline-flex items-center justify-center gap-2 p-3.5 rounded-xl border-2 border-emerald-500/30 bg-emerald-50/50 hover:bg-emerald-100/60 text-emerald-800 font-semibold text-xs sm:text-sm transition-all shadow-xs text-center"
+            <button
+              type="button"
+              onClick={() => handleDownloadBackup(false)}
+              disabled={isDownloadingBackup}
+              className="inline-flex items-center justify-center gap-2 p-3.5 rounded-xl border-2 border-emerald-500/30 bg-emerald-50/50 hover:bg-emerald-100/60 text-emerald-800 font-semibold text-xs sm:text-sm transition-all shadow-xs text-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Download className="w-5 h-5 text-emerald-600 shrink-0" />
+              {isDownloadingBackup ? (
+                <Loader2 className="w-5 h-5 text-emerald-600 shrink-0 animate-spin" />
+              ) : (
+                <Download className="w-5 h-5 text-emerald-600 shrink-0" />
+              )}
               <div>
                 <div>Plain SQLite (.db)</div>
-                <div className="text-[10px] text-emerald-700 font-normal">Direct Database Format</div>
+                <div className="text-[10px] text-emerald-700 font-normal">Direct Database Format (POST)</div>
               </div>
-            </a>
+            </button>
 
             <Button
               type="button"

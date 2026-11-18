@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { sqlite } from '@/db';
+import { sqlite, cctvSqlite } from '@/db';
 import { logAuditEvent } from '@/lib/audit';
 import { CctvRecording, CctvStorageStats, CctvTriggerType, CctvZone } from '@/types';
 
@@ -105,7 +105,7 @@ export function getCctvStorageStats(): CctvStorageStats {
     start_time: number;
   }
 
-  const rows = sqlite
+  const rows = cctvSqlite
     .prepare('SELECT file_size_bytes, zone, trigger_type, is_locked, start_time FROM hospital_cctv_recordings')
     .all() as RecordingRow[];
 
@@ -211,7 +211,7 @@ export async function saveRecordingSegment(data: {
   const fileSizeBytes = fileBuffer.length;
   const now = Date.now();
 
-  const res = sqlite
+  const res = cctvSqlite
     .prepare(`
       INSERT INTO hospital_cctv_recordings (
         camera_id, camera_name, zone, filename, file_path, file_size_bytes,
@@ -242,7 +242,7 @@ export async function saveRecordingSegment(data: {
   if (config.autoPurgeEnabled) {
     try {
       const maxBytes = config.maxStorageGb * 1024 * 1024 * 1024;
-      const totalRow = sqlite.prepare('SELECT SUM(file_size_bytes) as total FROM hospital_cctv_recordings').get() as { total: number | null } | undefined;
+      const totalRow = cctvSqlite.prepare('SELECT SUM(file_size_bytes) as total FROM hospital_cctv_recordings').get() as { total: number | null } | undefined;
       if (totalRow?.total && totalRow.total > maxBytes * 0.9) {
         await pruneExpiredRecordings();
       }
@@ -295,7 +295,7 @@ export async function pruneExpiredRecordings(actorRole = 'SYSTEM'): Promise<{
     filename: string;
   }
 
-  const expiredCandidates = sqlite
+  const expiredCandidates = cctvSqlite
     .prepare(`
       SELECT id, file_path, file_size_bytes, filename 
       FROM hospital_cctv_recordings 
@@ -307,7 +307,7 @@ export async function pruneExpiredRecordings(actorRole = 'SYSTEM'): Promise<{
   const toPrune: CandidateRow[] = [...expiredCandidates];
 
   // 2. Check if total size exceeds max quota even after time-based expiry
-  const totalRow = sqlite
+  const totalRow = cctvSqlite
     .prepare('SELECT SUM(file_size_bytes) as total FROM hospital_cctv_recordings')
     .get() as { total: number | null } | undefined;
   let currentTotal = totalRow?.total || 0;
@@ -316,7 +316,7 @@ export async function pruneExpiredRecordings(actorRole = 'SYSTEM'): Promise<{
   if (currentTotal > maxBytes) {
     const targetSize = maxBytes * 0.85;
     const existingIds = new Set(toPrune.map((p) => p.id));
-    const sizeCandidates = sqlite
+    const sizeCandidates = cctvSqlite
       .prepare(`
         SELECT id, file_path, file_size_bytes, filename 
         FROM hospital_cctv_recordings 
@@ -352,7 +352,7 @@ export async function pruneExpiredRecordings(actorRole = 'SYSTEM'): Promise<{
       // File already removed or permission issue
     }
 
-    sqlite.prepare('DELETE FROM hospital_cctv_recordings WHERE id = ?').run(cand.id);
+    cctvSqlite.prepare('DELETE FROM hospital_cctv_recordings WHERE id = ?').run(cand.id);
     prunedCount++;
     bytesFreed += cand.file_size_bytes;
   }
@@ -384,7 +384,7 @@ export async function toggleLockRecording(
 ): Promise<{ success: boolean; message: string }> {
   try {
     const now = Date.now();
-    sqlite
+    cctvSqlite
       .prepare(`
         UPDATE hospital_cctv_recordings 
         SET is_locked = ?, lock_reason = ? 
@@ -421,7 +421,7 @@ export async function verifyRecordingIntegrity(recordingId: number): Promise<{
   isTampered: boolean;
   error?: string;
 }> {
-  const row = sqlite
+  const row = cctvSqlite
     .prepare('SELECT file_path, checksum_sha256 FROM hospital_cctv_recordings WHERE id = ?')
     .get(recordingId) as { file_path: string; checksum_sha256: string } | undefined;
 
@@ -461,7 +461,7 @@ export async function deleteRecording(
   recordingId: number,
   actorRole = 'DOCTOR'
 ): Promise<{ success: boolean; message: string }> {
-  const row = sqlite
+  const row = cctvSqlite
     .prepare('SELECT file_path, is_locked, filename FROM hospital_cctv_recordings WHERE id = ?')
     .get(recordingId) as { file_path: string; is_locked: number; filename: string } | undefined;
 
@@ -481,7 +481,7 @@ export async function deleteRecording(
     }
   } catch {}
 
-  sqlite.prepare('DELETE FROM hospital_cctv_recordings WHERE id = ?').run(recordingId);
+  cctvSqlite.prepare('DELETE FROM hospital_cctv_recordings WHERE id = ?').run(recordingId);
 
   await logAuditEvent({
     action: 'SYSTEM_CONFIG_UPDATED',
@@ -526,7 +526,7 @@ export function getCctvRecordings(filters?: {
   query += ' ORDER BY start_time DESC LIMIT ?';
   params.push(filters?.limit || 50);
 
-  const rows = sqlite.prepare(query).all(...params) as Array<{
+  const rows = cctvSqlite.prepare(query).all(...params) as Array<{
     id: number;
     camera_id: number;
     camera_name: string;
@@ -571,7 +571,7 @@ export function getCctvRecordings(filters?: {
  * Seeds default realistic simulated CCTV recordings if the table is empty.
  */
 export async function seedDefaultRecordingsIfEmpty(): Promise<void> {
-  const countRow = sqlite.prepare('SELECT COUNT(*) as count FROM hospital_cctv_recordings').get() as { count: number } | undefined;
+  const countRow = cctvSqlite.prepare('SELECT COUNT(*) as count FROM hospital_cctv_recordings').get() as { count: number } | undefined;
   if (countRow && countRow.count > 0) return;
 
   const now = Date.now();

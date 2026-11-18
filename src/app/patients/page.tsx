@@ -16,6 +16,7 @@ import { MaskedIdentifier } from "@/components/MaskedIdentifier";
 import { SecurityAlertBell } from "@/components/SecurityAlertBell";
 import { EditPatientModal } from "@/app/patient/[id]/EditPatientModal";
 import { PatientsImportButton } from "@/components/PatientsImportButton";
+import { decryptPhi } from "@/lib/crypto-storage";
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +33,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
   if (/^\d{9,}$/.test(clean)) {
     hyphenated = `${clean.slice(0, 8)}-${clean.slice(8)}`;
   }
+  const digitsOnly = clean.replace(/\D/g, "");
 
   // Fetch patients, optionally filtered by search
   const patientList = await db
@@ -42,6 +44,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
         ? or(
             like(patients.name, `%${clean}%`),
             like(patients.phone, `%${clean}%`),
+            digitsOnly.length >= 3 ? like(patients.phone, `%${digitsOnly}%`) : undefined,
             like(patients.abhaId, `%${clean}%`),
             like(patients.regNo, `%${clean}%`),
             like(patients.regNo, `%${hyphenated}%`)
@@ -49,6 +52,13 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
         : undefined
     )
     .orderBy(desc(patients.createdAt));
+
+  const decryptedPatients = patientList.map(p => ({
+    ...p,
+    phone: decryptPhi(p.phone),
+    abhaId: decryptPhi(p.abhaId),
+    abhaAddress: decryptPhi(p.abhaAddress),
+  }));
 
   // Get prescription counts per patient
   const prescriptionCounts = await db
@@ -64,14 +74,14 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
     countMap.set(item.patientId, item.count);
   }
 
-  const typedPatients = patientList as Patient[];
+  const typedPatients = decryptedPatients as Patient[];
 
   return (
     <div className="min-h-screen bg-slate-50 pb-12">
       {/* Top Navbar */}
       <nav className="bg-white border-b shadow-sm sticky top-0 z-10">
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <Link href="/">
               <Button variant="ghost" size="icon" title="Dashboard">
                 <ArrowLeft className="w-5 h-5" />

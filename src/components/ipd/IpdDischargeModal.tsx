@@ -35,6 +35,7 @@ import {
 import { IpdAdmissionWithPatient, ClinicSettings, Medication, IpdDischarge } from '@/types';
 import { formatDate } from '@/lib/utils';
 import { saveIpdDischargeRecord } from '@/app/actions/ipd-discharge-actions';
+import { printElement, usePrintShortcut } from '@/lib/print-service';
 
 interface IpdDischargeModalProps {
   admission: IpdAdmissionWithPatient;
@@ -210,8 +211,13 @@ export function IpdDischargeModal({
   };
 
   const handlePrint = () => {
-    window.print();
+    printElement('ipd-discharge-print-area', {
+      title: `Discharge_Summary_${admission.patient?.name || admission.id}`,
+      pageSize: 'A4',
+    });
   };
+
+  usePrintShortcut(handlePrint, Boolean(open && viewMode === 'PRINT'));
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -589,7 +595,11 @@ export function IpdDischargeModal({
             </div>
           ) : (
             /* PRINTABLE DISCHARGE SUMMARY CARD VIEW */
-            <div className="p-8 sm:p-10 bg-white rounded-xl border border-slate-200 shadow-sm max-w-3xl mx-auto print:border-none print:shadow-none print:p-0 print:m-0 text-slate-900">
+            <div
+              id="ipd-discharge-print-area"
+              data-printable-document="true"
+              className="p-8 sm:p-10 bg-white rounded-xl border border-slate-200 shadow-sm max-w-3xl mx-auto print:border-none print:shadow-none print:p-0 print:m-0 text-slate-900"
+            >
               {/* Hospital Header */}
               <div className="border-b-2 border-slate-900 pb-4 mb-6 flex justify-between items-start">
                 <div>

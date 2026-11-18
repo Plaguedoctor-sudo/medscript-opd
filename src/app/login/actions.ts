@@ -1219,8 +1219,8 @@ export async function createStaffUser(
   input: CreateStaffUserInput
 ): Promise<{ success: boolean; error?: string; userId?: number }> {
   const currentRole = await getCurrentUserRole();
-  if (currentRole !== 'admin_doctor' && currentRole !== 'doctor') {
-    return { success: false, error: 'Unauthorized: Only an Admin or Doctor can create new staff profiles.' };
+  if (currentRole !== 'admin_doctor') {
+    return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can create new staff profiles.' };
   }
 
   const cleanLoginId = input.loginId.trim().toLowerCase();
@@ -1302,8 +1302,8 @@ export async function updateStaffUser(
   input: UpdateStaffUserInput
 ): Promise<{ success: boolean; error?: string }> {
   const currentRole = await getCurrentUserRole();
-  if (currentRole !== 'admin_doctor' && currentRole !== 'doctor') {
-    return { success: false, error: 'Unauthorized: Only an Admin or Doctor can update staff profiles.' };
+  if (currentRole !== 'admin_doctor') {
+    return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can update staff profiles.' };
   }
 
   try {
@@ -1508,8 +1508,8 @@ export async function toggleStaffUserStatus(
   isActive: boolean
 ): Promise<{ success: boolean; error?: string }> {
   const currentRole = await getCurrentUserRole();
-  if (currentRole !== 'admin_doctor' && currentRole !== 'doctor') {
-    return { success: false, error: 'Unauthorized: Only an Admin or Doctor can change account status.' };
+  if (currentRole !== 'admin_doctor') {
+    return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can change account status.' };
   }
 
   // Prevent disabling the last admin doctor
@@ -1544,8 +1544,8 @@ export async function toggleStaffUserStatus(
  */
 export async function deleteStaffUser(id: number): Promise<{ success: boolean; error?: string }> {
   const currentRole = await getCurrentUserRole();
-  if (currentRole !== 'admin_doctor' && currentRole !== 'doctor') {
-    return { success: false, error: 'Unauthorized: Only an Admin or Doctor can delete staff accounts.' };
+  if (currentRole !== 'admin_doctor') {
+    return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can delete staff accounts.' };
   }
 
   const target = sqlite.prepare('SELECT role, name FROM staff_users WHERE id = ?').get(id) as { role: string; name: string } | undefined;
@@ -1582,8 +1582,8 @@ export async function deleteStaffUser(id: number): Promise<{ success: boolean; e
  */
 export async function revokeStaffSessionAction(userId: number): Promise<{ success: boolean; error?: string }> {
   const currentRole = await getCurrentUserRole();
-  if (currentRole !== 'admin_doctor' && currentRole !== 'doctor') {
-    return { success: false, error: 'Unauthorized: Only an Admin or Doctor can revoke staff sessions.' };
+  if (currentRole !== 'admin_doctor') {
+    return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can revoke staff sessions.' };
   }
   const { revokeStaffSessions } = await import('@/lib/auth');
   revokeStaffSessions(userId);

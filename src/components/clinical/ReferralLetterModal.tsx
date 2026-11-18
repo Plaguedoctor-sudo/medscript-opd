@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FileText, Send, CheckCircle2, ShieldCheck, Printer } from 'lucide-react';
 import { issueSpecialistReferralAction } from '@/app/actions/referral-actions';
+import { printElement, usePrintShortcut } from '@/lib/print-service';
 
 interface ReferralLetterModalProps {
   isOpen: boolean;
@@ -87,8 +88,13 @@ export function ReferralLetterModal({
   };
 
   const handlePrint = () => {
-    window.print();
+    printElement('referral-letter-print-area', {
+      title: `Referral_Letter_${patientName}`,
+      pageSize: 'A4',
+    });
   };
+
+  usePrintShortcut(handlePrint, Boolean(issuedSeal && isOpen));
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -104,7 +110,11 @@ export function ReferralLetterModal({
         </DialogHeader>
 
         {issuedSeal ? (
-          <div className="p-6 rounded-xl bg-slate-950/80 border border-emerald-900/60 text-slate-100 space-y-4 print:p-0">
+          <div
+            id="referral-letter-print-area"
+            data-printable-document="true"
+            className="p-6 rounded-xl bg-slate-950/80 border border-emerald-900/60 text-slate-100 space-y-4 print:p-0"
+          >
             <div className="flex justify-between items-start border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-bold text-white uppercase">Specialist Referral Note</h3>
