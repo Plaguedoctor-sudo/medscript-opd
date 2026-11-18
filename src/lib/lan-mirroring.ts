@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { sqlite } from '@/db';
 import { logAuditEvent } from '@/lib/audit';
+import { safeCompare } from '@/lib/auth';
 
 export type LanMirrorRole = 'PRIMARY_MASTER' | 'STANDBY_REPLICA' | 'STANDALONE';
 export type LanClusterHealth = 'HEALTHY' | 'SYNCING' | 'LAGGING' | 'PEER_UNREACHABLE' | 'DEGRADED' | 'STANDALONE';
@@ -43,14 +44,65 @@ export interface LanMirrorStatus {
 }
 
 /**
- * Constant-time token verification to prevent timing attacks.
+ * Constant-time token verification using SHA-256 pre-hashed safeCompare.
+ * Eliminates timing side-channels and token length oracle leakage (CWE-208 / NIST SP 800-218).
  */
 export function verifyClusterToken(clientToken?: string | null, expectedSecret?: string | null): boolean {
   if (!clientToken || !expectedSecret) return false;
-  const clientBuf = Buffer.from(clientToken.trim());
-  const expectedBuf = Buffer.from(expectedSecret.trim());
-  if (clientBuf.length !== expectedBuf.length) return false;
-  return crypto.timingSafeEqual(clientBuf, expectedBuf);
+  return safeCompare(clientToken.trim(), expectedSecret.trim());
+}
+
+/**
+ * Validates a peer endpoint URL to prevent Server-Side Request Forgery (SSRF - CWE-918).
+ * Strictly blocks cloud metadata services (AWS, GCP, Azure, Oracle), broadcast addresses,
+ * link-local subnets, and non-HTTP/HTTPS protocols.
+ */
+export function validatePeerEndpointUrl(endpointUrl?: string | null): { valid: boolean; error?: string } {
+  if (!endpointUrl || typeof endpointUrl !== 'string') {
+    return { valid: false, error: 'Peer endpoint URL is required.' };
+  }
+
+  const clean = endpointUrl.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    return { valid: false, error: 'Malformed peer endpoint URL provided.' };
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { valid: false, error: 'Peer endpoint URL must use HTTP or HTTPS protocol.' };
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+
+  // Cloud metadata services & dangerous non-routable targets (CWE-918)
+  const blockedHosts = [
+    '169.254.169.254', // AWS/GCP/Azure/OpenStack metadata service
+    'metadata.google.internal',
+    'metadata.google.com',
+    'instance-data',
+    '100.100.100.200', // Tailscale / Cloud metadata
+    '0.0.0.0',
+    '255.255.255.255',
+    '::',
+  ];
+
+  if (blockedHosts.includes(hostname)) {
+    return { valid: false, error: `Invalid peer endpoint: prohibited cloud metadata/broadcast address '${hostname}'.` };
+  }
+
+  // IPv4 link-local range (169.254.0.0/16)
+  if (/^169\.254\./.test(hostname)) {
+    return { valid: false, error: 'Invalid peer endpoint: link-local addresses (169.254.0.0/16) are prohibited.' };
+  }
+
+  // IPv6 link-local (fe80::)
+  if (hostname.startsWith('fe80:') || hostname.startsWith('[fe80:')) {
+    return { valid: false, error: 'Invalid peer endpoint: IPv6 link-local addresses are prohibited.' };
+  }
+
+  return { valid: true };
 }
 
 /**
@@ -156,6 +208,13 @@ export async function saveLanMirrorConfig(
   const clusterSecret = config.clusterSecret ? config.clusterSecret.trim() : current.clusterSecret;
   const autoFailover = config.autoFailover !== undefined ? (config.autoFailover ? 1 : 0) : (current.autoFailover ? 1 : 0);
   const heartbeatIntervalSec = config.heartbeatIntervalSec ?? current.heartbeatIntervalSec;
+
+  if (peerUrl) {
+    const validation = validatePeerEndpointUrl(peerUrl);
+    if (!validation.valid) {
+      throw new Error(validation.error || 'Invalid peer URL provided');
+    }
+  }
 
   sqlite
     .prepare(`
@@ -380,6 +439,11 @@ export async function checkPeerHeartbeat(
     return { reachable: false, latencyMs: 0, error: 'Invalid or missing Peer URL' };
   }
 
+  const validation = validatePeerEndpointUrl(peerUrl);
+  if (!validation.valid) {
+    return { reachable: false, latencyMs: 0, error: validation.error || 'Prohibited peer URL (SSRF protection)' };
+  }
+
   const cleanUrl = peerUrl.replace(/\/+$/, '');
   const start = Date.now();
 
@@ -436,6 +500,11 @@ export async function syncFromPeer(
 ): Promise<{ success: boolean; message: string; hash?: string }> {
   if (!peerUrl || !peerUrl.startsWith('http')) {
     return { success: false, message: 'Invalid peer URL configured.' };
+  }
+
+  const validation = validatePeerEndpointUrl(peerUrl);
+  if (!validation.valid) {
+    return { success: false, message: validation.error || 'Prohibited peer URL (SSRF protection)' };
   }
 
   const cleanUrl = peerUrl.replace(/\/+$/, '');

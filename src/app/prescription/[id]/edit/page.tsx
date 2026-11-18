@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft, Settings, Stethoscope } from "lucide-react";
 import { Patient, Prescription, SafeClinicSettings } from "@/types";
 import { requireRole } from "@/lib/auth";
+import { decryptPhi } from "@/lib/crypto-storage";
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -25,9 +26,24 @@ export default async function EditPrescriptionPage({ params }: { params: Promise
     notFound();
   }
 
+  const decryptedPrescription = {
+    ...prescription,
+    diagnosis: decryptPhi(prescription.diagnosis),
+    medications: decryptPhi(prescription.medications),
+    advice: decryptPhi(prescription.advice),
+    labTests: decryptPhi(prescription.labTests),
+  };
+
   const patient = await db.query.patients.findFirst({
     where: eq(patients.id, prescription.patientId),
   });
+
+  const decryptedPatient = {
+    ...patient,
+    phone: decryptPhi(patient?.phone),
+    abhaId: decryptPhi(patient?.abhaId),
+    abhaAddress: decryptPhi(patient?.abhaAddress),
+  };
 
   const rawSettings = await db.query.clinicSettings.findFirst();
   const safeSettings: SafeClinicSettings | undefined = rawSettings
@@ -90,8 +106,8 @@ export default async function EditPrescriptionPage({ params }: { params: Promise
       <div className="container mx-auto py-6">
         <NewPrescriptionForm
           initialData={{
-            ...(prescription as Prescription),
-            patient: (patient as Patient) || undefined,
+            ...(decryptedPrescription as Prescription),
+            patient: (decryptedPatient as Patient) || undefined,
           }}
           doctorSettings={safeSettings}
         />

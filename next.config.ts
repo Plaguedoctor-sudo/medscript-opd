@@ -26,10 +26,6 @@ const securityHeaders = [
     value: "1; mode=block",
   },
   {
-    key: "Strict-Transport-Security",
-    value: "max-age=63072000; includeSubDomains; preload",
-  },
-  {
     key: "Cross-Origin-Opener-Policy",
     value: "same-origin",
   },
@@ -52,6 +48,86 @@ const nextConfig: NextConfig = {
   productionBrowserSourceMaps: false,
   compiler: {
     removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/certificates",
+        destination: "/certificate",
+      },
+      {
+        source: "/certificates/:id*",
+        destination: "/certificate/:id*",
+      },
+      {
+        source: "/medical-certificate/:id*",
+        destination: "/certificate/:id*",
+      },
+      {
+        source: "/medical-certificates/:id*",
+        destination: "/certificate/:id*",
+      },
+      {
+        source: "/indents",
+        destination: "/requisitions",
+      },
+      {
+        source: "/indents/:id*",
+        destination: "/requisitions/:id*",
+      },
+      {
+        source: "/indent",
+        destination: "/requisitions",
+      },
+      {
+        source: "/indent/:id*",
+        destination: "/requisitions/:id*",
+      },
+      {
+        source: "/requisition",
+        destination: "/requisitions",
+      },
+      {
+        source: "/requisition/:id*",
+        destination: "/requisitions/:id*",
+      },
+      {
+        source: "/consultation",
+        destination: "/prescription/new",
+      },
+      {
+        source: "/consultation/new",
+        destination: "/prescription/new",
+      },
+      {
+        source: "/consultations",
+        destination: "/",
+      },
+      {
+        source: "/consultations/new",
+        destination: "/prescription/new",
+      },
+      {
+        source: "/prescriptions",
+        destination: "/",
+      },
+      {
+        source: "/prescriptions/new",
+        destination: "/prescription/new",
+      },
+      {
+        source: "/new-consultation",
+        destination: "/prescription/new",
+      },
+      {
+        source: "/rx",
+        destination: "/prescription/new",
+      },
+      {
+        source: "/rx/new",
+        destination: "/prescription/new",
+      },
+    ];
   },
   async headers() {
     return [

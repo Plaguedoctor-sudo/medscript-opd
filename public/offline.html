@@ -25,7 +25,10 @@
     <p>
       Your tablet or computer has lost connection to the local clinic server or Wi-Fi router. All existing patient records in your local SQLite store remain 100% safe.
     </p>
-    <button class="btn" onclick="window.location.reload()">Retry Connection</button>
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+      <button class="btn" onclick="window.location.reload()">Retry Connection</button>
+      <a href="/login" class="btn" style="background: #334155; text-decoration: none; text-align: center; display: block;">Open Login Desk</a>
+    </div>
     <div class="note">
       MedScript OPD works offline. Check your clinic Wi-Fi or local server connection.
     </div>

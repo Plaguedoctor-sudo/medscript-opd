@@ -25,6 +25,7 @@ import {
   Syringe,
   AlertTriangle,
   ExternalLink,
+  Sliders,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,6 +43,8 @@ import {
   getMedicalCertificatesAction,
   verifyCertificateDigitalSealAction,
 } from '@/app/actions/certificate-actions';
+import { printElement, usePrintShortcut } from '@/lib/print-service';
+import { ClinicalPrintStudio } from '@/components/print/ClinicalPrintStudio';
 
 interface MedicalCertificateModalProps {
   patient: Patient;
@@ -213,6 +216,7 @@ export function MedicalCertificateModal({
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [issuedCert, setIssuedCert] = useState<MedicalCertificate | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isStudioOpen, setIsStudioOpen] = useState(false);
   const [sealStatus, setSealStatus] = useState<Record<string, { isValid: boolean; checked: boolean }>>({});
 
   const loadHistory = useCallback(async () => {
@@ -314,16 +318,21 @@ export function MedicalCertificateModal({
   };
 
   const handlePrint = () => {
-    window.print();
+    printElement('certificate-print-area', {
+      title: issuedCert ? `Medical_Certificate_${issuedCert.certificateNo}` : 'Medical_Certificate',
+      pageSize: 'A4',
+    });
   };
+
+  usePrintShortcut(handlePrint, Boolean(issuedCert));
 
   const filteredTypes = CERTIFICATE_TYPES.filter(
     (c) => categoryFilter === 'ALL' || c.category === categoryFilter
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150 print:static print:bg-white print:p-0 print:block printable-modal-wrapper">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:shadow-none print:border-none print:w-full print:max-w-none print:overflow-visible">
         {/* Modal Header */}
         <div className="p-4 bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 text-white flex items-center justify-between print:hidden">
           <div className="flex items-center gap-3">
@@ -387,7 +396,8 @@ export function MedicalCertificateModal({
             <div className="space-y-6">
               <div
                 id="certificate-print-area"
-                className="p-8 sm:p-10 border-2 border-slate-300 rounded-2xl bg-white space-y-6 text-slate-800 font-serif shadow-xs"
+                data-printable-document="true"
+                className="p-8 sm:p-10 border-2 border-slate-300 rounded-2xl bg-white space-y-6 text-slate-800 font-serif shadow-xs print:p-0 print:border-none print:shadow-none print:rounded-none"
               >
                 {/* Clinic Official Letterhead */}
                 <div className="text-center border-b-2 border-amber-600 pb-4">
@@ -771,6 +781,14 @@ export function MedicalCertificateModal({
                   Issue Another Certificate
                 </Button>
                 <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setIsStudioOpen(true)}
+                    className="gap-1.5 text-xs text-amber-800 border-amber-300 hover:bg-amber-50"
+                  >
+                    <Sliders className="w-3.5 h-3.5 text-amber-600" /> Print Studio
+                  </Button>
                   <Button
                     size="sm"
                     onClick={handlePrint}
@@ -1398,6 +1416,82 @@ export function MedicalCertificateModal({
           )}
         </div>
       </div>
+
+      {/* Dedicated Clinical Print Studio for Certificate */}
+      {issuedCert && (
+        <ClinicalPrintStudio
+          isOpen={isStudioOpen}
+          onClose={() => setIsStudioOpen(false)}
+          documentTitle={`Medical Certificate (${issuedCert.type})`}
+          documentRefNumber={issuedCert.certificateNo}
+          documentCategory="Official Statutory Certificate"
+          isAuthenticSeal={Boolean(issuedCert.digitalSealHash)}
+        >
+          <div className="p-8 sm:p-12 space-y-6 text-slate-800 font-serif leading-normal">
+            <div className="text-center border-b-2 border-amber-600 pb-4">
+              <h1 className="text-2xl font-bold font-sans text-slate-900 tracking-tight uppercase">
+                {settings?.clinicName || 'MEDSCRIPT OUTPATIENT & SURGICAL CLINIC'}
+              </h1>
+              <p className="text-xs text-slate-600 font-sans mt-1">
+                {settings?.address || 'Healthcare Facilities & Clinical Diagnostic Center'} &nbsp;|&nbsp; Contact:{' '}
+                {settings?.contact || '+91-XXXXXXXXXX'}
+              </p>
+              <div className="mt-1 flex items-center justify-center gap-3 text-xs font-semibold text-slate-700 font-sans">
+                <span>{issuedCert.doctorName}</span>
+                <span>•</span>
+                <span>Registration No: {issuedCert.doctorRegNo || 'MCI/SMC-REGISTERED'}</span>
+              </div>
+            </div>
+
+            <div className="text-center my-4 space-y-1">
+              <h2 className="text-lg font-bold uppercase tracking-wider text-slate-900 border-b-2 border-dashed border-amber-700 inline-block pb-1">
+                {issuedCert.type} CERTIFICATE
+              </h2>
+              <div className="text-xs font-sans text-slate-500 flex items-center justify-center gap-4 mt-2">
+                <span>Ref No: <strong className="font-mono text-slate-800">{issuedCert.certificateNo}</strong></span>
+                <span>|</span>
+                <span>Date: <strong className="text-slate-800">{new Date(issuedCert.issuedAt || Date.now()).toLocaleDateString('en-IN')}</strong></span>
+              </div>
+            </div>
+
+            <div className="text-sm leading-relaxed space-y-4">
+              <p>
+                This is to certify that{' '}
+                <strong className="underline underline-offset-4 decoration-amber-600">{patient.name}</strong>,
+                aged <strong>{patient.age} years</strong>, {patient.gender}, has been clinically examined.
+              </p>
+              {issuedCert.diagnosis && (
+                <p><strong>Clinical Diagnosis:</strong> {issuedCert.diagnosis}</p>
+              )}
+              {issuedCert.remarks && (
+                <p><strong>Physician Remarks:</strong> {issuedCert.remarks}</p>
+              )}
+            </div>
+
+            <div className="pt-8 flex justify-between items-end border-t-2 border-slate-300 font-sans mt-8">
+              <div>
+                <div className="text-xs text-slate-500">Signature / Left Thumb Impression of Patient</div>
+                <div className="mt-12 border-t border-slate-400 w-44" />
+              </div>
+              <div className="text-right space-y-0.5">
+                <div className="text-sm font-bold text-slate-900">{issuedCert.doctorName}</div>
+                <div className="text-xs text-slate-600 font-medium">Reg. No: {issuedCert.doctorRegNo}</div>
+                <div className="text-xs text-slate-400">Authorised Medical Officer &amp; Stamp</div>
+              </div>
+            </div>
+
+            {issuedCert.digitalSealHash && (
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-[10px] font-mono text-slate-500 font-sans">
+                <span className="flex items-center gap-1 text-emerald-700 font-semibold">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Cryptographic Seal: {issuedCert.digitalSealHash.slice(0, 32)}...
+                </span>
+                <span>MedScript Tamper-Evident Ledger</span>
+              </div>
+            )}
+          </div>
+        </ClinicalPrintStudio>
+      )}
     </div>
   );
 }

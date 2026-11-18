@@ -190,16 +190,16 @@ export function LockdownBanner({ initialStatus, userRole = 'doctor' }: LockdownB
 
             <div className="p-6 space-y-4">
               <p className="text-xs text-slate-600">
-                Enter your Doctor Security PIN to verify your identity and safely terminate the containment lockdown.
+                Enter your Doctor Security PIN or your Doctor Account Password to verify your identity and safely terminate the containment lockdown.
               </p>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Doctor Security PIN</label>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Doctor PIN or Account Password</label>
                 <Input
                   type="password"
                   value={doctorPin}
                   onChange={(e) => setDoctorPin(e.target.value)}
-                  placeholder="Enter 4-12 digit Doctor PIN"
+                  placeholder="Enter Doctor PIN or Password"
                   className="font-mono text-center tracking-widest text-base h-10"
                   autoFocus
                   onKeyDown={(e) => {

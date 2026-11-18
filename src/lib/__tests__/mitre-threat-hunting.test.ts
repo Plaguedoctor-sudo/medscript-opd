@@ -135,9 +135,15 @@ describe('MITRE ATT&CK Post-Breach & Threat Hunting Hardening Suite', () => {
       expect(result.patient?.name).not.toBe('Rajesh Kumar Sharma');
       expect(result.patient?.name).toContain('*');
 
-      // Clinical details must be redacted to null prior to check-in confirmation
+      // Clinical details and demographics must be redacted to null prior to check-in confirmation (SEC-04)
+      expect(result.patient?.age).toBeNull();
+      expect(result.patient?.gender).toBeNull();
       expect(result.patient?.allergies).toBeNull();
       expect(result.patient?.bloodGroup).toBeNull();
+
+      // Phone number must be masked (e.g. ******6789)
+      expect(result.patient?.phone).not.toBe(testPatientPhone);
+      expect(result.patient?.phone).toContain('*');
     });
   });
 

@@ -674,5 +674,66 @@ export function recordBackupDownloadAttempt(key: string): void {
   }
 }
 
+// ============================================================================
+// 9. CCTV / RTSP ACTION RATE LIMITING (CWE-400 / DoS Prevention)
+// ============================================================================
+
+const CCTV_RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute
+const MAX_CCTV_ACTIONS_PER_WINDOW = 15;
+
+export function checkCctvActionRateLimit(key: string): { allowed: boolean; retryAfterSeconds: number } {
+  const rateKey = `cctv_action_${key.trim()}`;
+  const now = Date.now();
+  try {
+    const entry = sqlite
+      .prepare('SELECT attempts, first_attempt FROM rate_limits WHERE key = ?')
+      .get(rateKey) as RateLimitRow | undefined;
+
+    if (!entry) return { allowed: true, retryAfterSeconds: 0 };
+
+    if (now - entry.first_attempt > CCTV_RATE_LIMIT_WINDOW_MS) {
+      return { allowed: true, retryAfterSeconds: 0 };
+    }
+
+    if (entry.attempts >= MAX_CCTV_ACTIONS_PER_WINDOW) {
+      const remainingMs = entry.first_attempt + CCTV_RATE_LIMIT_WINDOW_MS - now;
+      return { allowed: false, retryAfterSeconds: Math.ceil(Math.max(remainingMs, 1000) / 1000) };
+    }
+
+    return { allowed: true, retryAfterSeconds: 0 };
+  } catch {
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+}
+
+export function recordCctvActionAttempt(key: string): void {
+  const rateKey = `cctv_action_${key.trim()}`;
+  const now = Date.now();
+  try {
+    const entry = sqlite
+      .prepare('SELECT attempts, first_attempt FROM rate_limits WHERE key = ?')
+      .get(rateKey) as RateLimitRow | undefined;
+
+    if (!entry || now - entry.first_attempt > CCTV_RATE_LIMIT_WINDOW_MS) {
+      sqlite
+        .prepare(`
+          INSERT INTO rate_limits (key, attempts, first_attempt, locked_until)
+          VALUES (?, 1, ?, 0)
+          ON CONFLICT(key) DO UPDATE SET
+            attempts = 1,
+            first_attempt = excluded.first_attempt,
+            locked_until = 0
+        `)
+        .run(rateKey, now);
+    } else {
+      sqlite
+        .prepare('UPDATE rate_limits SET attempts = attempts + 1 WHERE key = ?')
+        .run(rateKey);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
 
 

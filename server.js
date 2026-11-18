@@ -14,19 +14,42 @@ const net = require('net');
 const http = require('http');
 const https = require('https');
 const os = require('os');
+const crypto = require('crypto');
 const { execSync } = require('child_process');
 const next = require('next');
+
+// SEC-06: Shared Gateway Secret for HMAC-verified IP headers (CWE-290)
+if (!process.env.INTERNAL_GATEWAY_SECRET) {
+  process.env.INTERNAL_GATEWAY_SECRET = crypto.randomBytes(32).toString('hex');
+}
+const GATEWAY_INTERNAL_SECRET = process.env.INTERNAL_GATEWAY_SECRET;
+
+function signGatewayIp(ip) {
+  return crypto.createHmac('sha256', GATEWAY_INTERNAL_SECRET).update(`gateway:${ip}`).digest('hex');
+}
 
 const dev = process.env.NODE_ENV !== 'production';
 const hostname = process.env.HOSTNAME || '0.0.0.0';
 const port = parseInt(process.env.PORT, 10) || 3000;
 
 const CERT_DIR = path.join(__dirname, 'certificates');
-const KEY_FILE = path.join(CERT_DIR, 'localhost-key.pem');
-const CERT_FILE = path.join(CERT_DIR, 'localhost.pem');
+const KEY_FILE = process.env.SSL_KEY_PATH || path.join(CERT_DIR, 'localhost-key.pem');
+const CERT_FILE = process.env.SSL_CERT_PATH || path.join(CERT_DIR, 'localhost.pem');
 
 // 1. Ensure SSL certificates exist; auto-generate if missing
 function ensureCertificates() {
+  const publicDir = path.join(__dirname, 'public');
+  const publicCaFile = path.join(publicDir, 'MedScript-Clinic-Root-CA.crt');
+  const certDirCaFile = path.join(CERT_DIR, 'MedScript-Clinic-Root-CA.crt');
+
+  try {
+    if (fs.existsSync(certDirCaFile) && !fs.existsSync(publicCaFile)) {
+      fs.mkdirSync(publicDir, { recursive: true });
+      fs.copyFileSync(certDirCaFile, publicCaFile);
+      fs.chmodSync(publicCaFile, 0o644);
+    }
+  } catch {}
+
   if (fs.existsSync(KEY_FILE) && fs.existsSync(CERT_FILE)) {
     return;
   }
@@ -82,11 +105,17 @@ function getSentinelDb() {
       sentinelDb = new Database(dbPath, { readonly: false, timeout: 5000 });
       sentinelDb.pragma('journal_mode = WAL');
 
-      // Enforce strict POSIX file permissions (chmod 600 on DB, 700 on backups)
+      // Enforce strict POSIX file permissions (chmod 600 on DB & Edge Compartment, 700 on backups)
       try {
         if (fs.existsSync(dbPath)) fs.chmodSync(dbPath, 0o600);
         if (fs.existsSync(`${dbPath}-wal`)) fs.chmodSync(`${dbPath}-wal`, 0o600);
         if (fs.existsSync(`${dbPath}-shm`)) fs.chmodSync(`${dbPath}-shm`, 0o600);
+
+        const edgeDbPath = process.env.EDGE_DATABASE_PATH || path.resolve(process.cwd(), 'edge-devices.db');
+        if (fs.existsSync(edgeDbPath)) fs.chmodSync(edgeDbPath, 0o600);
+        if (fs.existsSync(`${edgeDbPath}-wal`)) fs.chmodSync(`${edgeDbPath}-wal`, 0o600);
+        if (fs.existsSync(`${edgeDbPath}-shm`)) fs.chmodSync(`${edgeDbPath}-shm`, 0o600);
+
         const backupsDir = path.resolve(process.cwd(), 'backups');
         if (!fs.existsSync(backupsDir)) {
           fs.mkdirSync(backupsDir, { recursive: true, mode: 0o700 });
@@ -101,9 +130,9 @@ function getSentinelDb() {
   return sentinelDb;
 }
 
-// Attack Signatures (SQLi, XSS, Path Traversal, Command Injection)
-const SQLI_REGEX = /(\b(UNION(\s+ALL)?\s+SELECT|SELECT\s+.+\s+FROM|INSERT\s+INTO.+VALUES|DELETE\s+FROM|DROP\s+(TABLE|DATABASE)|ALTER\s+TABLE|WAITFOR\s+DELAY|SLEEP\s*\(|OR\s+['"]?1['"]?\s*=\s*['"]?1|--|\/\*)\b)/i;
-const XSS_REGEX = /(<\s*script\b|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html|<\s*iframe\b|on(error|load|click|mouseover)\s*=)/i;
+// Intrusion Signatures (Path Traversal, System Command Injection, Canary Tripwires)
+// Note: SQLi and XSS protection is authoritatively enforced via Drizzle ORM parameterized queries
+// and React JSX escaping to eliminate ReDoS overhead and eliminate false positives on clinical notes.
 const TRAVERSAL_REGEX = /(\.\.[\/\\]|\/etc\/(passwd|shadow|hosts)|boot\.ini|win\.ini|%2e%2e[\/\\]|\/proc\/self)/i;
 const RCE_REGEX = /(\||;|`|\$\()\s*(cat|ls|whoami|id|curl|wget|nc|sh|bash|powershell|cmd|rm\s+-rf)/i;
 const APT_C2_REGEX = /(\b(\/activity|\/submit\.php\?id=|\/j\.ad|\/pixel|\/ca|\/a|\/dpixel|\/text\/beacon|cs_beacon|stager_payload|meterpreter|\/dev\/tcp\/\d|socat\s+exec:|nc(\.traditional)?\s+-[el]|bash\s+-i\s+>&|mkfifo\s+\/tmp\/)\b)/i;
@@ -259,24 +288,36 @@ function handleInfiniteTarTrap(req, res, logReason) {
 function dispatchSecureRequest(req, res, proto) {
   req.headers['x-forwarded-proto'] = proto;
 
-  // 1. Mandatory State-Secret Response Security Headers
-  res.setHeader('X-Classification', 'STATE-SECRET // TOP-SECRET');
-  res.setHeader('X-Defense-Level', 'MILITARY-STIG-VERIFIED');
+  // 1. Mandatory Healthcare Security & PHI Protection Headers (DISHA, ABDM, HIPAA, ISO 27799)
+  res.setHeader('X-Classification', 'RESTRICTED-HEALTHCARE-PHI // DISHA-ABDM-COMPLIANT');
+  res.setHeader('X-Defense-Level', 'HEALTHCARE-ZERO-TRUST-VERIFIED');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), vr=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  // Strict-Transport-Security (HSTS) Defense (NIST SP 800-52 / OWASP A02:2021):
+  // For loopback development/testing, max-age=0 avoids browser lockouts from dynamic dev certificates.
+  // For production environments or non-loopback network domains, enforce 1-year HSTS to neutralize SSL-stripping (CWE-319).
+  const isLoopbackReq = !req.headers.host || req.headers.host.startsWith('localhost') || req.headers.host.startsWith('127.0.0.1') || req.headers.host.startsWith('[::1]');
+  if (process.env.NODE_ENV === 'production' && !isLoopbackReq) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  } else if (process.env.ENABLE_HSTS === 'true') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  } else {
+    res.setHeader('Strict-Transport-Security', 'max-age=0');
+  }
   res.removeHeader('X-Powered-By');
-  res.setHeader('Server', 'MedScript-State-Defense-Gateway');
+  res.setHeader('Server', 'MedScript-Healthcare-Gateway');
 
   const clientIp = getClientIp(req);
   const cleanIp = clientIp.replace(/^::ffff:/, '');
 
-  // Strip or sanitize user-supplied IP headers to prevent upstream spoofing in Next.js
+  // Strip or sanitize user-supplied IP headers to prevent upstream spoofing in Next.js (CWE-290)
   req.headers['x-real-ip'] = cleanIp;
   req.headers['x-medscript-verified-ip'] = cleanIp;
+  req.headers['x-medscript-gateway-sig'] = signGatewayIp(cleanIp);
 
   // 2. Check if IP is currently quarantined - Active Tarpit Defense
   if (cleanIp !== '127.0.0.1' && cleanIp !== '::1' && cleanIp !== 'localhost') {
@@ -304,23 +345,48 @@ function dispatchSecureRequest(req, res, proto) {
     }
   }
 
-  // Check attack signatures -> Immediate Tarpit + Quarantine
+  // Check path traversal & high-confidence reconnaissance paths -> Immediate Tarpit + Quarantine
   if (
-    SQLI_REGEX.test(decodedUrl) ||
-    XSS_REGEX.test(decodedUrl) ||
     TRAVERSAL_REGEX.test(decodedUrl) ||
     RCE_REGEX.test(decodedUrl) ||
     APT_C2_REGEX.test(decodedUrl) ||
     MEMORY_EXTRACTION_REGEX.test(decodedUrl)
   ) {
     if (cleanIp !== '127.0.0.1' && cleanIp !== '::1') {
-      recordQuarantine(cleanIp, `Heuristic IDS: Advanced Threat / Payload Injection Detected in URL "${decodedUrl.slice(0, 50)}"`);
+      recordQuarantine(cleanIp, `Perimeter IDS: Exploit / Traversal Signature Detected in URL "${decodedUrl.slice(0, 50)}"`);
     }
-    handleAttackerTarpit(req, res, `Heuristic Exploit Payload`);
+    handleAttackerTarpit(req, res, `Perimeter Exploit Payload`);
     return;
   }
 
-  // 4. Pass clean request to Next.js
+  // 4. LAN TLS Enforcement:
+  // Loopback (127.0.0.1 / ::1 / localhost) is permitted plain HTTP to allow local terminal/browser workflows without cert roadblocks.
+  // External LAN clients (e.g. tablet, nurse station over Wi-Fi) MUST use TLS to prevent passive network eavesdropping on PHI.
+  // Exception: Allow Root CA certificate download & onboarding paths over plain HTTP.
+  const isLoopback = cleanIp === '127.0.0.1' || cleanIp === '::1' || cleanIp === 'localhost';
+  if (proto === 'http' && !isLoopback) {
+    const isSslOnboarding =
+      decodedUrl.startsWith('/api/ssl/download-ca') ||
+      decodedUrl.startsWith('/trust') ||
+      decodedUrl.endsWith('.crt') ||
+      decodedUrl.endsWith('.bat') ||
+      decodedUrl.endsWith('.sh') ||
+      decodedUrl.startsWith('/_next/static');
+
+    if (!isSslOnboarding) {
+      const hostHeader = req.headers.host || `${cleanIp}:${port}`;
+      const targetUrl = `https://${hostHeader}${rawUrl}`;
+      res.writeHead(307, {
+        Location: targetUrl,
+        'Content-Type': 'text/plain',
+        Connection: 'close',
+      });
+      res.end(`Redirecting to secure TLS endpoint: ${targetUrl}`);
+      return;
+    }
+  }
+
+  // 5. Pass clean request to Next.js
   handle(req, res);
 }
 
@@ -335,11 +401,18 @@ app
     const httpsServer = https.createServer(httpsOptions, (req, res) => {
       dispatchSecureRequest(req, res, 'https');
     });
+    // Slowloris & Slow HTTP Header Starvation Defense (CWE-400 / DISA STIG)
+    httpsServer.requestTimeout = 15000;
+    httpsServer.headersTimeout = 20000;
+    httpsServer.keepAliveTimeout = 5000;
 
-    // Internal HTTP Server (serves plain HTTP clients directly with zero SSL warnings)
+    // Internal HTTP Server: Directly serves plain HTTP requests (no SSL/HSTS roadblocks)
     const httpServer = http.createServer((req, res) => {
       dispatchSecureRequest(req, res, 'http');
     });
+    httpServer.requestTimeout = 15000;
+    httpServer.headersTimeout = 20000;
+    httpServer.keepAliveTimeout = 5000;
 
     // Bind internal listeners to random loopback ports
     httpsServer.listen(0, '127.0.0.1', () => {
@@ -351,6 +424,15 @@ app
         // Front-Facing TCP Multiplexer Gateway on configured port
         const gateway = net.createServer((socket) => {
           const peerAddress = (socket.remoteAddress || '127.0.0.1').replace(/^::ffff:/, '');
+
+          // Slowloris & Idle Socket Starvation Defense (CWE-400):
+          // Enforce a strict 20s handshake / data timeout on inbound TCP sockets
+          socket.setTimeout(20000);
+          socket.on('timeout', () => {
+            try {
+              socket.destroy();
+            } catch {}
+          });
 
           socket.once('data', (chunk) => {
             socket.pause();
@@ -387,7 +469,9 @@ app
           });
         });
 
-        gateway.listen(port, hostname, () => {
+        const bindHost = (!process.env.HOSTNAME || hostname === '0.0.0.0') ? '::' : hostname;
+
+        const onListening = () => {
           const ifaces = os.networkInterfaces();
           const lanIps = [];
           for (const name of Object.keys(ifaces)) {
@@ -407,9 +491,22 @@ app
             console.log(` • Multi-Device / Tablet LAN:  https://${ip}:${port}`);
           });
           console.log(' • Smart Protocol Switcher:   Plain http:// calls auto-redirect to https://');
+          console.log(` • Trust SSL Onboarding Guide: https://localhost:${port}/trust`);
+          console.log(` • Download Root CA (.crt):   https://localhost:${port}/api/ssl/download-ca`);
           console.log('=================================================================');
           console.log('');
+        };
+
+        gateway.once('error', (err) => {
+          if (bindHost === '::' && (err.code === 'EAFNOSUPPORT' || err.code === 'EINVAL')) {
+            console.warn('[HTTPS] IPv6 dual-stack not supported, falling back to 0.0.0.0');
+            gateway.listen(port, '0.0.0.0', onListening);
+          } else {
+            console.error('[HTTPS] Gateway listen error:', err);
+          }
         });
+
+        gateway.listen(port, bindHost, onListening);
 
         // Graceful termination
         const shutdown = () => {

@@ -196,8 +196,9 @@ export async function getMaterialRequisitions(params?: {
 
 /**
  * Retrieves a single requisition with clinic settings for official letterhead printing.
+ * Accepts either the integer ID or the human-readable indent number (e.g. "REQ-2026-1001").
  */
-export async function getMaterialRequisitionById(id: number): Promise<{
+export async function getMaterialRequisitionById(idOrIndentNo: number | string): Promise<{
   requisition: HospitalMaterialRequisition | null;
   clinicSettings: {
     clinicName: string;
@@ -212,9 +213,12 @@ export async function getMaterialRequisitionById(id: number): Promise<{
   await requirePermission('inventory:view', '/requisitions');
 
   try {
+    const rawVal = typeof idOrIndentNo === 'string' ? idOrIndentNo.trim() : idOrIndentNo;
+    const numId = typeof rawVal === 'number' ? rawVal : (!isNaN(Number(rawVal)) && !String(rawVal).includes('-') ? Number(rawVal) : -1);
+
     const row = sqlite
-      .prepare('SELECT * FROM hospital_material_requisitions WHERE id = ?')
-      .get(id) as any;
+      .prepare('SELECT * FROM hospital_material_requisitions WHERE id = ? OR indent_no = ? COLLATE NOCASE')
+      .get(numId, String(rawVal)) as any;
 
     if (!row) {
       return { requisition: null, clinicSettings: null };

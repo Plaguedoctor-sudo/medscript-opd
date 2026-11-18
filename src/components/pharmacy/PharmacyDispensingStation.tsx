@@ -14,6 +14,9 @@ import {
   FileText,
   History,
   ShieldCheck,
+  PackagePlus,
+  ArrowRightLeft,
+  ScanLine,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,6 +36,10 @@ import {
 } from '@/app/pharmacy/actions';
 import { DispensedItem, PrescriptionDispensation } from '@/types';
 import Link from 'next/link';
+import { BrandGenericExplorer } from './BrandGenericExplorer';
+import { BarcodePosDispenser } from './BarcodePosDispenser';
+import { StockInwardSupplyModal } from './StockInwardSupplyModal';
+import { InStockBatch } from '@/lib/pharmacy/brand-generic-engine';
 
 interface PharmacyDispensingStationProps {
   initialPrescriptions: PendingPrescriptionItem[];
@@ -55,9 +62,13 @@ export function PharmacyDispensingStation({
   currentUserRole,
   currentUserName,
 }: PharmacyDispensingStationProps) {
-  const [activeTab, setActiveTab] = useState<'opd' | 'ipd' | 'history'>('opd');
+  const [activeTab, setActiveTab] = useState<'opd' | 'ipd' | 'brand_generic' | 'pos' | 'history'>('opd');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'DISPENSED'>('PENDING');
+
+  // New module states
+  const [isInwardModalOpen, setIsInwardModalOpen] = useState(false);
+  const [posInitialBatch, setPosInitialBatch] = useState<InStockBatch | null>(null);
 
   // Dispense modal state
   const [selectedRx, setSelectedRx] = useState<PendingPrescriptionItem | null>(null);
@@ -208,10 +219,25 @@ export function PharmacyDispensingStation({
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button
+              size="sm"
+              onClick={() => setIsInwardModalOpen(true)}
+              className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs gap-1.5 shadow-sm"
+            >
+              <PackagePlus className="w-4 h-4" /> Inward Stock (GRN)
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setActiveTab('pos')}
+              className="bg-slate-800 hover:bg-slate-700 text-white border-slate-700 text-xs gap-1.5"
+            >
+              <ScanLine className="w-4 h-4 text-blue-400" /> Barcode POS
+            </Button>
             <Link href="/inventory">
               <Button variant="outline" size="sm" className="bg-slate-800 hover:bg-slate-700 text-white border-slate-700 text-xs gap-1.5">
-                <PackageCheck className="w-4 h-4 text-emerald-400" /> Pharmacy Inventory & Stock
+                <PackageCheck className="w-4 h-4 text-emerald-400" /> Pharmacy Inventory
               </Button>
             </Link>
           </div>
@@ -298,8 +324,8 @@ export function PharmacyDispensingStation({
       )}
 
       {/* Navigation Tabs & Search Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setActiveTab('opd')}
             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
@@ -329,6 +355,28 @@ export function PharmacyDispensingStation({
           </button>
 
           <button
+            onClick={() => setActiveTab('brand_generic')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+              activeTab === 'brand_generic'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <ArrowRightLeft className="w-3.5 h-3.5" /> Brand ⇋ Generic Explorer
+          </button>
+
+          <button
+            onClick={() => setActiveTab('pos')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+              activeTab === 'pos'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <ScanLine className="w-3.5 h-3.5" /> Barcode & Quick POS
+          </button>
+
+          <button
             onClick={() => setActiveTab('history')}
             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
               activeTab === 'history'
@@ -340,29 +388,31 @@ export function PharmacyDispensingStation({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search patient, phone, Rx#..."
-              className="pl-8 h-8 text-xs bg-white"
-            />
-          </div>
+        {(activeTab === 'opd' || activeTab === 'ipd') && (
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 sm:w-64">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search patient, phone, Rx#..."
+                className="pl-8 h-8 text-xs bg-white"
+              />
+            </div>
 
-          {activeTab === 'opd' && (
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="h-8 px-2 rounded-lg border border-slate-300 text-xs bg-white text-slate-700 font-semibold"
-            >
-              <option value="PENDING">Pending Only</option>
-              <option value="DISPENSED">Dispensed Only</option>
-              <option value="ALL">All Statuses</option>
-            </select>
-          )}
-        </div>
+            {activeTab === 'opd' && (
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as any)}
+                className="h-8 px-2 rounded-lg border border-slate-300 text-xs bg-white text-slate-700 font-semibold"
+              >
+                <option value="PENDING">Pending Only</option>
+                <option value="DISPENSED">Dispensed Only</option>
+                <option value="ALL">All Statuses</option>
+              </select>
+            )}
+          </div>
+        )}
       </div>
 
       {/* TAB 1: OPD Prescriptions Queue */}
@@ -537,7 +587,29 @@ export function PharmacyDispensingStation({
         </div>
       )}
 
-      {/* TAB 3: Dispensation Audit Trail */}
+      {/* TAB 3: Brand ⇋ Generic Explorer */}
+      {activeTab === 'brand_generic' && (
+        <div className="space-y-4">
+          <BrandGenericExplorer
+            onSelectBatchForDispense={(batch) => {
+              setPosInitialBatch(batch);
+              setActiveTab('pos');
+            }}
+          />
+        </div>
+      )}
+
+      {/* TAB 4: Barcode & Quick POS Dispensing */}
+      {activeTab === 'pos' && (
+        <div className="space-y-4">
+          <BarcodePosDispenser
+            initialItemToAdd={posInitialBatch}
+            onClearInitialItem={() => setPosInitialBatch(null)}
+          />
+        </div>
+      )}
+
+      {/* TAB 5: Dispensation Audit Trail */}
       {activeTab === 'history' && (
         <Card className="border border-slate-200 shadow-xs">
           <CardHeader className="p-4 border-b">
@@ -700,6 +772,18 @@ export function PharmacyDispensingStation({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* MODAL: Stock Inward Supply (GRN) Dialog */}
+      <StockInwardSupplyModal
+        isOpen={isInwardModalOpen}
+        onClose={() => setIsInwardModalOpen(false)}
+        onSuccess={() => {
+          setFeedbackMsg({
+            type: 'success',
+            text: 'Inventory stock inwarded successfully! Batch and barcode are now live in the system.',
+          });
+        }}
+      />
     </div>
   );
 }

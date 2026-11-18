@@ -30,6 +30,8 @@ export const patientsRelations = relations(patients, ({ many }) => ({
   consents: many(clinicalConsents),
   documents: many(patientDocuments),
   certificates: many(medicalCertificates),
+  ecgRecords: many(ecgRecords),
+  xrayRecords: many(xrayRecords),
 }));
 
 export const prescriptions = sqliteTable("prescriptions", {
@@ -351,6 +353,7 @@ export const staffUsers = sqliteTable("staff_users", {
 export const pharmacyInventory = sqliteTable("pharmacy_inventory", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   medicineName: text("medicine_name").notNull(),
+  genericName: text("generic_name"),
   brandName: text("brand_name"),
   category: text("category").notNull().default("Tablet"), // Tablet, Capsule, Syrup, Injection, IV Fluid, Ointment, Surgical Consumable
   batchNo: text("batch_no").notNull(),
@@ -362,6 +365,12 @@ export const pharmacyInventory = sqliteTable("pharmacy_inventory", {
   sellingPrice: real("selling_price").notNull().default(0),
   rackLocation: text("rack_location"), // e.g. "Rack A-2"
   supplierName: text("supplier_name"),
+  barcode: text("barcode"),
+  hsnCode: text("hsn_code").default("3004"),
+  scheduleType: text("schedule_type").default("OTC"),
+  dualApprovedBy: text("dual_approved_by"),
+  dualApprovedAt: integer("dual_approved_at", { mode: "timestamp" }),
+  approvalStatus: text("approval_status").default("APPROVED"), // 'APPROVED' | 'PENDING_APPROVAL'
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
@@ -431,6 +440,13 @@ export const emarRecords = sqliteTable("emar_records", {
   nurseName: text("nurse_name"),
   prescribedBy: text("prescribed_by"),
   notes: text("notes"),
+  coSignerNurseId: integer("co_signer_nurse_id"),
+  coSignerNurseName: text("co_signer_nurse_name"),
+  wastedQuantity: real("wasted_quantity").default(0),
+  wasteWitnessNurseId: integer("waste_witness_nurse_id"),
+  wasteWitnessNurseName: text("waste_witness_nurse_name"),
+  isControlledSubstance: integer("is_controlled_substance", { mode: "boolean" }).default(false),
+  dualWitnessVerifiedAt: integer("dual_witness_verified_at", { mode: "timestamp" }),
   digitalSealHash: text("digital_seal_hash"),
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
@@ -1211,6 +1227,16 @@ export const hospitalBeds = sqliteTable("hospital_beds", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 
+export const bed_logs = sqliteTable("bed_logs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  bedId: integer("bed_id").notNull().references(() => hospitalBeds.id),
+  previousStatus: text("previous_status"),
+  newStatus: text("new_status").notNull(),
+  changedBy: text("changed_by").notNull(),
+  reason: text("reason"),
+  timestamp: integer("timestamp", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
 // ==========================================
 // OT Suite WHO Surgical Safety & PAC
 // ==========================================
@@ -1454,6 +1480,109 @@ export const stateEnclaveRecordsRelations = relations(stateEnclaveRecords, ({ on
     references: [patients.id],
   }),
 }));
+
+// ==========================================
+// 12-Lead Electrocardiogram (ECG) Diagnostic Records
+// ==========================================
+
+export const ecgRecords = sqliteTable("ecg_records", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  recordNo: text("record_no").notNull().unique(), // e.g. "ECG-20261021-01"
+  patientId: integer("patient_id")
+    .notNull()
+    .references(() => patients.id),
+  prescriptionId: integer("prescription_id").references(() => prescriptions.id),
+  ipdAdmissionId: integer("ipd_admission_id").references(() => ipdAdmissions.id),
+  testDate: integer("test_date", { mode: "timestamp" }).notNull(),
+  clinicalIndication: text("clinical_indication").notNull(),
+  heartRate: integer("heart_rate").notNull(), // BPM
+  rhythm: text("rhythm").notNull(), // e.g. "Normal Sinus Rhythm", "Sinus Tachycardia", "Atrial Fibrillation"
+  rhythmRegularity: text("rhythm_regularity").notNull().default("REGULAR"), // 'REGULAR' | 'IRREGULAR' | 'REGULARLY_IRREGULAR'
+  prInterval: integer("pr_interval"), // ms (120 - 200 ms)
+  qrsDuration: integer("qrs_duration"), // ms (80 - 120 ms)
+  qtInterval: integer("qt_interval"), // ms
+  qtcInterval: integer("qtc_interval"), // ms (Bazett/Fridericia calculated)
+  pAxis: text("p_axis").default("+60°"),
+  qrsAxis: text("qrs_axis").default("Normal"), // 'Normal' | 'LAD' | 'RAD' | 'Extreme'
+  tAxis: text("t_axis").default("+45°"),
+  stSegment: text("st_segment").default("Normal"), // 'Normal' | 'ST Elevation' | 'ST Depression' | 'Non-specific ST-T changes'
+  stTerritory: text("st_territory"), // 'Anterior (V1-V4)' | 'Inferior (II, III, aVF)' | 'Lateral (I, aVL, V5-V6)' | 'Posterior' | 'Diffuse'
+  tWave: text("t_wave").default("Normal"), // 'Normal' | 'Inverted' | 'Peaked/Hyperacute' | 'Biphasic' | 'Flattened'
+  conduction: text("conduction").default("Normal"), // 'Normal' | 'LBBB' | 'RBBB' | '1st Degree AV Block' | 'Mobitz I' | 'Mobitz II' | '3rd Degree AV Block' | 'WPW'
+  hypertrophy: text("hypertrophy").default("None"), // 'None' | 'LVH (Sokolow-Lyon)' | 'LVH (Cornell)' | 'RVH' | 'Biatrial Enlargement'
+  interpretation: text("interpretation").notNull(),
+  urgentFinding: integer("urgent_finding", { mode: "boolean" }).notNull().default(false),
+  urgentNotes: text("urgent_notes"),
+  tracingImage: text("tracing_image"), // Base64 data URL or null
+  technicianName: text("technician_name"),
+  reportingDoctor: text("reporting_doctor").notNull(),
+  doctorRegNo: text("doctor_reg_no"),
+  status: text("status").notNull().default("COMPLETED"), // 'PENDING' | 'PRELIMINARY' | 'VERIFIED' | 'COMPLETED'
+  digitalSeal: text("digital_seal").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+export const ecgRecordsRelations = relations(ecgRecords, ({ one }) => ({
+  patient: one(patients, {
+    fields: [ecgRecords.patientId],
+    references: [patients.id],
+  }),
+  prescription: one(prescriptions, {
+    fields: [ecgRecords.prescriptionId],
+    references: [prescriptions.id],
+  }),
+  admission: one(ipdAdmissions, {
+    fields: [ecgRecords.ipdAdmissionId],
+    references: [ipdAdmissions.id],
+  }),
+}));
+
+// ==========================================
+// Digital Radiography & X-Ray Examination Records
+// ==========================================
+
+export const xrayRecords = sqliteTable("xray_records", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  studyNo: text("study_no").notNull().unique(), // e.g. "XRAY-20261021-01"
+  patientId: integer("patient_id")
+    .notNull()
+    .references(() => patients.id),
+  prescriptionId: integer("prescription_id").references(() => prescriptions.id),
+  ipdAdmissionId: integer("ipd_admission_id").references(() => ipdAdmissions.id),
+  studyDate: integer("study_date", { mode: "timestamp" }).notNull(),
+  anatomicalRegion: text("anatomical_region").notNull(), // 'Chest' | 'Abdomen (KUB)' | 'Cervical Spine' | 'Lumbar Spine' | 'Pelvis' | 'Knee' | 'Shoulder' | 'Skull/PNS' | 'Extremity'
+  viewPosition: text("view_position").notNull(), // 'PA' | 'AP' | 'Lateral' | 'Oblique' | 'Axial' | 'Erect' | 'Decubitus'
+  clinicalIndication: text("clinical_indication").notNull(),
+  findings: text("findings").notNull(), // Structured radiological findings
+  ctrRatio: text("ctr_ratio"), // e.g. "46% (Normal < 50%)"
+  impression: text("impression").notNull(),
+  recommendations: text("recommendations"),
+  urgentFinding: integer("urgent_finding", { mode: "boolean" }).notNull().default(false),
+  urgentNotes: text("urgent_notes"),
+  xrayImage: text("xray_image"), // Base64 data URL or null
+  radiographerName: text("radiographer_name"),
+  reportingDoctor: text("reporting_doctor").notNull(),
+  doctorRegNo: text("doctor_reg_no"),
+  status: text("status").notNull().default("COMPLETED"), // 'PENDING' | 'PRELIMINARY' | 'VERIFIED' | 'COMPLETED'
+  digitalSeal: text("digital_seal").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+export const xrayRecordsRelations = relations(xrayRecords, ({ one }) => ({
+  patient: one(patients, {
+    fields: [xrayRecords.patientId],
+    references: [patients.id],
+  }),
+  prescription: one(prescriptions, {
+    fields: [xrayRecords.prescriptionId],
+    references: [prescriptions.id],
+  }),
+  admission: one(ipdAdmissions, {
+    fields: [xrayRecords.ipdAdmissionId],
+    references: [ipdAdmissions.id],
+  }),
+}));
+
 
 
 

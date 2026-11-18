@@ -7,6 +7,7 @@
  */
 
 import crypto from 'crypto';
+import fs from 'fs';
 import { sqlite } from '@/db';
 import { UserRole, DeviceTelemetryValidationResult, StateEnclavePatientRecord } from '@/types';
 import { SecurityClassification } from '@/lib/military-fips';
@@ -20,7 +21,21 @@ import { quarantineIp } from '@/lib/military-sentinel';
 // ============================================================================
 
 function getEnclaveKey(customSalt?: string): Buffer {
-  const secret = process.env.STATE_ENCLAVE_KEY || process.env.DATA_ENCRYPTION_KEY || getSessionSecret();
+  let secret = process.env.STATE_ENCLAVE_KEY || process.env.DATA_ENCRYPTION_KEY;
+  if (!secret) {
+    const tpmEnclavePath = process.env.TPM_ENCLAVE_KEY_PATH || '/etc/medscript/sealed-keys/enclave.key';
+    try {
+      if (fs.existsSync(/*turbopackIgnore: true*/ tpmEnclavePath)) {
+        const sealedKey = fs.readFileSync(/*turbopackIgnore: true*/ tpmEnclavePath, 'utf8').trim();
+        if (sealedKey.length >= 16) {
+          secret = sealedKey;
+        }
+      }
+    } catch {}
+  }
+  if (!secret) {
+    secret = getSessionSecret();
+  }
   const salt = customSalt || 'state-actor-sovereign-enclave-v1-salt';
   return crypto.scryptSync(secret, salt, 32, {
     N: 16384,
