@@ -27,6 +27,7 @@ import {
   Cctv,
   PackagePlus,
   Layers,
+  ScanLine,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { canDo, ROLE_PERMISSIONS } from '@/lib/role-scope';
@@ -130,7 +131,7 @@ export function MobileNavigation({
   return (
     <>
       {/* Android Mobile Bottom Navigation Bar (md:hidden) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 safe-bottom shadow-lg print:hidden">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 safe-bottom shadow-lg print:hidden">
         <div className="flex items-center justify-around h-15 px-2">
           {/* Home */}
           <Link
@@ -139,8 +140,10 @@ export function MobileNavigation({
               pathname === '/' ? 'text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-900'
             }`}
           >
-            <Home className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5">Home</span>
+            <div className={`p-1 rounded-xl transition-colors ${pathname === '/' ? 'bg-blue-50 text-blue-600' : ''}`}>
+              <Home className="w-5 h-5" />
+            </div>
+            <span className="text-[10px] mt-0.5 font-medium">Home</span>
           </Link>
 
           {/* Queue */}
@@ -150,17 +153,19 @@ export function MobileNavigation({
               pathname.includes('/appointments') ? 'text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-900'
             }`}
           >
-            <CalendarCheck className="w-5 h-5 text-blue-500" />
-            <span className="text-[10px] mt-0.5">Queue</span>
+            <div className={`p-1 rounded-xl transition-colors ${pathname.includes('/appointments') ? 'bg-blue-50 text-blue-600' : ''}`}>
+              <CalendarCheck className="w-5 h-5 text-blue-500" />
+            </div>
+            <span className="text-[10px] mt-0.5 font-medium">Queue</span>
           </Link>
 
           {/* New Rx or Quick Action for Doctor */}
           {canPrescribe && (
             <Link
               href="/prescription/new"
-              className="flex flex-col items-center justify-center flex-1 py-1 -mt-4"
+              className="flex flex-col items-center justify-center flex-1 py-1 -mt-4 group"
             >
-              <div className="w-12 h-12 bg-blue-600 text-white rounded-full flex items-center justify-center shadow-lg border-2 border-white hover:bg-blue-700 transition-transform active:scale-95">
+              <div className="w-12 h-12 bg-gradient-to-tr from-blue-600 via-indigo-600 to-purple-600 text-white rounded-full flex items-center justify-center shadow-lg shadow-blue-500/30 border-2 border-white hover:scale-105 transition-transform active:scale-95">
                 <PlusCircle className="w-6 h-6" />
               </div>
               <span className="text-[10px] mt-0.5 font-bold text-blue-700">New Rx</span>
@@ -173,12 +178,14 @@ export function MobileNavigation({
               href="/patients"
               className={`flex flex-col items-center justify-center flex-1 py-1 transition-colors ${
                 pathname.startsWith('/patients') || pathname.startsWith('/patient/')
-                  ? 'text-blue-600 font-bold'
+                  ? 'text-emerald-700 font-bold'
                   : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              <Users className="w-5 h-5 text-emerald-600" />
-              <span className="text-[10px] mt-0.5">Patients</span>
+              <div className={`p-1 rounded-xl transition-colors ${pathname.startsWith('/patients') || pathname.startsWith('/patient/') ? 'bg-emerald-50 text-emerald-600' : ''}`}>
+                <Users className="w-5 h-5 text-emerald-600" />
+              </div>
+              <span className="text-[10px] mt-0.5 font-medium">Patients</span>
             </Link>
           )}
 
@@ -187,11 +194,13 @@ export function MobileNavigation({
             <Link
               href="/ipd"
               className={`flex flex-col items-center justify-center flex-1 py-1 transition-colors ${
-                pathname.startsWith('/ipd') ? 'text-purple-600 font-bold' : 'text-slate-500 hover:text-slate-900'
+                pathname.startsWith('/ipd') ? 'text-purple-700 font-bold' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              <Bed className="w-5 h-5 text-purple-600" />
-              <span className="text-[10px] mt-0.5">IPD</span>
+              <div className={`p-1 rounded-xl transition-colors ${pathname.startsWith('/ipd') ? 'bg-purple-50 text-purple-600' : ''}`}>
+                <Bed className="w-5 h-5 text-purple-600" />
+              </div>
+              <span className="text-[10px] mt-0.5 font-medium">IPD</span>
             </Link>
           )}
 
@@ -201,7 +210,9 @@ export function MobileNavigation({
             onClick={() => setDrawerOpen(true)}
             className="flex flex-col items-center justify-center flex-1 py-1 text-slate-500 hover:text-slate-900"
           >
-            <Menu className="w-5 h-5" />
+            <div className="p-1 rounded-xl">
+              <Menu className="w-5 h-5" />
+            </div>
             <span className="text-[10px] mt-0.5 font-medium">More</span>
           </button>
         </div>
@@ -365,7 +376,9 @@ export function MobileNavigation({
                     className="flex items-center justify-between p-2.5 rounded-lg text-slate-800 hover:bg-sky-50 font-medium transition-colors"
                   >
                     <div className="flex items-center gap-3">
-                      <span className="text-sm">🩻</span>
+                      <div className="w-7 h-7 rounded-lg bg-sky-100 flex items-center justify-center text-sky-600">
+                        <ScanLine className="w-4 h-4" />
+                      </div>
                       <span>ECG &amp; X-Ray Diagnostics</span>
                     </div>
                     <ChevronRight className="w-4 h-4 text-slate-400" />

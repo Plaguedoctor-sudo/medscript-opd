@@ -27,15 +27,26 @@
     "flatpak"
   ],
   "scripts": {
-    "dev": "next dev --experimental-https --experimental-https-key ./certificates/localhost-key.pem --experimental-https-cert ./certificates/localhost.pem",
+    "dev": "node server.js",
+    "dev:https": "next dev --experimental-https --experimental-https-key ./certificates/localhost-key.pem --experimental-https-cert ./certificates/localhost.pem",
     "dev:http": "next dev",
     "build": "next build",
     "postbuild": "npm run sbom",
+    "service:start": "bash scripts/medscript-service.sh start",
+    "service:stop": "bash scripts/medscript-service.sh stop",
+    "service:status": "bash scripts/medscript-service.sh status",
+    "service:restart": "bash scripts/medscript-service.sh restart",
+    "autostart:install": "bash install-autostart.sh",
+    "autostart:uninstall": "bash uninstall-autostart.sh",
     "start": "node server.js",
     "start:http": "next start",
     "ssl:generate": "bash scripts/generate-ssl.sh",
     "ssl:trust": "bash scripts/trust-localhost.sh",
     "security:unlock": "node scripts/lift-lockdown.js",
+    "admin:reset": "node scripts/reset-admin-credentials.js",
+    "admin:wizard": "node scripts/reset-admin-credentials.js --wizard",
+    "system:check-updates": "node scripts/system-upgrade.js check",
+    "system:upgrade": "node scripts/system-upgrade.js upgrade",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -49,7 +60,8 @@
     "code:unlock": "sudo bash scripts/unlock-local-development.sh",
     "export:ai": "node scripts/generate-consolidated-codebase.js",
     "audit:ci": "npm audit --audit-level=high --omit=dev",
-    "sbom": "npx --yes @cyclonedx/cyclonedx-npm --output-file bom.json"
+    "sbom": "npx --yes @cyclonedx/cyclonedx-npm --output-file bom.json",
+    "postinstall": "node scripts/ensure-runtime-symlinks.js"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
@@ -80,6 +92,9 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.11"
+  },
+  "optionalDependencies": {
+    "@rolldown/binding-linux-x64-gnu": "^1.2.11"
   },
   "overrides": {
     "braces": "^3.0.3",

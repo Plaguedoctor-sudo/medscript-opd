@@ -46,6 +46,12 @@ const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
+  allowedDevOrigins: [
+    "localhost:3000",
+    "127.0.0.1:3000",
+    "localhost",
+    "127.0.0.1",
+  ],
   compiler: {
     removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
   },

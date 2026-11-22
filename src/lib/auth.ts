@@ -25,6 +25,51 @@ export type UserRole =
   | 'pharmacist'
   | 'manager';
 
+export const ROLE_PIN_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+export interface RolePinStatus {
+  isActive: boolean;
+  lastLoginAt: number | null;
+  expiresAt: number | null;
+  hoursRemaining: number;
+}
+
+/**
+ * Checks if a role's desk PIN is authorized under the 24-hour security policy.
+ * A role's desk PIN is only active if an authorized user with that role has logged in
+ * using their full credentials (Staff ID & Password) within the preceding 24 hours.
+ */
+export function getRolePinStatus(role: string): RolePinStatus {
+  try {
+    const isDoc = role === 'admin_doctor' || role === 'doctor' || role === 'ADMIN_DOCTOR' || role === 'DOCTOR';
+    const roleCondition = isDoc
+      ? "LOWER(role) IN ('admin_doctor', 'doctor')"
+      : "LOWER(role) IN ('receptionist', 'nurse', 'manager', 'lab_technician', 'pharmacist')";
+
+    const row = sqlite
+      .prepare(`SELECT MAX(last_login_at) as maxLastLogin FROM staff_users WHERE ${roleCondition} AND is_active = 1`)
+      .get() as { maxLastLogin: number | null } | undefined;
+
+    const lastLogin = row?.maxLastLogin ? Number(row.maxLastLogin) : null;
+    if (!lastLogin) {
+      return { isActive: false, lastLoginAt: null, expiresAt: null, hoursRemaining: 0 };
+    }
+
+    const now = Date.now();
+    const expiresAt = lastLogin + ROLE_PIN_WINDOW_MS;
+    const diff = expiresAt - now;
+
+    if (diff > 0) {
+      const hoursRemaining = Math.max(1, Math.ceil(diff / (60 * 60 * 1000)));
+      return { isActive: true, lastLoginAt: lastLogin, expiresAt, hoursRemaining };
+    }
+
+    return { isActive: false, lastLoginAt: lastLogin, expiresAt, hoursRemaining: 0 };
+  } catch {
+    return { isActive: false, lastLoginAt: null, expiresAt: null, hoursRemaining: 0 };
+  }
+}
+
 export function isValidUserRole(role: string): role is UserRole {
   return [
     'admin_doctor',
@@ -137,7 +182,23 @@ export function verifyPinHash(inputPin: string, storedHash: string): boolean {
         p: 1,
         maxmem: 32 * 1024 * 1024,
       });
-      return safeCompare(derived.toString('hex'), expectedHex);
+      if (safeCompare(derived.toString('hex'), expectedHex)) {
+        return true;
+      }
+      // Support 16-byte decoded Buffer salt (e.g. from external CLI/migration tools)
+      try {
+        const bufSalt = Buffer.from(salt, 'hex');
+        const derivedBuf = crypto.scryptSync(clean, bufSalt, 32, {
+          N: 16384,
+          r: 8,
+          p: 1,
+          maxmem: 32 * 1024 * 1024,
+        });
+        if (safeCompare(derivedBuf.toString('hex'), expectedHex)) {
+          return true;
+        }
+      } catch {}
+      return false;
     }
     return false;
   }
@@ -453,6 +514,10 @@ export async function getSecurityConfig(): Promise<{
   doctorName: string;
   clinicName: string;
   autoLockMinutes: number;
+  isDoctorPinActive24h: boolean;
+  isStaffPinActive24h: boolean;
+  doctorPinHoursRemaining: number;
+  staffPinHoursRemaining: number;
 }> {
   try {
     const settings = await db.query.clinicSettings.findFirst({
@@ -463,6 +528,9 @@ export async function getSecurityConfig(): Promise<{
     const daysSincePinUpdate = Math.floor((Date.now() - pinUpdatedAt) / (86400 * 1000));
     const rotationDays = settings?.rotationDays ?? 90;
     const pinExpired = Boolean(settings?.pinHash && daysSincePinUpdate >= rotationDays);
+
+    const doctorPinStatus = getRolePinStatus('admin_doctor');
+    const staffPinStatus = getRolePinStatus('receptionist');
 
     return {
       securityEnabled: Boolean(settings?.securityEnabled && settings?.pinHash),
@@ -478,6 +546,10 @@ export async function getSecurityConfig(): Promise<{
       doctorName: settings?.doctorName || 'Doctor',
       clinicName: settings?.clinicName || 'MedScript OPD',
       autoLockMinutes: settings?.autoLockMinutes ?? 15,
+      isDoctorPinActive24h: doctorPinStatus.isActive,
+      isStaffPinActive24h: staffPinStatus.isActive,
+      doctorPinHoursRemaining: doctorPinStatus.hoursRemaining,
+      staffPinHoursRemaining: staffPinStatus.hoursRemaining,
     };
   } catch {
     return {
@@ -494,6 +566,10 @@ export async function getSecurityConfig(): Promise<{
       doctorName: 'Doctor',
       clinicName: 'MedScript OPD',
       autoLockMinutes: 15,
+      isDoctorPinActive24h: false,
+      isStaffPinActive24h: false,
+      doctorPinHoursRemaining: 0,
+      staffPinHoursRemaining: 0,
     };
   }
 }

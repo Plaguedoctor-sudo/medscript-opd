@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState, useTransition, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { loginWithCredentials, loginWithPin, setupInitialAdminAccount } from './actions';
+import { loginWithCredentials, loginWithPin, setupInitialAdminAccount, loginWithCredentialsForm, loginWithPinForm } from './actions';
 import { SafeStaffUser, UserRole } from '@/types';
 import {
   Lock,
@@ -22,6 +22,7 @@ import {
   Sparkles,
   Pill,
   Wrench,
+  Clock,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,7 +33,14 @@ interface LoginFormProps {
   clinicName: string;
   initialStaffUsers?: SafeStaffUser[];
   setupRequired?: boolean;
+  pinConfigured?: boolean;
+  staffPinConfigured?: boolean;
+  isDoctorPinActive24h?: boolean;
+  isStaffPinActive24h?: boolean;
+  doctorPinHoursRemaining?: number;
+  staffPinHoursRemaining?: number;
   initialRedirectUrl?: string;
+  initialError?: string;
 }
 
 export function LoginForm({
@@ -40,21 +48,44 @@ export function LoginForm({
   clinicName,
   initialStaffUsers = [],
   setupRequired = false,
+  pinConfigured = true,
+  staffPinConfigured = false,
+  isDoctorPinActive24h = false,
+  isStaffPinActive24h = false,
+  doctorPinHoursRemaining = 0,
+  staffPinHoursRemaining = 0,
   initialRedirectUrl = '/',
+  initialError = '',
 }: LoginFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectUrl = searchParams?.get('redirect') || initialRedirectUrl || '/';
 
+  // Automated client-side upgrade to HTTPS if on HTTP
+  useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      window.location.protocol === 'http:' &&
+      !window.location.search.includes('no_ssl=true')
+    ) {
+      window.location.href = window.location.href.replace('http:', 'https:');
+    }
+  }, []);
+
   // Initial Admin Provisioning State (when no active admin password exists)
-  const [setupDoctorName, setSetupDoctorName] = useState(doctorName || 'Plaguedoctor-sudo');
+  const [setupDoctorName, setSetupDoctorName] = useState(doctorName || '');
   const [setupLoginId, setSetupLoginId] = useState('');
   const [setupPassword, setSetupPassword] = useState('');
   const [setupConfirmPassword, setSetupConfirmPassword] = useState('');
   const [showSetupPassword, setShowSetupPassword] = useState(false);
 
-  // Mode: 'CREDENTIALS' (individual login ID & password) or 'PIN' (quick desk PIN)
-  const [mode, setMode] = useState<'CREDENTIALS' | 'PIN'>('CREDENTIALS');
+  const hasActivePinWindow = Boolean(isDoctorPinActive24h || isStaffPinActive24h);
+  const maxHoursRemaining = Math.max(doctorPinHoursRemaining || 0, staffPinHoursRemaining || 0);
+
+  // Mode: 'PIN' (quick desk PIN) or 'CREDENTIALS' (individual login ID & password)
+  const [mode, setMode] = useState<'CREDENTIALS' | 'PIN'>(
+    !pinConfigured || !hasActivePinWindow ? 'CREDENTIALS' : 'PIN'
+  );
 
   // Credential inputs
   const [loginId, setLoginId] = useState('');
@@ -73,7 +104,7 @@ export function LoginForm({
   const [mfaCode, setMfaCode] = useState('');
 
 
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError || null);
   const [isPending, startTransition] = useTransition();
 
   // Filter staff personas
@@ -93,6 +124,9 @@ export function LoginForm({
     setSelectedLoginId(staff.loginId);
     setLoginId(staff.loginId);
     setPassword('');
+    setTimeout(() => {
+      document.getElementById('login-password-input')?.focus();
+    }, 50);
   };
 
   const handleCredentialSubmit = (e: React.FormEvent) => {
@@ -104,7 +138,7 @@ export function LoginForm({
 
     setError(null);
     startTransition(async () => {
-      const res = await loginWithCredentials(loginId, password, redirectUrl);
+      const res = await loginWithCredentials(loginId.trim(), password.trim(), redirectUrl);
       if (!res.success) {
         setError(res.error || 'Authentication failed. Please check your credentials.');
       } else {
@@ -115,14 +149,15 @@ export function LoginForm({
 
   const handlePinSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!pin) {
-      setError('Please enter your desk PIN.');
+    const cleanPin = pin.trim();
+    if (!cleanPin) {
+      setError('Please enter your consultation desk PIN.');
       return;
     }
 
     setError(null);
     startTransition(async () => {
-      const res = await loginWithPin(pin, redirectUrl, requiresMfa ? mfaCode : undefined);
+      const res = await loginWithPin(cleanPin, redirectUrl, requiresMfa ? mfaCode.trim() : undefined);
       if (res.requiresMfa) {
         setRequiresMfa(true);
         if (res.error) setError(res.error);
@@ -165,40 +200,68 @@ export function LoginForm({
   const getRoleIcon = (role: UserRole) => {
     switch (role) {
       case 'admin_doctor':
-        return <ShieldAlert className="w-4 h-4 text-purple-600" />;
+        return (
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 text-white flex items-center justify-center shadow-xs">
+            <ShieldAlert className="w-4 h-4" />
+          </div>
+        );
       case 'doctor':
-        return <Stethoscope className="w-4 h-4 text-indigo-600" />;
+        return (
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center shadow-xs">
+            <Stethoscope className="w-4 h-4" />
+          </div>
+        );
       case 'nurse':
-        return <HeartPulse className="w-4 h-4 text-rose-600" />;
+        return (
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-500 to-pink-600 text-white flex items-center justify-center shadow-xs">
+            <HeartPulse className="w-4 h-4" />
+          </div>
+        );
       case 'lab_technician':
-        return <FlaskConical className="w-4 h-4 text-cyan-600" />;
+        return (
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-500 to-teal-600 text-white flex items-center justify-center shadow-xs">
+            <FlaskConical className="w-4 h-4" />
+          </div>
+        );
       case 'pharmacist':
-        return <Pill className="w-4 h-4 text-emerald-600" />;
+        return (
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-xs">
+            <Pill className="w-4 h-4" />
+          </div>
+        );
       case 'manager':
-        return <Wrench className="w-4 h-4 text-blue-600" />;
+        return (
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-slate-700 text-white flex items-center justify-center shadow-xs">
+            <Wrench className="w-4 h-4" />
+          </div>
+        );
       case 'receptionist':
       default:
-        return <ClipboardList className="w-4 h-4 text-amber-600" />;
+        return (
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-xs">
+            <ClipboardList className="w-4 h-4" />
+          </div>
+        );
     }
   };
 
   const getRoleBadgeClasses = (role: UserRole) => {
     switch (role) {
       case 'admin_doctor':
-        return 'bg-purple-100 text-purple-800 border-purple-200';
+        return 'bg-gradient-to-r from-purple-100 to-indigo-100 text-purple-900 border-purple-300 font-bold';
       case 'doctor':
-        return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+        return 'bg-gradient-to-r from-blue-100 to-indigo-100 text-blue-900 border-blue-300 font-bold';
       case 'nurse':
-        return 'bg-rose-100 text-rose-800 border-rose-200';
+        return 'bg-gradient-to-r from-rose-100 to-pink-100 text-rose-900 border-rose-300 font-bold';
       case 'lab_technician':
-        return 'bg-cyan-100 text-cyan-800 border-cyan-200';
+        return 'bg-gradient-to-r from-cyan-100 to-teal-100 text-cyan-900 border-cyan-300 font-bold';
       case 'pharmacist':
-        return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+        return 'bg-gradient-to-r from-emerald-100 to-teal-100 text-emerald-900 border-emerald-300 font-bold';
       case 'manager':
-        return 'bg-blue-100 text-blue-800 border-blue-200';
+        return 'bg-gradient-to-r from-blue-100 to-slate-100 text-blue-900 border-blue-300 font-bold';
       case 'receptionist':
       default:
-        return 'bg-amber-100 text-amber-800 border-amber-200';
+        return 'bg-gradient-to-r from-amber-100 to-orange-100 text-amber-900 border-amber-300 font-bold';
     }
   };
 
@@ -240,28 +303,57 @@ export function LoginForm({
 
         {!setupRequired && (
           <div className="flex items-center gap-2">
-            <Button
+            <button
               type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setMode(mode === 'CREDENTIALS' ? 'PIN' : 'CREDENTIALS')}
-              className="text-white hover:bg-white/20 border border-white/25 text-xs font-semibold rounded-xl"
+              onClick={() => {
+                setError(null);
+                setMode(mode === 'CREDENTIALS' ? 'PIN' : 'CREDENTIALS');
+              }}
+              className="px-3.5 py-1.5 bg-white/20 hover:bg-white/30 text-white border border-white/30 text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1.5 transition-colors"
             >
               {mode === 'CREDENTIALS' ? (
                 <>
-                  <KeyRound className="w-3.5 h-3.5 mr-1.5" /> Switch to Desk PIN
+                  <KeyRound className="w-3.5 h-3.5" /> Switch to Desk PIN
                 </>
               ) : (
                 <>
-                  <User className="w-3.5 h-3.5 mr-1.5" /> Staff Login ID & Password
+                  <User className="w-3.5 h-3.5" /> Staff Login ID & Password
                 </>
               )}
-            </Button>
+            </button>
           </div>
         )}
       </div>
 
       <div className="p-6 sm:p-8">
+        {!setupRequired && (
+          <div className="flex p-1.5 bg-slate-100 rounded-2xl mb-6 max-w-md mx-auto border border-slate-200 shadow-inner">
+            <button
+              type="button"
+              id="tab-pin"
+              onClick={() => { setError(null); setMode('PIN'); }}
+              className={`flex-1 py-2.5 px-4 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                mode === 'PIN'
+                  ? 'bg-indigo-600 text-white shadow-md'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+              }`}
+            >
+              <KeyRound className="w-4 h-4" /> Desk Access PIN
+            </button>
+            <button
+              type="button"
+              id="tab-credentials"
+              onClick={() => { setError(null); setMode('CREDENTIALS'); }}
+              className={`flex-1 py-2.5 px-4 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                mode === 'CREDENTIALS'
+                  ? 'bg-indigo-600 text-white shadow-md'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+              }`}
+            >
+              <User className="w-4 h-4" /> Staff ID & Password
+            </button>
+          </div>
+        )}
         {error && (
           <div className="mb-6 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2.5 animate-in fade-in-50">
             <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
@@ -287,7 +379,7 @@ export function LoginForm({
                 <Input
                   value={setupDoctorName}
                   onChange={(e) => setSetupDoctorName(e.target.value)}
-                  placeholder="e.g. Plaguedoctor-sudo"
+                  placeholder="e.g. Dr. Anjali Sharma"
                   className="h-10 text-xs font-medium bg-white"
                   disabled={isPending}
                   required
@@ -299,7 +391,7 @@ export function LoginForm({
                 <Input
                   value={setupLoginId}
                   onChange={(e) => setSetupLoginId(e.target.value)}
-                  placeholder="e.g. dr_admin, admin, or admin"
+                  placeholder="e.g. dranjali, admin"
                   className="h-10 text-xs font-medium bg-white"
                   disabled={isPending}
                   required
@@ -380,16 +472,19 @@ export function LoginForm({
               </div>
 
               <form onSubmit={handleCredentialSubmit} className="space-y-4">
+                <input type="hidden" name="redirect" value={redirectUrl} />
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-slate-700">Login ID / Username</Label>
+                  <Label htmlFor="login-id-input" className="text-xs font-semibold text-slate-700">Login ID / Username</Label>
                   <Input
+                    id="login-id-input"
+                    name="loginId"
                     value={loginId}
                     onChange={(e) => {
                       setLoginId(e.target.value);
                       setSelectedLoginId(null);
                     }}
                     placeholder="Enter your assigned staff Login ID"
-                    className="h-10 text-xs font-medium bg-white"
+                    className="h-10 text-xs font-medium bg-white cursor-text"
                     disabled={isPending}
                     required
                   />
@@ -397,22 +492,24 @@ export function LoginForm({
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <Label className="text-xs font-semibold text-slate-700">Password</Label>
+                    <Label htmlFor="login-password-input" className="text-xs font-semibold text-slate-700">Password</Label>
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="text-[11px] text-indigo-600 hover:text-indigo-800 flex items-center gap-1 font-medium"
+                      className="text-[11px] text-indigo-600 hover:text-indigo-800 flex items-center gap-1 font-medium cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                       {showPassword ? 'Hide' : 'Show'}
                     </button>
                   </div>
                   <Input
+                    id="login-password-input"
+                    name="password"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter account password"
-                    className="h-10 text-xs font-medium bg-white"
+                    className="h-10 text-xs font-medium bg-white cursor-text"
                     disabled={isPending}
                     required
                   />
@@ -421,7 +518,7 @@ export function LoginForm({
                 <Button
                   type="submit"
                   disabled={isPending}
-                  className="w-full h-10 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs gap-2 mt-2"
+                  className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs rounded-xl shadow-md gap-2 mt-2 cursor-pointer transition-all"
                 >
                   {isPending ? (
                     <>
@@ -524,10 +621,8 @@ export function LoginForm({
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-1.5">
-                            <div className="flex items-center gap-2">
-                              <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center">
-                                {getRoleIcon(staff.role)}
-                              </div>
+                            <div className="flex items-center gap-2.5">
+                              {getRoleIcon(staff.role)}
                               <div>
                                 <div className="font-bold text-xs text-slate-900 leading-tight">
                                   {staff.name}
@@ -569,61 +664,160 @@ export function LoginForm({
               )}
             </div>
           </div>
-        ) : (
-          /* PIN Entry Fallback Mode */
-          <div className="max-w-xs mx-auto space-y-5 text-center">
+        ) : !pinConfigured ? (
+          /* PIN Entry Mode — When PIN is not yet set or default was eliminated */
+          <div className="max-w-sm mx-auto p-6 bg-slate-50 border border-slate-200 rounded-2xl text-center space-y-4">
+            <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-2xl mx-auto flex items-center justify-center border border-indigo-100 shadow-2xs">
+              <KeyRound className="w-6 h-6" />
+            </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900 tracking-tight flex items-center justify-center gap-2">
-                <KeyRound className="w-4 h-4 text-indigo-600" /> Quick Consultation Desk PIN
+              <h3 className="text-sm font-bold text-slate-800">No Desk PIN Currently Configured</h3>
+              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                Default factory PINs have been permanently eliminated for security compliance. Please sign in with your Staff ID &amp; Password. You can configure a custom sovereign desk PIN anytime in Clinic Settings.
+              </p>
+            </div>
+            <Button
+              type="button"
+              onClick={() => { setError(null); setMode('CREDENTIALS'); }}
+              className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-all gap-1.5"
+            >
+              <User className="w-4 h-4" /> Sign In with Staff ID &amp; Password
+            </Button>
+          </div>
+        ) : !hasActivePinWindow ? (
+          /* PIN Entry Mode — When 24-hour authorization window has expired */
+          <div className="max-w-sm mx-auto p-6 bg-amber-50/80 border border-amber-200 rounded-2xl text-center space-y-4">
+            <div className="w-12 h-12 bg-amber-100 text-amber-800 rounded-2xl mx-auto flex items-center justify-center border border-amber-300 shadow-2xs">
+              <Clock className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">24-Hour Desk PIN Window Expired</h3>
+              <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                For clinical security, desk PIN access is only authorized for <strong>24 hours</strong> following a successful login with your <strong>Staff ID &amp; Password</strong>.
+              </p>
+              <p className="text-[11px] text-amber-800 font-medium mt-1">
+                Please sign in with your Staff ID &amp; Password to re-activate your role&apos;s 24-hour Desk PIN window.
+              </p>
+            </div>
+            <Button
+              type="button"
+              onClick={() => { setError(null); setMode('CREDENTIALS'); }}
+              className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-all gap-1.5"
+            >
+              <User className="w-4 h-4" /> Sign In with Staff ID &amp; Password
+            </Button>
+          </div>
+        ) : (
+          /* PIN Entry Mode — Touch-Optimised Numpad */
+          <div className="max-w-sm mx-auto space-y-4 text-center">
+            <div>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 font-semibold mb-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                <span>24h Desk PIN Active ({maxHoursRemaining}h remaining)</span>
+              </div>
+              <h2 className="text-base font-bold text-slate-900 tracking-tight flex items-center justify-center gap-2">
+                <KeyRound className="w-5 h-5 text-indigo-600" /> Consultation Desk PIN Access
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                Enter your numeric desk PIN or staff passkey.
+                Enter your authorized consultation desk PIN to unlock.
               </p>
             </div>
 
             <form onSubmit={handlePinSubmit} className="space-y-4">
-              <Input
-                type="password"
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                placeholder="••••"
-                maxLength={16}
-                className="h-12 text-center text-xl font-mono tracking-widest bg-slate-50"
-                disabled={isPending}
-                autoFocus
-              />
+              <input type="hidden" name="redirect" value={redirectUrl} />
+              
+              {/* PIN display input */}
+              <div className="relative">
+                <input
+                  id="pin-input"
+                  name="pin"
+                  type="password"
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value)}
+                  placeholder={pin ? '' : 'Enter 4-Digit PIN'}
+                  maxLength={16}
+                  className="w-full h-14 text-center text-2xl font-mono tracking-[0.4em] bg-slate-50 border-2 border-slate-300 focus:border-indigo-500 focus:bg-white focus:outline-none rounded-xl text-slate-900 placeholder:text-slate-400 placeholder:tracking-normal placeholder:text-sm placeholder:font-sans transition-all cursor-text shadow-inner"
+                  disabled={isPending}
+                  autoFocus
+                  inputMode="numeric"
+                />
+                {pin.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPin('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 text-xs font-bold px-2 py-1 rounded bg-slate-200 hover:bg-slate-300 cursor-pointer transition-colors"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              {/* Touch-friendly numpad */}
+              <div className="grid grid-cols-3 gap-2.5 max-w-[280px] mx-auto">
+                {['1','2','3','4','5','6','7','8','9','C','0','⌫'].map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => {
+                      if (key === '⌫') setPin(p => p.slice(0, -1));
+                      else if (key === 'C') setPin('');
+                      else if (pin.length < 16) setPin(p => p + key);
+                    }}
+                    className={`h-12 rounded-xl font-bold text-lg select-none cursor-pointer flex items-center justify-center transition-all ${
+                      key === 'C'
+                        ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 active:scale-95'
+                        : key === '⌫'
+                        ? 'bg-slate-200 hover:bg-slate-300 text-slate-700 border border-slate-300 active:scale-95'
+                        : 'bg-white hover:bg-indigo-50 hover:border-indigo-400 border border-slate-200 text-slate-900 active:scale-95 active:bg-indigo-100 shadow-2xs hover:shadow-xs'
+                    }`}
+                  >
+                    {key}
+                  </button>
+                ))}
+              </div>
 
               {requiresMfa && (
-                <div className="space-y-1.5 text-left">
+                <div className="space-y-1.5 text-left max-w-[280px] mx-auto">
                   <Label className="text-xs font-semibold text-slate-700">6-Digit Authenticator Code / Backup Code</Label>
-                  <Input
+                  <input
+                    name="mfaCode"
                     type="text"
                     value={mfaCode}
                     onChange={(e) => setMfaCode(e.target.value)}
                     placeholder="123456"
                     maxLength={16}
-                    className="h-10 text-center text-base font-mono tracking-widest bg-white"
+                    className="w-full h-10 text-center text-base font-mono tracking-widest bg-white border border-slate-300 rounded-xl focus:border-indigo-500 focus:outline-none cursor-text"
                     disabled={isPending}
                     autoFocus
                   />
                 </div>
               )}
 
-              <Button
-                type="submit"
-                disabled={isPending}
-                className="w-full h-10 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs gap-2"
-              >
-                {isPending ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" /> Verifying PIN...
-                  </>
-                ) : (
-                  <>
-                    Unlock Desk <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </Button>
+              {/* Submit Button - ALWAYS CLICKABLE (NEVER disabled when empty!) */}
+              <div className="max-w-[280px] mx-auto pt-1">
+                <Button
+                  type="submit"
+                  disabled={isPending}
+                  className="w-full h-12 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-sm rounded-xl shadow-md gap-2 cursor-pointer transition-all"
+                >
+                  {isPending ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Verifying PIN...
+                    </>
+                  ) : (
+                    <>
+                      Unlock Desk <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </Button>
+              </div>
+
+              <div className="pt-2 text-center text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Protected by memory-hard scrypt KDF encryption.</span>
+              </div>
             </form>
           </div>
         )}

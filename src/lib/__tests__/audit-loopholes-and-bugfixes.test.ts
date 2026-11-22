@@ -82,6 +82,10 @@ describe('Audit, Logic Conflict and Vulnerability Remediation Suite', () => {
     testAdmissionId = Number(admRes.lastInsertRowid);
 
     // Setup test bed
+    const anyWard = sqlite.prepare('SELECT id, name FROM hospital_wards LIMIT 1').get() as { id: number; name: string } | undefined;
+    const testWardId = anyWard?.id || 1;
+    const testWardName = anyWard?.name || 'ICU';
+
     const bedRes = sqlite
       .prepare(`
         INSERT INTO hospital_beds (
@@ -91,8 +95,8 @@ describe('Audit, Logic Conflict and Vulnerability Remediation Suite', () => {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
-        1,
-        'ICU',
+        testWardId,
+        testWardName,
         'BED-99',
         'ICU',
         'OCCUPIED',

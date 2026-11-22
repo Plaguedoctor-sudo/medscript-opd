@@ -10,6 +10,22 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
+
+// Auto-switch to bundled Node 20 LTS if system Node is older (<20.9.0)
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 20 || (major === 20 && minor < 9)) {
+  const localNode = path.join(__dirname, 'runtime', 'node', 'bin', 'node');
+  if (fs.existsSync(localNode)) {
+    const runtimeBin = path.dirname(localNode);
+    const result = spawnSync(localNode, [__filename, ...process.argv.slice(2)], {
+      stdio: 'inherit',
+      env: { ...process.env, PATH: `${runtimeBin}:${process.env.PATH || ''}` },
+    });
+    process.exit(result.status ?? 0);
+  }
+}
+
 const net = require('net');
 const http = require('http');
 const https = require('https');
@@ -104,6 +120,7 @@ function getSentinelDb() {
     try {
       sentinelDb = new Database(dbPath, { readonly: false, timeout: 5000 });
       sentinelDb.pragma('journal_mode = WAL');
+      sentinelDb.pragma('secure_delete = ON');
 
       // Enforce strict POSIX file permissions (chmod 600 on DB & Edge Compartment, 700 on backups)
       try {
@@ -359,12 +376,34 @@ function dispatchSecureRequest(req, res, proto) {
     return;
   }
 
-  // 4. LAN TLS Enforcement:
+  // 4. LAN TLS Enforcement & HTTPS Upgrade:
   // Loopback (127.0.0.1 / ::1 / localhost) is permitted plain HTTP to allow local terminal/browser workflows without cert roadblocks.
   // External LAN clients (e.g. tablet, nurse station over Wi-Fi) MUST use TLS to prevent passive network eavesdropping on PHI.
   // Exception: Allow Root CA certificate download & onboarding paths over plain HTTP.
   const isLoopback = cleanIp === '127.0.0.1' || cleanIp === '::1' || cleanIp === 'localhost';
+  const isHttpsEnforced = process.env.DISABLE_HTTPS !== 'true';
+
   if (proto === 'http' && !isLoopback) {
+    const isSslOnboarding =
+      decodedUrl.startsWith('/api/ssl/download-ca') ||
+      decodedUrl.startsWith('/trust') ||
+      decodedUrl.endsWith('.crt') ||
+      decodedUrl.endsWith('.bat') ||
+      decodedUrl.endsWith('.sh') ||
+      decodedUrl.startsWith('/_next/static');
+
+    if (!isSslOnboarding) {
+      const hostHeader = req.headers.host || `${cleanIp}:${port}`;
+      const targetUrl = `https://${hostHeader}${rawUrl}`;
+      res.writeHead(307, {
+        Location: targetUrl,
+        'Content-Type': 'text/plain',
+        Connection: 'close',
+      });
+      res.end(`Redirecting to secure TLS endpoint: ${targetUrl}`);
+      return;
+    }
+  } else if (proto === 'http' && isHttpsEnforced) {
     const isSslOnboarding =
       decodedUrl.startsWith('/api/ssl/download-ca') ||
       decodedUrl.startsWith('/trust') ||
@@ -413,6 +452,17 @@ app
     httpServer.requestTimeout = 15000;
     httpServer.headersTimeout = 20000;
     httpServer.keepAliveTimeout = 5000;
+
+    // WebSocket / HMR Upgrade Handler for Next.js
+    const handleUpgrade = typeof app.getUpgradeHandler === 'function' ? app.getUpgradeHandler() : null;
+    if (handleUpgrade) {
+      httpServer.on('upgrade', (req, socket, head) => {
+        handleUpgrade(req, socket, head);
+      });
+      httpsServer.on('upgrade', (req, socket, head) => {
+        handleUpgrade(req, socket, head);
+      });
+    }
 
     // Bind internal listeners to random loopback ports
     httpsServer.listen(0, '127.0.0.1', () => {
@@ -484,13 +534,13 @@ app
 
           console.log('');
           console.log('=================================================================');
-          console.log('         MEDSCRIPT OPD - SECURE HTTPS SERVER ACTIVE             ');
+          console.log('       MEDSCRIPT OPD - SOVEREIGN HTTPS-ONLY GATEWAY ACTIVE       ');
           console.log('=================================================================');
-          console.log(` • Secure Consultation Desk:  https://localhost:${port}`);
+          console.log(` • Secure TLS Endpoint:       https://localhost:${port}`);
           lanIps.forEach((ip) => {
-            console.log(` • Multi-Device / Tablet LAN:  https://${ip}:${port}`);
+            console.log(` • Multi-Device / Tablet LAN: https://${ip}:${port}`);
           });
-          console.log(' • Smart Protocol Switcher:   Plain http:// calls auto-redirect to https://');
+          console.log(' • Protocol Security:         HTTPS ONLY (Plain HTTP strictly disabled)');
           console.log(` • Trust SSL Onboarding Guide: https://localhost:${port}/trust`);
           console.log(` • Download Root CA (.crt):   https://localhost:${port}/api/ssl/download-ca`);
           console.log('=================================================================');
@@ -498,7 +548,7 @@ app
         };
 
         gateway.once('error', (err) => {
-          if (bindHost === '::' && (err.code === 'EAFNOSUPPORT' || err.code === 'EINVAL')) {
+          if ((err.code === 'EAFNOSUPPORT' || err.code === 'EINVAL')) {
             console.warn('[HTTPS] IPv6 dual-stack not supported, falling back to 0.0.0.0');
             gateway.listen(port, '0.0.0.0', onListening);
           } else {
@@ -506,7 +556,11 @@ app
           }
         });
 
-        gateway.listen(port, bindHost, onListening);
+        try {
+          gateway.listen({ port, host: bindHost, ipv6Only: false }, onListening);
+        } catch {
+          gateway.listen(port, '0.0.0.0', onListening);
+        }
 
         // Graceful termination
         const shutdown = () => {
