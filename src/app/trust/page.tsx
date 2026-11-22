@@ -92,6 +92,24 @@ export default function TrustOnboardingPage() {
 
       {/* Main Body */}
       <main className="max-w-6xl mx-auto px-4 py-8 flex-1 w-full space-y-8">
+        {/* Quickest Fix Banner: thisisunsafe / proceed anyway */}
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-5 shadow-sm">
+          <div className="flex items-start gap-4">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 font-black text-lg">⚡</div>
+            <div className="flex-1 min-w-0">
+              <div className="font-bold text-amber-900 text-sm mb-1">Quickest Fix: Bypass the SSL Warning in 2 Seconds</div>
+              <p className="text-xs text-amber-800 leading-relaxed">
+                If Chrome / Edge is showing <strong>&quot;Your connection is not private&quot;</strong>, you can skip the warning
+                immediately without installing any certificate:
+              </p>
+              <ol className="mt-2 space-y-1 text-xs text-amber-800 list-decimal pl-4">
+                <li>Click anywhere on the <strong>grey background</strong> of the browser warning page (not on any button)</li>
+                <li>Type the hidden passphrase: <code className="bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded font-mono font-bold text-amber-900 select-all">thisisunsafe</code> — no Enter key needed</li>
+                <li>The page will immediately load MedScript OPD. For a permanent fix, follow the platform guide below.</li>
+              </ol>
+            </div>
+          </div>
+        </div>
         {/* Hero Section */}
         <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-blue-950 text-white rounded-2xl p-6 sm:p-8 shadow-md">
           <div className="max-w-3xl space-y-4">

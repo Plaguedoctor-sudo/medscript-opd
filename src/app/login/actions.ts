@@ -37,6 +37,7 @@ import {
   getCurrentUserRole,
   UserRole,
   isDoctor,
+  getRolePinStatus,
 } from '@/lib/auth';
 import { SafeStaffUser } from '@/types';
 import {
@@ -147,6 +148,25 @@ export async function loginWithPin(
     };
   }
 
+  // 2a. Verify 24-Hour Role Authorization Policy
+  // For security reasons, desk PIN can only be used if a user with that role has logged in with full credentials within 24 hours
+  const rolePinStatus = getRolePinStatus(userRole);
+  if (!rolePinStatus.isActive) {
+    const roleTitle = isDoctor(userRole) ? 'Doctor' : 'Staff';
+    await logAuditEvent({
+      action: 'AUTH_LOGIN_FAILURE',
+      actorRole: isDoctor(userRole) ? 'DOCTOR' : 'RECEPTIONIST',
+      details: `Desk PIN login rejected: 24-hour authorization window expired for ${roleTitle} role. Full credential authentication required.`,
+      status: 'WARNING',
+      ipAddress: clientIp,
+    });
+
+    return {
+      success: false,
+      error: `Desk PIN access for ${roleTitle} has expired for security reasons (valid for 24 hours after credential login). Please log in with your Staff ID and Password to re-authorize desk PIN access.`,
+    };
+  }
+
   // 2b. If Doctor and Multi-Factor Authentication (MFA) is enabled, verify 2nd factor
   if (isDoctor(userRole) && settings.mfaEnabled && settings.mfaSecret) {
     const trimmedMfa = mfaCode ? mfaCode.trim() : '';
@@ -211,6 +231,23 @@ export async function loginWithPin(
 
   // 3. Reset failed attempts counter on success
   resetPinRateLimit(clientIp);
+
+  // User requirement: "remove the default pins after first log in"
+  // If the default PIN '1234' was used, permanently eliminate the default PIN from the database
+  if (trimmedPin === '1234') {
+    if (userRole === 'admin_doctor') {
+      sqlite.prepare('UPDATE clinic_settings SET pin_hash = NULL WHERE id = 1').run();
+    } else if (userRole === 'receptionist') {
+      sqlite.prepare('UPDATE clinic_settings SET staff_pin_hash = NULL WHERE id = 1').run();
+    }
+    await logAuditEvent({
+      action: 'SECURITY_SETTINGS_UPDATED',
+      actorRole: isDoctor(userRole) ? 'DOCTOR' : 'RECEPTIONIST',
+      details: 'Default consultation desk PIN (1234) permanently eliminated after initial login.',
+      status: 'SUCCESS',
+      ipAddress: clientIp,
+    });
+  }
 
   await logAuditEvent({
     action: 'AUTH_LOGIN_SUCCESS',
@@ -906,6 +943,28 @@ export async function loginWithCredentials(
   resetPinRateLimit(accountKey);
   sqlite.prepare('UPDATE staff_users SET last_login_at = ? WHERE id = ?').run(Date.now(), user.id);
 
+  // User requirement: "remove the default pins after first log in"
+  // If the factory default PIN '1234' is still configured in clinic settings, eliminate it permanently
+  try {
+    const clinic = sqlite.prepare('SELECT pin_hash, staff_pin_hash FROM clinic_settings WHERE id = 1').get() as {
+      pin_hash?: string | null;
+      staff_pin_hash?: string | null;
+    } | undefined;
+    if (clinic?.pin_hash && verifyPinHash('1234', clinic.pin_hash)) {
+      sqlite.prepare('UPDATE clinic_settings SET pin_hash = NULL WHERE id = 1').run();
+      await logAuditEvent({
+        action: 'SECURITY_SETTINGS_UPDATED',
+        actorRole: user.role === 'admin_doctor' ? 'DOCTOR' : 'STAFF',
+        details: 'Default consultation desk PIN (1234) permanently eliminated upon staff login.',
+        status: 'SUCCESS',
+        ipAddress: clientIp,
+      });
+    }
+    if (clinic?.staff_pin_hash && verifyPinHash('1234', clinic.staff_pin_hash)) {
+      sqlite.prepare('UPDATE clinic_settings SET staff_pin_hash = NULL WHERE id = 1').run();
+    }
+  } catch {}
+
   // 5. Create and set cryptographic session token
   const sessionToken = createSessionToken(user.role, user.id, clientIp);
   const cookieStore = await cookies();
@@ -920,7 +979,7 @@ export async function loginWithCredentials(
   await logAuditEvent({
     action: 'AUTH_LOGIN_SUCCESS',
     actorRole: user.role.toUpperCase(),
-    details: `Staff member '${user.name}' logged in successfully as ${user.role} (${cleanLoginId})`,
+    details: `Staff member '${user.name}' logged in successfully as ${user.role} (${cleanLoginId}). Authorized 24-hour desk PIN access for ${user.role}.`,
     status: 'SUCCESS',
     ipAddress: clientIp,
   });
@@ -947,6 +1006,32 @@ export async function loginWithCredentials(
     user: safeUser,
     isDefaultPassword: false,
   };
+}
+
+export async function loginWithCredentialsForm(formData: FormData): Promise<void> {
+  const loginId = (formData.get('loginId') as string) || '';
+  const password = (formData.get('password') as string) || '';
+  const redirectTarget = (formData.get('redirect') as string) || '/';
+
+  const result = await loginWithCredentials(loginId, password, redirectTarget);
+  if (!result.success) {
+    const errorParam = encodeURIComponent(result.error || 'Authentication failed. Please check your credentials.');
+    redirect(`/login?error=${errorParam}&redirect=${encodeURIComponent(redirectTarget)}`);
+  }
+  redirect(result.redirectUrl || '/');
+}
+
+export async function loginWithPinForm(formData: FormData): Promise<void> {
+  const pin = (formData.get('pin') as string) || '';
+  const redirectTarget = (formData.get('redirect') as string) || '/';
+  const mfaCode = (formData.get('mfaCode') as string) || undefined;
+
+  const result = await loginWithPin(pin, redirectTarget, mfaCode);
+  if (!result.success) {
+    const errorParam = encodeURIComponent(result.error || 'PIN authentication failed.');
+    redirect(`/login?error=${errorParam}&redirect=${encodeURIComponent(redirectTarget)}`);
+  }
+  redirect(result.redirectUrl || '/');
 }
 
 /**

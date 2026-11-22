@@ -26,13 +26,13 @@ fi
   sleep 2
   # In Flatpak sandbox, launch host browser via flatpak-spawn or freedesktop portal
   if command -v flatpak-spawn &>/dev/null; then
-    flatpak-spawn --host xdg-open "http://localhost:$PORT" 2>/dev/null || xdg-open "http://localhost:$PORT" 2>/dev/null || true
+    flatpak-spawn --host xdg-open "https://localhost:$PORT" 2>/dev/null || xdg-open "https://localhost:$PORT" 2>/dev/null || true
   elif command -v google-chrome &>/dev/null; then
-    google-chrome --app="http://localhost:$PORT" &>/dev/null || true
+    google-chrome --app="https://localhost:$PORT" --ignore-certificate-errors &>/dev/null || true
   elif command -v chromium &>/dev/null; then
-    chromium --app="http://localhost:$PORT" &>/dev/null || true
+    chromium --app="https://localhost:$PORT" --ignore-certificate-errors &>/dev/null || true
   elif command -v xdg-open &>/dev/null; then
-    xdg-open "http://localhost:$PORT" &>/dev/null || true
+    xdg-open "https://localhost:$PORT" &>/dev/null || true
   fi
 ) &
 

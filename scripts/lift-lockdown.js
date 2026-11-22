@@ -8,6 +8,23 @@
  */
 
 const path = require('path');
+const fs = require('fs');
+const { spawnSync } = require('child_process');
+
+// Auto-switch to bundled Node 20 LTS if system Node is older (<20.9.0)
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 20 || (major === 20 && minor < 9)) {
+  const localNode = path.join(__dirname, '..', 'runtime', 'node', 'bin', 'node');
+  if (fs.existsSync(localNode)) {
+    const runtimeBin = path.dirname(localNode);
+    const result = spawnSync(localNode, [__filename, ...process.argv.slice(2)], {
+      stdio: 'inherit',
+      env: { ...process.env, PATH: `${runtimeBin}:${process.env.PATH || ''}` },
+    });
+    process.exit(result.status ?? 0);
+  }
+}
+
 const Database = require('better-sqlite3');
 
 const dbPath = process.env.DATABASE_PATH || path.resolve(__dirname, '..', 'sqlite.db');

@@ -59,15 +59,15 @@ export function PrivacyShield() {
         type="button"
         onClick={toggleShield}
         title="Patient Privacy Shield (Alt+P) - Instantly obscure screen from visitors"
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all h-8 border ${
           isShieldActive
-            ? 'bg-amber-500 text-white shadow-xs'
-            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+            ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+            : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200/90 shadow-2xs'
         }`}
       >
-        <Shield className="w-3.5 h-3.5 text-indigo-600" />
+        <Shield className={`w-3.5 h-3.5 ${isShieldActive ? 'text-white' : 'text-indigo-600'}`} />
         <span className="hidden sm:inline">Privacy Guard</span>
-        <kbd className="hidden md:inline-block px-1 py-0.5 text-[9px] bg-slate-200 text-slate-600 rounded">
+        <kbd className="hidden md:inline-block px-1.5 py-0.2 text-[9px] bg-slate-100 text-slate-500 rounded border border-slate-200">
           Alt+P
         </kbd>
       </button>
