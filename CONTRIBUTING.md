@@ -41,7 +41,7 @@ This populates a sample clinic profile and test patients in `sqlite.db`.
 ```bash
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open [https://localhost:3000](https://localhost:3000) in your browser.
 
 ---
 

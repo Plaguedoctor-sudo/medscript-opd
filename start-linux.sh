@@ -59,10 +59,13 @@ fi
 
 echo ""
 echo "================================================================="
-echo " MedScript OPD is LIVE!"
-echo " Consultation Desk: https://localhost:3000"
+echo " MedScript OPD is LIVE! (HTTPS ONLY)"
+echo " Consultation Desk (HTTPS): https://localhost:3000"
+echo " Protocol Security:         Plain HTTP is disabled for patient PHI protection"
 echo " Press Ctrl+C in this terminal to stop the server."
 echo "================================================================="
 echo ""
 
+export ENABLE_HTTPS=true
+export FORCE_HTTPS=true
 npm run start

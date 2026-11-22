@@ -81,7 +81,40 @@ Most modern electronic health systems lock doctors into expensive monthly cloud 
 
 ## 🚀 Quick Start & Installation
 
-### Option 1: Linux Flatpak (Universal Linux Desktop)
+### Option 1: 1-Click Installation & Autostart (Recommended)
+
+#### Linux & macOS (1-Click Setup):
+Run the universal one-click installer:
+```bash
+./install.sh
+```
+What this does automatically in one click:
+1. Provisions/detects the Node 20+ runtime environment.
+2. Installs all clinic dependencies reproducibly.
+3. Generates 2-tier local clinic PKI & TLS/HTTPS certificates.
+4. Initializes and seeds the SQLite clinical database.
+5. Locks down POSIX 0600 file permissions on patient records.
+6. Builds the production bundle for instant load times.
+7. Registers and enables `systemd` user background service with auto-restart.
+8. Installs desktop shortcut (`MedScript-OPD.desktop`) and application launcher.
+9. Opens the Consultation Desk in your browser/app window.
+
+To manage the background autostart service later:
+```bash
+systemctl --user status medscript   # Check service status
+systemctl --user restart medscript  # Restart server
+systemctl --user stop medscript     # Stop server
+./uninstall-autostart.sh            # Remove background service
+```
+
+#### Windows (1-Click Setup):
+1. Download or clone this repository.
+2. Double-click **`install.bat`**.
+   - Automatically installs dependencies, seeds database, builds production assets, creates a Desktop shortcut, registers a Windows Startup task, and launches MedScript OPD in standalone window mode.
+
+---
+
+### Option 2: Linux Flatpak (Universal Linux Desktop)
 
 MedScript OPD conforms to the Freedesktop and Flathub packaging specifications:
 
@@ -145,7 +178,7 @@ Deploy with Docker or Docker Compose on local clinic servers, Home Assistant, or
 ```bash
 docker compose up -d
 ```
-Access the desk at `http://localhost:3000`. Database and backups persist in `./data` and `./backups`.
+Access the desk at `https://localhost:3000`. Database and backups persist in `./data` and `./backups`.
 
 ---
 

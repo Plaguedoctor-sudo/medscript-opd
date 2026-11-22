@@ -56,6 +56,13 @@ backups
 /unlock-vault.sh
 /lock-vault.sh
 
+# runtime and logs
+/runtime/
+medscript-opd-full-codebase.md
+*.log
+*.pid
+.medscript-service.*
+
 # packaging & distribution
 /dist/
 /release/

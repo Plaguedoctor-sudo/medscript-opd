@@ -15,6 +15,7 @@ import {
   Bed,
   Pill,
   Cctv,
+  ScanLine,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { UserProfileMenu } from '@/components/UserProfileMenu';
@@ -61,8 +62,8 @@ export default async function DiagnosticsPage({
               <ChevronLeft className="w-5 h-5" />
             </Link>
             <Link href="/" className="flex items-center gap-2.5">
-              <div className="w-8 h-8 bg-sky-600 rounded-lg flex items-center justify-center shadow-xs">
-                <span className="text-white text-base">🩻</span>
+              <div className="w-8 h-8 bg-gradient-to-br from-sky-500 to-blue-600 rounded-xl flex items-center justify-center shadow-xs">
+                <ScanLine className="w-4 h-4 text-white" />
               </div>
               <div>
                 <div className="flex items-center gap-2">

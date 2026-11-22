@@ -24,12 +24,14 @@ import { getMeshClusterOverview } from "@/lib/mesh-replication";
 import { isDoctor } from "@/lib/auth";
 import { SslCertificateTrustCard } from "@/components/SslCertificateTrustCard";
 import { getSslCertificateInfoAction } from "./actions";
+import { SystemComponentUpgradeCard } from "@/components/SystemComponentUpgradeCard";
+import { getSystemComponents } from "@/lib/system-upgrade";
 
 export const dynamic = 'force-dynamic';
 
 export default async function SettingsPage() {
   await requirePermission('settings:clinic', '/settings');
-  const [settings, securityConfig, backupSnapshots, recentAuditLogs, role, currentUser, staffUsers, gdriveConfig, militaryData, lanMirrorStatus, lanMirrorConfig, meshOverview, sslInfo] = await Promise.all([
+  const [settings, securityConfig, backupSnapshots, recentAuditLogs, role, currentUser, staffUsers, gdriveConfig, militaryData, lanMirrorStatus, lanMirrorConfig, meshOverview, sslInfo, systemComponents] = await Promise.all([
     getSettings(),
     getSecurityConfig(),
     getLocalBackupSnapshots(),
@@ -43,6 +45,7 @@ export default async function SettingsPage() {
     Promise.resolve(getLanMirrorConfig()),
     Promise.resolve(getMeshClusterOverview()),
     getSslCertificateInfoAction(),
+    Promise.resolve(getSystemComponents()),
   ]);
 
   return (
@@ -112,6 +115,10 @@ export default async function SettingsPage() {
           initialDefcon={militaryData.defcon}
           initialQuarantinedIps={militaryData.quarantinedIps}
           isAdmin={role === 'admin_doctor'}
+        />
+        <SystemComponentUpgradeCard
+          initialComponents={systemComponents}
+          isDoctor={isDoctor(role)}
         />
         <StaffManagementSection
           initialStaffUsers={staffUsers}

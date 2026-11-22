@@ -1583,6 +1583,37 @@ export const xrayRecordsRelations = relations(xrayRecords, ({ one }) => ({
   }),
 }));
 
+export const systemComponents = sqliteTable("system_components", {
+  id: text("id").primaryKey(), // package ID e.g. 'medscript-core'
+  name: text("name").notNull(),
+  packageName: text("package_name").notNull(),
+  category: text("category").notNull(), // CORE, DATABASE, SECURITY, CLINICAL, HARDWARE, RUNTIME, UI
+  installedVersion: text("installed_version").notNull(),
+  availableVersion: text("available_version").notNull(),
+  status: text("status").notNull().default("UP_TO_DATE"), // UP_TO_DATE, UPDATE_AVAILABLE, SECURITY_PATCH, CRITICAL_UPDATE
+  description: text("description").notNull(),
+  changelog: text("changelog"), // JSON array of changelog strings
+  maintainer: text("maintainer").notNull(),
+  sizeBytes: integer("size_bytes").notNull().default(0),
+  lastCheckedAt: integer("last_checked_at", { mode: "timestamp" }).notNull(),
+  lastUpgradedAt: integer("last_upgraded_at", { mode: "timestamp" }),
+  integrityHash: text("integrity_hash").notNull(),
+  requiresRestart: integer("requires_restart", { mode: "boolean" }).notNull().default(false),
+});
+
+export const systemUpgradeLogs = sqliteTable("system_upgrade_logs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  timestamp: integer("timestamp", { mode: "timestamp" }).notNull(),
+  componentId: text("component_id").notNull(),
+  fromVersion: text("from_version").notNull(),
+  toVersion: text("to_version").notNull(),
+  performedBy: text("performed_by").notNull(),
+  backupPath: text("backup_path"),
+  status: text("status").notNull(), // SUCCESS, FAILED, ROLLBACK
+  logOutput: text("log_output"),
+});
+
+
 
 
 

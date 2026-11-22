@@ -273,6 +273,10 @@ export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfChe
       `)
       .get(todayDate) as { cnt: number };
 
+    // Allocate assigned doctor if available in staff_users
+    const docUser = sqlite.prepare("SELECT id FROM staff_users WHERE role = 'doctor' LIMIT 1").get() as { id: number } | undefined;
+    const assignedDoctorId = docUser?.id || null;
+
     // Insert into appointments
     sqlite
       .prepare(`
@@ -286,7 +290,7 @@ export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfChe
         todayDate,
         'Walk-in / Kiosk',
         patientId,
-        settings?.id || 1,
+        assignedDoctorId,
         doctorName,
         'OPD_CONSULTATION',
         data.chiefComplaint?.trim().slice(0, 300) || 'Walk-in Consultation',

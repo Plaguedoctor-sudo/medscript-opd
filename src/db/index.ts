@@ -1249,8 +1249,10 @@ try {
 
 // Auto-seed default Hospital Wards and Beds
 try {
-  const wardCount = sqlite.prepare('SELECT COUNT(*) as count FROM hospital_wards').get() as { count: number } | undefined;
-  if (!wardCount || wardCount.count === 0) {
+  const bedCount = sqlite.prepare('SELECT COUNT(*) as count FROM hospital_beds').get() as { count: number } | undefined;
+  if (!bedCount || bedCount.count === 0) {
+    sqlite.prepare('DELETE FROM hospital_beds').run();
+    sqlite.prepare("DELETE FROM hospital_wards WHERE name IN ('Critical Care ICU', 'Emergency & Acute Trauma Bay', 'Female Medical & Surgical Ward', 'Private Deluxe Suites')").run();
     const insertWard = sqlite.prepare(`
       INSERT INTO hospital_wards (name, floor, type, total_beds, occupiedBeds, nurse_in_charge, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -1264,8 +1266,8 @@ try {
     // 1. Intensive Care Unit (ICU)
     const icuRes = insertWard.run('Critical Care ICU', 'Floor 2', 'ICU', 6, 2, 'Sister Priya Nair', now);
     const icuId = Number(icuRes.lastInsertRowid);
-    insertBed.run(icuId, 'Critical Care ICU', 'ICU-01', 'ICU', 'OCCUPIED', 1, 1, 1, 4500.00, 1, 'Ramesh Sharma', 'REG-2026-008', now - 86400000, 'Dr. Nitin Sonare', 'Post-MI monitoring. Ventilator supported.', now);
-    insertBed.run(icuId, 'Critical Care ICU', 'ICU-02', 'ICU', 'OCCUPIED', 1, 1, 1, 4500.00, 2, 'Sunita Verma', 'REG-2026-007', now - 43200000, 'Dr. Nitin Sonare', 'DKA management with insulin infusion.', now);
+    insertBed.run(icuId, 'Critical Care ICU', 'ICU-01', 'ICU', 'OCCUPIED', 1, 1, 1, 4500.00, null, 'Ramesh Sharma', 'REG-2026-008', now - 86400000, 'Dr. Nitin Sonare', 'Post-MI monitoring. Ventilator supported.', now);
+    insertBed.run(icuId, 'Critical Care ICU', 'ICU-02', 'ICU', 'OCCUPIED', 1, 1, 1, 4500.00, null, 'Sunita Verma', 'REG-2026-007', now - 43200000, 'Dr. Nitin Sonare', 'DKA management with insulin infusion.', now);
     insertBed.run(icuId, 'Critical Care ICU', 'ICU-03', 'ICU', 'VACANT', 1, 1, 1, 4500.00, null, null, null, null, null, 'Cleaned and sterilized.', now);
     insertBed.run(icuId, 'Critical Care ICU', 'ICU-04', 'ICU', 'CLEANING', 1, 0, 1, 4000.00, null, null, null, null, null, 'Terminal disinfection underway.', now);
     insertBed.run(icuId, 'Critical Care ICU', 'ICU-05', 'ICU', 'VACANT', 1, 0, 1, 4000.00, null, null, null, null, null, 'Ready for admission.', now);
@@ -1782,6 +1784,36 @@ try {
     );
 
     CREATE INDEX IF NOT EXISTS idx_ipd_nursing_notes_admission ON ipd_nursing_notes(admission_id);
+
+    CREATE TABLE IF NOT EXISTS system_components (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      package_name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      installed_version TEXT NOT NULL,
+      available_version TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'UP_TO_DATE',
+      description TEXT NOT NULL,
+      changelog TEXT,
+      maintainer TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      last_checked_at INTEGER NOT NULL,
+      last_upgraded_at INTEGER,
+      integrity_hash TEXT NOT NULL,
+      requires_restart INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS system_upgrade_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      timestamp INTEGER NOT NULL,
+      component_id TEXT NOT NULL,
+      from_version TEXT NOT NULL,
+      to_version TEXT NOT NULL,
+      performed_by TEXT NOT NULL,
+      backup_path TEXT,
+      status TEXT NOT NULL,
+      log_output TEXT
+    );
   `);
 
   // Seed default prescription templates if empty
@@ -2159,22 +2191,25 @@ try {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
+      const docUser = sqlite.prepare("SELECT id FROM staff_users WHERE role = 'doctor' LIMIT 1").get() as { id: number } | undefined;
+      const defaultDocId = docUser?.id || null;
+
       const now = Date.now();
       insertAppt.run(
-        1, todayStr, '09:30 AM', patientsList[0].id, 1, 'Dr. Nitin Hiralal Sonare',
+        1, todayStr, '09:30 AM', patientsList[0].id, defaultDocId, 'Dr. Nitin Hiralal Sonare',
         'OPD_CONSULTATION', 'COMPLETED', 'Routine hypertension review and blood pressure check',
         'BP was well controlled at 126/82. Prescription renewed.', now - 7200000
       );
 
       insertAppt.run(
-        2, todayStr, '10:15 AM', patientsList[1].id, 1, 'Dr. Nitin Hiralal Sonare',
+        2, todayStr, '10:15 AM', patientsList[1].id, defaultDocId, 'Dr. Nitin Hiralal Sonare',
         'OPD_CONSULTATION', 'IN_CONSULTATION', 'Persistent dry cough and mild fever x 3 days',
         'Under physical examination currently in Consulting Room 1.', now - 1800000
       );
 
       if (patientsList.length >= 3) {
         insertAppt.run(
-          3, todayStr, '11:00 AM', patientsList[2].id, 2, 'Dr. Rajesh Sharma',
+          3, todayStr, '11:00 AM', patientsList[2].id, defaultDocId, 'Dr. Rajesh Sharma',
           'FOLLOW_UP', 'WAITING', 'Follow-up for acute gastroenteritis review',
           'Waiting in reception waiting lounge.', now - 900000
         );

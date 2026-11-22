@@ -134,6 +134,14 @@ export function UserProfileMenu({ user, role, securityEnabled = true }: UserProf
 
   const isDefaultPassword = Boolean(user && !user.passwordUpdatedAt);
 
+  const roleGradient = role === 'admin_doctor' ? 'from-purple-600 to-indigo-600 text-white'
+    : role === 'doctor' ? 'from-blue-600 to-indigo-600 text-white'
+    : role === 'nurse' ? 'from-rose-500 to-pink-600 text-white'
+    : role === 'lab_technician' ? 'from-cyan-500 to-teal-600 text-white'
+    : role === 'pharmacist' ? 'from-emerald-500 to-teal-600 text-white'
+    : role === 'manager' ? 'from-blue-600 to-slate-700 text-white'
+    : 'from-amber-500 to-orange-600 text-white';
+
   return (
     <Dialog
       open={open}
@@ -152,10 +160,10 @@ export function UserProfileMenu({ user, role, securityEnabled = true }: UserProf
         render={
           <button
             type="button"
-            className="flex items-center gap-2 p-1.5 pr-2.5 rounded-full bg-slate-100/80 hover:bg-slate-200/80 border border-slate-200/80 transition-all text-left group"
+            className="flex items-center gap-2 p-1 pr-2.5 rounded-full bg-white hover:bg-slate-50 border border-slate-200/90 shadow-2xs transition-all text-left group h-8"
             title="View Active Profile & Account Details"
           >
-            <div className="w-7 h-7 rounded-full bg-white flex items-center justify-center text-slate-700 shadow-2xs font-bold text-xs uppercase border border-slate-200 relative">
+            <div className={`w-6 h-6 rounded-full bg-gradient-to-br ${roleGradient} flex items-center justify-center shadow-2xs font-bold text-[11px] uppercase relative`}>
               {displayName.charAt(0)}
               {isDefaultPassword && (
                 <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white" />
