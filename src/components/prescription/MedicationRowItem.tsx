@@ -34,8 +34,8 @@ interface MedicationRowItemProps {
   setActiveGenericSearchIndex: React.Dispatch<React.SetStateAction<number | null>>;
   setLibrarySearchQuery: (query: string) => void;
   setIsLibraryModalOpen: (open: boolean) => void;
-  drugNameInputRefs: React.MutableRefObject<(HTMLInputElement | null)[]>;
-  pendingFocusIndex: React.MutableRefObject<number | null>;
+  drugNameInputListRef: React.MutableRefObject<(HTMLInputElement | null)[]>;
+  pendingFocusIndexRef: React.MutableRefObject<number | null>;
   setMedications: React.Dispatch<React.SetStateAction<Medication[]>>;
 }
 
@@ -52,8 +52,8 @@ export function MedicationRowItem({
   setActiveGenericSearchIndex,
   setLibrarySearchQuery,
   setIsLibraryModalOpen,
-  drugNameInputRefs,
-  pendingFocusIndex,
+  drugNameInputListRef,
+  pendingFocusIndexRef,
   setMedications,
 }: MedicationRowItemProps) {
   const isKnownDosage = (val: string) => DOSAGE_OPTIONS.some((o) => o.value === val);
@@ -100,7 +100,7 @@ export function MedicationRowItem({
 
             <Input
               ref={(el) => {
-                drugNameInputRefs.current[index] = el;
+                drugNameInputListRef.current[index] = el;
               }}
               value={med.name}
               onChange={(e) => {
@@ -112,7 +112,7 @@ export function MedicationRowItem({
                   e.preventDefault();
                   setActiveSearchIndex(null);
                   if (index === medicationsLength - 1) {
-                    pendingFocusIndex.current = medicationsLength;
+                    pendingFocusIndexRef.current = medicationsLength;
                     setMedications((prev) => [
                       ...prev,
                       {
@@ -127,7 +127,7 @@ export function MedicationRowItem({
                       },
                     ]);
                   } else {
-                    drugNameInputRefs.current[index + 1]?.focus();
+                    drugNameInputListRef.current[index + 1]?.focus();
                   }
                 }
               }}
@@ -142,7 +142,7 @@ export function MedicationRowItem({
                 }, 250);
               }}
               required
-              placeholder="Brand Name (e.g. Dolo 650, Augmentin 625)"
+              placeholder="Brand, Generic, or Manufacturer (e.g. Dolo 650, Paracetamol, Cipla)"
               list="generic-drugs"
               className="rounded-l-none font-bold text-slate-900 bg-white text-xs h-9 focus:z-10"
             />
@@ -166,7 +166,7 @@ export function MedicationRowItem({
                   setActiveGenericSearchIndex((curr) => (curr === index ? null : curr));
                 }, 300);
               }}
-              placeholder="Generic / Molecule (e.g. PARACETAMOL, CEFTRIAXONE, FOLEY)"
+              placeholder="Generic / Manufacturer / Specialty (e.g. ESCITALOPRAM, THYRONORM, CIPLA)"
               list="generic-molecules-list"
               className="bg-slate-50/80 border-dashed text-[11px] h-7 text-slate-700 font-mono uppercase tracking-wide placeholder:normal-case placeholder:font-sans placeholder:text-slate-400"
               onKeyDown={(e) => {
@@ -174,7 +174,7 @@ export function MedicationRowItem({
                   e.preventDefault();
                   setActiveGenericSearchIndex(null);
                   if (index === medicationsLength - 1) {
-                    pendingFocusIndex.current = medicationsLength;
+                    pendingFocusIndexRef.current = medicationsLength;
                     setMedications((prev) => [
                       ...prev,
                       {
@@ -189,26 +189,26 @@ export function MedicationRowItem({
                       },
                     ]);
                   } else {
-                    drugNameInputRefs.current[index + 1]?.focus();
+                    drugNameInputListRef.current[index + 1]?.focus();
                   }
                 }
               }}
             />
 
-            {/* Real-time Generic Molecule -> Commercial Brand Dropdown */}
+            {/* Real-time Generic Molecule -> Commercial Brand & Generic Manufacturer Dropdown */}
             {activeGenericSearchIndex === index && (med.genericName || "").trim().length >= 1 && (
-              <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-emerald-300 rounded-lg shadow-2xl overflow-hidden max-h-64 overflow-y-auto">
+              <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-emerald-300 rounded-lg shadow-2xl overflow-hidden max-h-72 overflow-y-auto">
                 <div className="px-2.5 py-1 bg-emerald-50 border-b border-emerald-200 flex items-center justify-between text-[10px] font-semibold text-emerald-950">
                   <span className="flex items-center gap-1">
                     <FlaskConical className="w-3 h-3 text-emerald-600" />
-                    Generic Molecule Matches &amp; Available Brands
+                    Generic Molecule, Brands &amp; Manufacturers
                   </span>
-                  <span className="text-emerald-700 font-normal">Click brand to auto-fill</span>
+                  <span className="text-emerald-700 font-normal">Click brand or generic to fill</span>
                 </div>
                 {searchDrugs(med.genericName || "").slice(0, 8).map((drug) => (
                   <div
                     key={drug.id}
-                    className="p-2 border-b border-slate-100 last:border-0 hover:bg-emerald-50/50 transition-colors"
+                    className="p-2 border-b border-slate-100 last:border-0 hover:bg-emerald-50/40 transition-colors"
                   >
                     <div
                       onMouseDown={(e) => {
@@ -235,29 +235,63 @@ export function MedicationRowItem({
                     {drug.brandNames.length > 0 ? (
                       <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                         <span className="text-emerald-900 font-semibold text-[10px]">
-                          Commercial Brands:
+                          Brands:
                         </span>
-                        {drug.brandNames.map((b) => (
-                          <button
-                            key={b}
-                            type="button"
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              selectDrugForMedication(index, drug, b);
-                              setActiveGenericSearchIndex(null);
-                            }}
-                            className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 hover:bg-blue-600 hover:text-white font-bold text-[11px] border border-blue-300 shadow-2xs transition-all cursor-pointer"
-                            title={`Select brand ${b} for ${drug.genericName}`}
-                          >
-                            ✓ {b}
-                          </button>
-                        ))}
+                        {drug.brandNames.map((b) => {
+                          const mfr = drug.brandManufacturers?.[b];
+                          return (
+                            <button
+                              key={b}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                selectDrugForMedication(index, drug, b);
+                                setActiveGenericSearchIndex(null);
+                              }}
+                              className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 hover:bg-slate-800 hover:text-white font-bold text-[11px] border border-blue-200 shadow-2xs transition-all cursor-pointer"
+                              title={mfr ? `Select ${b} (${mfr}) for ${drug.genericName}` : `Select brand ${b} for ${drug.genericName}`}
+                            >
+                              ✓ {b}{mfr ? ` · ${mfr}` : ""}
+                            </button>
+                          );
+                        })}
                       </div>
                     ) : (
                       <div className="text-[11px] text-slate-500 mt-1">
                         Formulary Name: <span className="font-semibold text-slate-800">{drug.name}</span>
                       </div>
                     )}
+
+                    {/* Generic Manufacturers & Generic Product SKUs */}
+                    {(drug.genericDrugNames?.length || drug.genericManufacturers?.length) ? (
+                      <div className="mt-1.5 space-y-1">
+                        {drug.genericDrugNames && drug.genericDrugNames.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="text-[10px] font-semibold text-slate-500">Generic Mfg:</span>
+                            {drug.genericDrugNames.slice(0, 2).map((genSku) => (
+                              <button
+                                key={genSku}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  selectDrugForMedication(index, drug, genSku);
+                                  setActiveGenericSearchIndex(null);
+                                }}
+                                className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 hover:bg-emerald-700 hover:text-white text-[10px] font-medium border border-emerald-200 transition-colors cursor-pointer"
+                                title={`Prescribe generic manufactured SKU: ${genSku}`}
+                              >
+                                + {genSku}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {drug.genericManufacturers && drug.genericManufacturers.length > 0 && (
+                          <div className="text-[10px] text-slate-500 truncate">
+                            Makers: <span className="font-medium text-slate-700">{drug.genericManufacturers.slice(0, 5).join(", ")}</span>
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
 
                     <div className="flex items-center gap-1.5 text-[10px] text-slate-600 font-medium mt-1">
                       <span>Default: {drug.defaultStrength}</span>
@@ -279,20 +313,20 @@ export function MedicationRowItem({
 
           {/* Real-time Drug Library Autocomplete Dropdown */}
           {activeSearchIndex === index && med.name.trim().length >= 1 && (
-            <div className="absolute z-40 left-0 right-0 mt-1 bg-white border border-blue-200 rounded-lg shadow-xl overflow-hidden max-h-64 overflow-y-auto">
-              <div className="px-2.5 py-1 bg-blue-50 border-b border-blue-100 flex items-center justify-between text-[10px] font-semibold text-blue-900">
+            <div className="absolute z-40 left-0 right-0 mt-1 bg-white border border-slate-300 rounded-lg shadow-xl overflow-hidden max-h-72 overflow-y-auto">
+              <div className="px-2.5 py-1 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[10px] font-semibold text-slate-800">
                 <span className="flex items-center gap-1">
                   <Sparkles className="w-3 h-3 text-blue-600" />
-                  Formulary &amp; Brand Matches
+                  Formulary, Brands &amp; Generic Makers
                 </span>
-                <span className="text-blue-600 font-normal">Click brand to auto-fill</span>
+                <span className="text-slate-500 font-normal">Click brand or generic to auto-fill</span>
               </div>
               {searchDrugs(med.name).slice(0, 8).map((drug) => {
                 const isGenericMatch = drug.genericName.toLowerCase().includes(med.name.trim().toLowerCase());
                 return (
                   <div
                     key={drug.id}
-                    className="p-2 border-b border-slate-100 last:border-0 hover:bg-blue-50/60 transition-colors"
+                    className="p-2 border-b border-slate-100 last:border-0 hover:bg-slate-50/80 transition-colors"
                   >
                     <div
                       onMouseDown={(e) => {
@@ -324,23 +358,52 @@ export function MedicationRowItem({
 
                     {drug.brandNames.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1 mt-1 text-[11px]">
-                        <span className="text-blue-900 font-semibold text-[10px]">Commercial Brands:</span>
-                        {drug.brandNames.map((b) => (
+                        <span className="text-slate-700 font-semibold text-[10px]">Brands:</span>
+                        {drug.brandNames.map((b) => {
+                          const mfr = drug.brandManufacturers?.[b];
+                          return (
+                            <button
+                              key={b}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                selectDrugForMedication(index, drug, b);
+                              }}
+                              className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-slate-800 hover:text-white font-bold text-[10px] border border-blue-200 shadow-2xs transition-colors cursor-pointer"
+                              title={mfr ? `Use ${b} (${mfr})` : `Use brand ${b}`}
+                            >
+                              ✓ {b}{mfr ? ` · ${mfr}` : ""}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {drug.genericDrugNames && drug.genericDrugNames.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1 mt-1 text-[10px]">
+                        <span className="text-slate-500 font-semibold">Generic Mfg:</span>
+                        {drug.genericDrugNames.slice(0, 2).map((genSku) => (
                           <button
-                            key={b}
+                            key={genSku}
                             type="button"
                             onMouseDown={(e) => {
                               e.preventDefault();
-                              selectDrugForMedication(index, drug, b);
+                              selectDrugForMedication(index, drug, genSku);
                             }}
-                            className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-600 hover:text-white font-bold text-[10px] border border-blue-200 shadow-2xs transition-colors cursor-pointer"
-                            title={`Use brand ${b}`}
+                            className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 hover:bg-emerald-700 hover:text-white font-medium border border-emerald-200 transition-colors cursor-pointer"
+                            title={`Prescribe ${genSku}`}
                           >
-                            ✓ {b}
+                            + {genSku}
                           </button>
                         ))}
                       </div>
                     )}
+                    {drug.genericManufacturers && drug.genericManufacturers.length > 0 && (
+                      <div className="text-[10px] text-slate-500 mt-0.5 truncate">
+                        Makers: {drug.genericManufacturers.slice(0, 5).join(", ")}
+                      </div>
+                    )}
+
                     <div className="flex items-center gap-1.5 text-[10px] text-emerald-700 font-medium mt-1">
                       <span>Default: {drug.defaultStrength}</span>
                       <span>•</span>
@@ -524,7 +587,7 @@ export function MedicationRowItem({
               onClick={() => updateMedicationField(index, "dosage", d)}
               className={`px-1.5 py-0.5 rounded text-[11px] transition-colors cursor-pointer ${
                 med.dosage === d
-                  ? "bg-blue-600 text-white font-medium shadow-xs"
+                  ? "bg-slate-800 text-white font-medium"
                   : "bg-white border text-slate-600 hover:bg-slate-100"
               }`}
             >
@@ -542,7 +605,7 @@ export function MedicationRowItem({
               onClick={() => updateMedicationField(index, "timing", t)}
               className={`px-1.5 py-0.5 rounded text-[11px] transition-colors cursor-pointer ${
                 med.timing === t
-                  ? "bg-emerald-600 text-white font-medium shadow-xs"
+                  ? "bg-slate-800 text-white font-medium"
                   : "bg-white border text-slate-600 hover:bg-slate-100"
               }`}
             >
@@ -560,7 +623,7 @@ export function MedicationRowItem({
               onClick={() => updateMedicationField(index, "duration", dur)}
               className={`px-1.5 py-0.5 rounded text-[11px] transition-colors cursor-pointer ${
                 med.duration === dur
-                  ? "bg-purple-600 text-white font-medium shadow-xs"
+                  ? "bg-slate-800 text-white font-medium"
                   : "bg-white border text-slate-600 hover:bg-slate-100"
               }`}
             >

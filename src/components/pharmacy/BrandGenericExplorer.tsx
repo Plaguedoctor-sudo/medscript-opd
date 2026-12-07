@@ -95,21 +95,21 @@ export function BrandGenericExplorer({ onSelectBatchForDispense }: BrandGenericE
     <div className="space-y-6">
       {/* Search Header Console */}
       <Card className="border-slate-200 shadow-sm overflow-hidden bg-white">
-        <div className="p-5 bg-gradient-to-r from-slate-900 to-indigo-950 text-white">
+        <div className="p-5 bg-slate-900 text-white border-b border-slate-800">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-500/30 text-indigo-300 border border-indigo-400/30">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-800 text-slate-200 border border-slate-700">
                   Formulary &amp; Stock Matrix
                 </span>
                 <span className="text-xs text-slate-400">Clinical Interchangeability Engine</span>
               </div>
               <h2 className="text-xl font-black text-white mt-1 flex items-center gap-2">
-                <ArrowRightLeft className="w-5 h-5 text-indigo-400" />
-                Brand &harr; Generic Availability &amp; Substitution Explorer
+                <ArrowRightLeft className="w-5 h-5 text-emerald-400" />
+                Brand &harr; Generic &amp; Manufacturer Explorer
               </h2>
               <p className="text-xs text-slate-300 mt-1 max-w-2xl">
-                Search by Brand to check in-stock generic equivalents and cost-saving alternatives. Search by Generic to view all available brand formulations in stock.
+                Search by Brand, Generic Molecule, or Generic Manufacturer across all clinical specialties to view interchangeable brands, manufacturers, generic SKUs, and live stock batches.
               </p>
             </div>
 
@@ -218,24 +218,44 @@ export function BrandGenericExplorer({ onSelectBatchForDispense }: BrandGenericE
               {brandResults.map((res, idx) => (
                 <div
                   key={idx}
-                  className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-indigo-300 transition-colors space-y-3.5"
+                  className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-slate-400 transition-colors space-y-3.5"
                 >
                   {/* Brand & Generic Header */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-base font-black text-slate-900">{res.searchedBrand}</span>
-                        <span className="text-[11px] bg-indigo-50 text-indigo-700 font-semibold px-2 py-0.5 rounded border border-indigo-200">
-                          Brand
+                        <span className="text-[11px] bg-blue-50 text-blue-700 font-semibold px-2 py-0.5 rounded border border-blue-200">
+                          Brand{res.brandManufacturer ? ` · ${res.brandManufacturer}` : ''}
                         </span>
-                        <span className="text-xs text-slate-400">• {res.dosageForm}</span>
+                        <span className="text-xs text-slate-500">• {res.category} • {res.dosageForm}</span>
                       </div>
-                      <div className="text-xs text-slate-700 mt-1 flex items-center gap-1.5">
+                      <div className="text-xs text-slate-700 mt-1 flex flex-wrap items-center gap-1.5">
                         <span className="text-slate-400 font-medium">Generic Composition:</span>
                         <strong className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-mono">
                           {res.genericMolecule}
                         </strong>
                       </div>
+                      {(res.genericManufacturers?.length || res.genericDrugNames?.length) ? (
+                        <div className="text-[11px] text-slate-600 mt-1.5 space-y-0.5">
+                          {res.genericManufacturers && res.genericManufacturers.length > 0 && (
+                            <div>
+                              <span className="text-slate-400 font-medium">Generic Manufacturers: </span>
+                              <span className="font-semibold text-slate-800">{res.genericManufacturers.join(', ')}</span>
+                            </div>
+                          )}
+                          {res.genericDrugNames && res.genericDrugNames.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                              <span className="text-slate-400 font-medium">Generic SKUs:</span>
+                              {res.genericDrugNames.map((sku) => (
+                                <span key={sku} className="bg-emerald-50 text-emerald-800 px-1.5 py-0.2 rounded border border-emerald-200 text-[10px] font-medium">
+                                  {sku}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ) : null}
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap">
@@ -413,12 +433,35 @@ export function BrandGenericExplorer({ onSelectBatchForDispense }: BrandGenericE
                       </div>
                       <div className="text-xs text-slate-500 mt-1 flex items-center gap-1.5 flex-wrap">
                         <span>Formulary Brands:</span>
-                        {res.knownBrands.map((b) => (
-                          <span key={b} className="bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded text-[11px] font-medium">
-                            {b}
-                          </span>
-                        ))}
+                        {res.knownBrands.map((b) => {
+                          const mfr = res.brandManufacturers?.[b];
+                          return (
+                            <span key={b} className="bg-slate-100 text-slate-700 px-1.5 py-0.2 rounded text-[11px] font-medium">
+                              {b}{mfr ? ` (${mfr})` : ''}
+                            </span>
+                          );
+                        })}
                       </div>
+                      {(res.genericManufacturers?.length || res.genericDrugNames?.length) ? (
+                        <div className="text-[11px] text-slate-600 mt-1.5 space-y-0.5">
+                          {res.genericManufacturers && res.genericManufacturers.length > 0 && (
+                            <div>
+                              <span className="text-slate-400 font-medium">Generic Manufacturers: </span>
+                              <span className="font-semibold text-slate-800">{res.genericManufacturers.join(', ')}</span>
+                            </div>
+                          )}
+                          {res.genericDrugNames && res.genericDrugNames.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                              <span className="text-slate-400 font-medium">Generic Manufactured Names:</span>
+                              {res.genericDrugNames.map((sku) => (
+                                <span key={sku} className="bg-emerald-50 text-emerald-800 px-1.5 py-0.2 rounded border border-emerald-200 text-[10px] font-medium">
+                                  {sku}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ) : null}
                     </div>
 
                     <div className="text-right">

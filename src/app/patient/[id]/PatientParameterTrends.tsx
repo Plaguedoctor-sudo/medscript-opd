@@ -81,6 +81,7 @@ export function PatientParameterTrends({
 
   // Copy flowsheet feedback
   const [copyFeedback, setCopyFeedback] = useState(false);
+  const [renderNow] = useState(() => Date.now());
 
   // Selected parameter objects
   const primaryParam = parameters.find((p) => p.key === selectedKey) || parameters[0];
@@ -89,13 +90,12 @@ export function PatientParameterTrends({
   // Filter points based on selected time horizon
   const filterPointsByTime = (points: ParameterDataPoint[]) => {
     if (timeFilter === 'all') return points;
-    const now = Date.now();
     const cutoffMap = {
       '30d': 30 * 24 * 60 * 60 * 1000,
       '6m': 180 * 24 * 60 * 60 * 1000,
       '1y': 365 * 24 * 60 * 60 * 1000,
     };
-    const cutoff = now - cutoffMap[timeFilter];
+    const cutoff = renderNow - cutoffMap[timeFilter];
     const filtered = points.filter((p) => p.timestamp >= cutoff);
     return filtered.length > 0 ? filtered : points; // Fallback to all points if none in window
   };

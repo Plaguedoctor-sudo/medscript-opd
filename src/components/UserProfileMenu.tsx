@@ -134,13 +134,13 @@ export function UserProfileMenu({ user, role, securityEnabled = true }: UserProf
 
   const isDefaultPassword = Boolean(user && !user.passwordUpdatedAt);
 
-  const roleGradient = role === 'admin_doctor' ? 'from-purple-600 to-indigo-600 text-white'
-    : role === 'doctor' ? 'from-blue-600 to-indigo-600 text-white'
-    : role === 'nurse' ? 'from-rose-500 to-pink-600 text-white'
-    : role === 'lab_technician' ? 'from-cyan-500 to-teal-600 text-white'
-    : role === 'pharmacist' ? 'from-emerald-500 to-teal-600 text-white'
-    : role === 'manager' ? 'from-blue-600 to-slate-700 text-white'
-    : 'from-amber-500 to-orange-600 text-white';
+  const roleGradient = role === 'admin_doctor' ? 'bg-slate-800 text-white'
+    : role === 'doctor' ? 'bg-blue-700 text-white'
+    : role === 'nurse' ? 'bg-rose-700 text-white'
+    : role === 'lab_technician' ? 'bg-cyan-700 text-white'
+    : role === 'pharmacist' ? 'bg-emerald-700 text-white'
+    : role === 'manager' ? 'bg-slate-700 text-white'
+    : 'bg-amber-700 text-white';
 
   return (
     <Dialog
@@ -160,13 +160,13 @@ export function UserProfileMenu({ user, role, securityEnabled = true }: UserProf
         render={
           <button
             type="button"
-            className="flex items-center gap-2 p-1 pr-2.5 rounded-full bg-white hover:bg-slate-50 border border-slate-200/90 shadow-2xs transition-all text-left group h-8"
+            className="flex items-center gap-2 p-1 pr-2.5 rounded-full bg-card hover:bg-slate-100 border border-border shadow-2xs transition-colors text-left group h-8"
             title="View Active Profile & Account Details"
           >
-            <div className={`w-6 h-6 rounded-full bg-gradient-to-br ${roleGradient} flex items-center justify-center shadow-2xs font-bold text-[11px] uppercase relative`}>
+            <div className={`w-6 h-6 rounded-full ${roleGradient} flex items-center justify-center font-semibold text-[11px] uppercase relative`}>
               {displayName.charAt(0)}
               {isDefaultPassword && (
-                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white" />
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-600 ring-2 ring-white" />
               )}
             </div>
             <div className="hidden md:flex flex-col">
@@ -185,7 +185,7 @@ export function UserProfileMenu({ user, role, securityEnabled = true }: UserProf
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xl font-bold shadow-md">
+            <div className="w-11 h-11 rounded-xl bg-slate-800 flex items-center justify-center text-white text-lg font-bold">
               {displayName.charAt(0)}
             </div>
             <div>
@@ -377,20 +377,20 @@ export function UserProfileMenu({ user, role, securityEnabled = true }: UserProf
               {(() => {
                 const scope = getRoleScope(role);
                 return (
-                  <div className="p-3 bg-purple-50/60 rounded-xl border border-purple-200/80 text-[11px] text-purple-900 space-y-2.5 max-h-56 overflow-y-auto">
-                    <div className="font-bold flex items-center justify-between text-purple-950 border-b border-purple-200 pb-1">
+                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-800 space-y-2.5 max-h-56 overflow-y-auto">
+                    <div className="font-bold flex items-center justify-between text-slate-900 border-b border-slate-200 pb-1">
                       <div className="flex items-center gap-1.5">
-                        <Shield className="w-3.5 h-3.5 text-purple-700" />
+                        <Shield className="w-3.5 h-3.5 text-slate-700" />
                         <span>Role Scope &amp; Responsibilities</span>
                       </div>
-                      <span className="text-[10px] text-purple-700 font-mono">{scope.department}</span>
+                      <span className="text-[10px] text-slate-600 font-mono">{scope.department}</span>
                     </div>
 
                     {/* Exclusive Work Highlight */}
                     {scope.exclusiveWork.length > 0 && (
-                      <div className="bg-purple-100/70 p-2 rounded-lg text-purple-950 font-semibold border border-purple-300">
-                        <span className="text-[10px] uppercase font-bold text-purple-800 block mb-0.5">
-                          ⭐ Exclusive Authority:
+                      <div className="bg-white p-2 rounded-lg text-slate-900 font-semibold border border-slate-200">
+                        <span className="text-[10px] uppercase font-bold text-slate-600 block mb-0.5">
+                          Exclusive Authority:
                         </span>
                         {scope.exclusiveWork.map((ex: string, i: number) => (
                           <div key={i} className="text-[11px] leading-tight">• {ex}</div>

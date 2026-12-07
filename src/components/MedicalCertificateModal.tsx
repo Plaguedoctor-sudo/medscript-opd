@@ -218,6 +218,7 @@ export function MedicalCertificateModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isStudioOpen, setIsStudioOpen] = useState(false);
   const [sealStatus, setSealStatus] = useState<Record<string, { isValid: boolean; checked: boolean }>>({});
+  const [fallbackRenderTs] = useState(() => Date.now());
 
   const loadHistory = useCallback(async () => {
     if (!patient?.id) return;
@@ -263,6 +264,15 @@ export function MedicalCertificateModal({
       toast.show({ title: 'Verification Error', description: 'Failed to verify cryptographic seal.', type: 'error' });
     }
   };
+
+  const handlePrint = useCallback(() => {
+    printElement('certificate-print-area', {
+      title: issuedCert ? `Medical_Certificate_${issuedCert.certificateNo}` : 'Medical_Certificate',
+      pageSize: 'A4',
+    });
+  }, [issuedCert]);
+
+  usePrintShortcut(handlePrint, Boolean(isOpen && issuedCert));
 
   if (!isOpen) return null;
 
@@ -317,15 +327,6 @@ export function MedicalCertificateModal({
     }
   };
 
-  const handlePrint = () => {
-    printElement('certificate-print-area', {
-      title: issuedCert ? `Medical_Certificate_${issuedCert.certificateNo}` : 'Medical_Certificate',
-      pageSize: 'A4',
-    });
-  };
-
-  usePrintShortcut(handlePrint, Boolean(issuedCert));
-
   const filteredTypes = CERTIFICATE_TYPES.filter(
     (c) => categoryFilter === 'ALL' || c.category === categoryFilter
   );
@@ -334,25 +335,25 @@ export function MedicalCertificateModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150 print:static print:bg-white print:p-0 print:block printable-modal-wrapper">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:shadow-none print:border-none print:w-full print:max-w-none print:overflow-visible">
         {/* Modal Header */}
-        <div className="p-4 bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 text-white flex items-center justify-between print:hidden">
+        <div className="p-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 print:hidden">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-white/10 rounded-xl backdrop-blur-xs shadow-inner">
-              <Award className="w-5 h-5 text-amber-200" />
+            <div className="p-2.5 bg-white/10 rounded-xl border border-white/15">
+              <Award className="w-5 h-5 text-amber-300" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold tracking-tight">Statutory & Clinical Medical Certificates</h2>
-                <span className="text-[10px] font-mono uppercase bg-amber-500/40 text-amber-100 border border-amber-300/30 px-2 py-0.5 rounded-full font-semibold">
+                <h2 className="text-base font-bold tracking-tight">Statutory &amp; Clinical Medical Certificates</h2>
+                <span className="text-[10px] font-mono uppercase bg-white/10 text-slate-200 border border-white/20 px-2 py-0.5 rounded-full font-semibold">
                   MCI / NMC Compliant
                 </span>
               </div>
-              <p className="text-xs text-amber-100 mt-0.5">
+              <p className="text-xs text-slate-300 mt-0.5">
                 Legally binding medical certificates for {patient.name} (Age: {patient.age}y / {patient.gender})
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex bg-amber-700/60 p-0.5 rounded-lg border border-amber-500/40 text-xs">
+            <div className="flex bg-slate-800 p-0.5 rounded-lg border border-slate-700 text-xs">
               <button
                 type="button"
                 onClick={() => {
@@ -360,7 +361,7 @@ export function MedicalCertificateModal({
                   setActiveTab('NEW');
                 }}
                 className={`px-3 py-1 rounded-md font-medium transition-colors ${
-                  activeTab === 'NEW' && !issuedCert ? 'bg-white text-amber-900 shadow-xs' : 'text-amber-100 hover:text-white'
+                  activeTab === 'NEW' && !issuedCert ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-300 hover:text-white'
                 }`}
               >
                 Issue Certificate
@@ -372,7 +373,7 @@ export function MedicalCertificateModal({
                   loadHistory();
                 }}
                 className={`px-3 py-1 rounded-md font-medium flex items-center gap-1.5 transition-colors ${
-                  activeTab === 'HISTORY' ? 'bg-white text-amber-900 shadow-xs' : 'text-amber-100 hover:text-white'
+                  activeTab === 'HISTORY' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <History className="w-3.5 h-3.5" />
@@ -382,7 +383,7 @@ export function MedicalCertificateModal({
             <button
               onClick={onClose}
               type="button"
-              className="p-1 rounded-lg text-amber-200 hover:text-white hover:bg-white/10 transition-colors"
+              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -406,7 +407,7 @@ export function MedicalCertificateModal({
                   </h1>
                   <p className="text-xs text-slate-600 font-sans mt-1">
                     {settings?.address || 'Healthcare Facilities & Clinical Diagnostic Center'} &nbsp;|&nbsp; Contact:{' '}
-                    {settings?.contact || '+91-XXXXXXXXXX'}
+                    {settings?.contact || 'Contact not configured'}
                   </p>
                   <div className="mt-1 flex items-center justify-center gap-3 text-xs font-semibold text-slate-700 font-sans">
                     <span>{issuedCert.doctorName}</span>
@@ -1434,7 +1435,7 @@ export function MedicalCertificateModal({
               </h1>
               <p className="text-xs text-slate-600 font-sans mt-1">
                 {settings?.address || 'Healthcare Facilities & Clinical Diagnostic Center'} &nbsp;|&nbsp; Contact:{' '}
-                {settings?.contact || '+91-XXXXXXXXXX'}
+                {settings?.contact || 'Contact not configured'}
               </p>
               <div className="mt-1 flex items-center justify-center gap-3 text-xs font-semibold text-slate-700 font-sans">
                 <span>{issuedCert.doctorName}</span>
@@ -1450,7 +1451,7 @@ export function MedicalCertificateModal({
               <div className="text-xs font-sans text-slate-500 flex items-center justify-center gap-4 mt-2">
                 <span>Ref No: <strong className="font-mono text-slate-800">{issuedCert.certificateNo}</strong></span>
                 <span>|</span>
-                <span>Date: <strong className="text-slate-800">{new Date(issuedCert.issuedAt || Date.now()).toLocaleDateString('en-IN')}</strong></span>
+                <span>Date: <strong className="text-slate-800">{new Date(issuedCert.issuedAt || fallbackRenderTs).toLocaleDateString('en-IN')}</strong></span>
               </div>
             </div>
 

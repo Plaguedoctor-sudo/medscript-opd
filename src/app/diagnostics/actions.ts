@@ -1,6 +1,7 @@
 'use server';
 
 import { db, sqlite } from '@/db';
+import { sealPatientDocument } from '@/lib/document-crypto';
 import { ecgRecords, xrayRecords, patients, patientDocuments, prescriptions, ipdAdmissions } from '@/db/schema';
 import { eq, desc, and, or, like } from 'drizzle-orm';
 import { requirePermission, getCurrentUser, getCurrentUserRole, isDoctor } from '@/lib/auth';
@@ -344,7 +345,7 @@ export async function createEcgRecordAction(params: {
             params.patientId,
             params.prescriptionId || null,
             `12-Lead ECG Tracing (${recordNo})`,
-            params.tracingImage,
+            sealPatientDocument(params.tracingImage),
             `${recordNo}.png`,
             'image/png',
             params.interpretation.slice(0, 200),
@@ -599,7 +600,7 @@ export async function createXrayRecordAction(params: {
             params.patientId,
             params.prescriptionId || null,
             `Digital X-Ray: ${params.anatomicalRegion} (${studyNo})`,
-            params.xrayImage,
+            sealPatientDocument(params.xrayImage),
             `${studyNo}.png`,
             'image/png',
             params.impression.slice(0, 200),

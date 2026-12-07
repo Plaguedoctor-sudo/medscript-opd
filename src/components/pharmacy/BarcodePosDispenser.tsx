@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useTransition, useEffect, useRef } from 'react';
+import React, { useState, useTransition, useEffect, useCallback } from 'react';
 import {
   ScanLine,
   ShoppingCart,
@@ -69,6 +69,59 @@ export function BarcodePosDispenser({ initialItemToAdd, onClearInitialItem }: Ba
     date: string;
   } | null>(null);
 
+  const addToCart = useCallback((batch: InStockBatch) => {
+    setErrorMsg(null);
+    setCart((prev) => {
+      const existingIdx = prev.findIndex((item) => item.inventoryId === batch.id);
+      if (existingIdx >= 0) {
+        const item = prev[existingIdx];
+        if (item.quantity >= batch.quantityInStock) {
+          setErrorMsg(`Cannot add more. Only ${batch.quantityInStock} units in stock for Batch ${batch.batchNo}.`);
+          return prev;
+        }
+        const updated = [...prev];
+        updated[existingIdx] = { ...item, quantity: item.quantity + 1 };
+        return updated;
+      }
+
+      if (batch.quantityInStock <= 0) {
+        setErrorMsg(`Item ${batch.medicineName} is Out of Stock!`);
+        return prev;
+      }
+
+      return [
+        ...prev,
+        {
+          inventoryId: batch.id,
+          medicineName: batch.medicineName,
+          brandName: batch.brandName || undefined,
+          genericName: batch.genericName || undefined,
+          batchNo: batch.batchNo,
+          expiryDate: batch.expiryDate,
+          quantity: 1,
+          maxAvailable: batch.quantityInStock,
+          unitPrice: batch.sellingPrice || batch.mrp,
+        },
+      ];
+    });
+    setSearchInput('');
+    setSearchResults([]);
+  }, []);
+
+  const handleBarcodeScanned = useCallback(async (scannedCode: string) => {
+    const clean = scannedCode.trim();
+    if (!clean) return;
+
+    startTransition(async () => {
+      const matches = await searchBarcodeAction(clean);
+      if (matches.length > 0) {
+        addToCart(matches[0]);
+      } else {
+        setSearchInput(clean);
+      }
+    });
+  }, [addToCart]);
+
   // USB Barcode Scanner hardware listener
   useEffect(() => {
     let buffer = '';
@@ -99,7 +152,7 @@ export function BarcodePosDispenser({ initialItemToAdd, onClearInitialItem }: Ba
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [handleBarcodeScanned]);
 
   // Search medicines
   useEffect(() => {
@@ -144,59 +197,6 @@ export function BarcodePosDispenser({ initialItemToAdd, onClearInitialItem }: Ba
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  const handleBarcodeScanned = async (scannedCode: string) => {
-    const clean = scannedCode.trim();
-    if (!clean) return;
-
-    startTransition(async () => {
-      const matches = await searchBarcodeAction(clean);
-      if (matches.length > 0) {
-        addToCart(matches[0]);
-      } else {
-        setSearchInput(clean);
-      }
-    });
-  };
-
-  const addToCart = (batch: InStockBatch) => {
-    setErrorMsg(null);
-    setCart((prev) => {
-      const existingIdx = prev.findIndex((item) => item.inventoryId === batch.id);
-      if (existingIdx >= 0) {
-        const item = prev[existingIdx];
-        if (item.quantity >= batch.quantityInStock) {
-          setErrorMsg(`Cannot add more. Only ${batch.quantityInStock} units in stock for Batch ${batch.batchNo}.`);
-          return prev;
-        }
-        const updated = [...prev];
-        updated[existingIdx] = { ...item, quantity: item.quantity + 1 };
-        return updated;
-      }
-
-      if (batch.quantityInStock <= 0) {
-        setErrorMsg(`Item ${batch.medicineName} is Out of Stock!`);
-        return prev;
-      }
-
-      return [
-        ...prev,
-        {
-          inventoryId: batch.id,
-          medicineName: batch.medicineName,
-          brandName: batch.brandName || undefined,
-          genericName: batch.genericName || undefined,
-          batchNo: batch.batchNo,
-          expiryDate: batch.expiryDate,
-          quantity: 1,
-          maxAvailable: batch.quantityInStock,
-          unitPrice: batch.sellingPrice || batch.mrp,
-        },
-      ];
-    });
-    setSearchInput('');
-    setSearchResults([]);
-  };
-
   useEffect(() => {
     if (initialItemToAdd) {
       addToCart(initialItemToAdd);
@@ -204,7 +204,7 @@ export function BarcodePosDispenser({ initialItemToAdd, onClearInitialItem }: Ba
         onClearInitialItem();
       }
     }
-  }, [initialItemToAdd]);
+  }, [initialItemToAdd, addToCart, onClearInitialItem]);
 
   const updateQuantity = (inventoryId: number, delta: number) => {
     setCart((prev) =>

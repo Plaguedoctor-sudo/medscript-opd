@@ -14,6 +14,7 @@ import { UserProfileMenu } from "@/components/UserProfileMenu";
 import { SecurityAlertBell } from "@/components/SecurityAlertBell";
 import { LockDeskButton } from "@/components/LockDeskButton";
 import { PrivacyShield } from "@/components/PrivacyShield";
+import { MedScriptSymbol } from "@/components/MedScriptSymbol";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -43,9 +44,10 @@ export default async function RequisitionsPage({
   const clinicSettings = await db.query.clinicSettings.findFirst();
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-gradient-to-b from-sky-50/70 via-background to-teal-50/40 print:bg-white">
       {/* Top Navbar */}
-      <nav className="bg-white border-b shadow-2xs sticky top-0 z-10">
+      <nav className="bg-white/95 backdrop-blur-md border-b shadow-2xs sticky top-0 z-10">
+        <div className="h-1 w-full bg-gradient-to-r from-orange-500 via-amber-500 to-teal-500" />
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link
@@ -57,9 +59,10 @@ export default async function RequisitionsPage({
               <span>{role === 'manager' ? 'Manager Portal' : role === 'pharmacist' ? 'Pharmacy' : 'Dashboard'}</span>
             </Link>
             <div className="h-4 w-px bg-slate-200" />
-            <Link href="/requisitions" className="flex items-center gap-2.5">
-              <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-xs">
-                <PackagePlus className="text-white w-5 h-5" />
+            <Link href="/requisitions" className="flex items-center gap-2.5 group">
+              <MedScriptSymbol size="sm" variant="warm" />
+              <div className="w-8 h-8 bg-gradient-to-br from-orange-500 to-amber-600 rounded-lg flex items-center justify-center shadow-xs shrink-0">
+                <PackagePlus className="text-white w-4 h-4" />
               </div>
               <div>
                 <span className="font-bold text-base text-slate-900 tracking-tight block leading-none">

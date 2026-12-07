@@ -5,6 +5,7 @@ import { requirePermission, getSecurityConfig, getCurrentUserRole, getCurrentUse
 import { UserProfileMenu } from '@/components/UserProfileMenu';
 import { SecurityAlertBell } from '@/components/SecurityAlertBell';
 import { LockDeskButton } from '@/components/LockDeskButton';
+import { MedScriptSymbol } from '@/components/MedScriptSymbol';
 import { getCctvCameras, getCctvIncidents, getCctvStats } from './actions';
 import { HospitalCctvCommandCenter } from '@/components/cctv/HospitalCctvCommandCenter';
 
@@ -26,6 +27,7 @@ export default async function CctvSurveillancePage() {
     <div className="min-h-screen bg-slate-900 text-slate-100 pb-16">
       {/* Sovereign Top Navigation Bar */}
       <nav className="bg-slate-950/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-20">
+        <div className="h-1 w-full bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-400" />
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href="/">
@@ -34,6 +36,7 @@ export default async function CctvSurveillancePage() {
               </Button>
             </Link>
             <div className="flex items-center gap-2.5">
+              <MedScriptSymbol size="sm" variant="vibrant" />
               <div className="w-9 h-9 bg-gradient-to-br from-indigo-600 to-purple-700 rounded-xl flex items-center justify-center shadow-lg border border-indigo-500/30">
                 <Cctv className="text-white w-5 h-5" />
               </div>

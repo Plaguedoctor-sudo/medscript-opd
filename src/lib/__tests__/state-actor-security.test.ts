@@ -24,7 +24,10 @@ describe('State-Level Dignitary & APT Cyber-Physical Defense Suite', () => {
   const mockDiplomaticTitle = 'Special Plenipotentiary Envoy & State Dignitary';
   const mockPassport = 'DIPLO-SEC-882910-X';
 
+  const originalEnclaveKey = process.env.STATE_ENCLAVE_KEY;
+
   beforeAll(() => {
+    process.env.STATE_ENCLAVE_KEY = 'state-enclave-test-key-0123456789abcdef0123';
     try {
       sqlite.prepare('DELETE FROM state_enclave_records WHERE patient_id = ?').run(testPatientId);
       sqlite.prepare('DELETE FROM patients WHERE id = ?').run(testPatientId);
@@ -36,6 +39,8 @@ describe('State-Level Dignitary & APT Cyber-Physical Defense Suite', () => {
   });
 
   afterAll(() => {
+    if (originalEnclaveKey === undefined) delete process.env.STATE_ENCLAVE_KEY;
+    else process.env.STATE_ENCLAVE_KEY = originalEnclaveKey;
     try {
       sqlite.prepare('DELETE FROM state_enclave_records WHERE patient_id = ?').run(testPatientId);
       sqlite.prepare('DELETE FROM patients WHERE id = ?').run(testPatientId);
@@ -81,11 +86,10 @@ describe('State-Level Dignitary & APT Cyber-Physical Defense Suite', () => {
       expect(res.success).toBe(true);
       expect(res.aliasCode).toMatch(/^ASSET-STATE-[A-F0-9]{6}$/);
 
-      // Verify that public patients table is cloaked
+      // Real demographics remain intact in the database; cloaking is view-only.
       const patientInDb = sqlite.prepare('SELECT name, phone FROM patients WHERE id = ?').get(testPatientId) as any;
-      expect(patientInDb.name).toContain('[CLASSIFIED // COMPARTMENTED STATE ASSET:');
-      expect(patientInDb.name).not.toContain('Alexander Vance');
-      expect(patientInDb.phone).toBe('CONFIDENTIAL-ENCLAVE');
+      expect(patientInDb.name).toBe(mockRealName);
+      expect(patientInDb.phone).toBe('9888877777');
 
       // Verify isStateActorPatient returns true
       expect(isStateActorPatient(testPatientId)).toBe(true);

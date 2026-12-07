@@ -40,6 +40,9 @@ jobs:
       - name: Dependency Security Gate (OWASP/NIST SSDF SCA)
         run: npm run audit:ci
 
+      - name: Hardcoded Secret Scan
+        run: npm run security:scan-secrets
+
       - name: Next.js Production Build
         run: npm run build
 

@@ -802,7 +802,12 @@ export function MaterialRequisitionModal({
         <datalist id="requisition-brands-list">
           {DRUG_LIBRARY.flatMap((d) =>
             d.brandNames.map((b) => (
-              <option key={`req-b-${d.id}-${b}`} value={b} label={`${b} - ${d.name}`} />
+              <option key={`req-b-${d.id}-${b}`} value={b} label={`${b}${d.brandManufacturers?.[b] ? ` (${d.brandManufacturers[b]})` : ''} - ${d.name}`} />
+            ))
+          )}
+          {DRUG_LIBRARY.flatMap((d) =>
+            (d.genericDrugNames ?? []).map((gSku) => (
+              <option key={`req-gsku-${d.id}-${gSku}`} value={gSku} label={`${gSku} - ${d.category}`} />
             ))
           )}
         </datalist>

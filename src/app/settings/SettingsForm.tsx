@@ -1,13 +1,22 @@
 'use client';
 
 import { saveSettings, seedDemoData } from "./actions";
-import { updateSecuritySettings, runDatabaseDiagnostics } from "@/app/login/actions";
+import { updateSecuritySettings, runDatabaseDiagnostics, elevateToAdminDoctorAction } from "@/app/login/actions";
 import { createManualBackupSnapshot, BackupItem, exportAuditLogsCsvAction, restoreLocalDatabaseSnapshotAction } from "./backup-actions";
 import { verifyPatientAbhaAction } from "@/app/actions/abdm-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogClose,
+} from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -41,7 +50,7 @@ import {
   RotateCcw,
   Receipt,
 } from "lucide-react";
-import { ClinicSettings, SafeClinicSettings } from "@/types";
+import { ClinicSettings, SafeClinicSettings, UserRole } from "@/types";
 import { AuditLogItem } from "@/lib/audit";
 import { MfaSetupModal } from "@/components/MfaSetupModal";
 
@@ -64,6 +73,7 @@ interface SettingsFormProps {
   };
   initialBackups: BackupItem[];
   initialAuditLogs?: AuditLogItem[];
+  currentRole?: UserRole;
 }
 
 export default function SettingsForm({
@@ -71,8 +81,39 @@ export default function SettingsForm({
   securityConfig,
   initialBackups,
   initialAuditLogs = [],
+  currentRole,
 }: SettingsFormProps) {
   const router = useRouter();
+
+  const isAdmin = currentRole === 'admin_doctor';
+  const [isElevateModalOpen, setIsElevateModalOpen] = useState(false);
+  const [elevateCred, setElevateCred] = useState("");
+  const [isElevatingRole, startElevateRoleTransition] = useTransition();
+
+  const handleElevateInForm = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!elevateCred.trim()) return;
+
+    startElevateRoleTransition(async () => {
+      const res = await elevateToAdminDoctorAction(elevateCred);
+      if (res.success) {
+        toast.show({
+          title: "Authority Granted",
+          description: "Elevated to Admin Doctor (CMO) session. Hospital details modification unlocked.",
+          type: "success",
+        });
+        setIsElevateModalOpen(false);
+        setElevateCred("");
+        window.location.reload();
+      } else {
+        toast.show({
+          title: "Elevation Denied",
+          description: res.error || "Invalid Doctor Master PIN or Admin Password.",
+          type: "error",
+        });
+      }
+    });
+  };
 
   // Controlled Profile State
   const [profile, setProfile] = useState({
@@ -112,7 +153,7 @@ export default function SettingsForm({
     }
     setIsRestoring(true);
     try {
-      const res = await restoreLocalDatabaseSnapshotAction(filename);
+      const res = await restoreLocalDatabaseSnapshotAction(filename, stepUpMfa.trim());
       if (res.success) {
         toast.show({
           title: "Database Restored!",
@@ -260,6 +301,7 @@ export default function SettingsForm({
   const [minPinLength, setMinPinLength] = useState<number>(securityConfig.minPinLength ?? 4);
   const [enforceComplexity, setEnforceComplexity] = useState<boolean>(Boolean(securityConfig.enforceComplexity));
   const [mfaEnabled, setMfaEnabled] = useState<boolean>(Boolean(securityConfig.mfaEnabled));
+  const [stepUpMfa, setStepUpMfa] = useState("");
   const [isMfaModalOpen, setIsMfaModalOpen] = useState(false);
   const [isSavingSecurity, startSecurityTransition] = useTransition();
 
@@ -407,7 +449,8 @@ export default function SettingsForm({
         rbacEnabled,
         rotationDays,
         minPinLength,
-        enforceComplexity
+        enforceComplexity,
+        stepUpMfa.trim()
       );
       if (res.success) {
         toast.show({
@@ -452,7 +495,7 @@ export default function SettingsForm({
 
   function handleExportAuditLogs() {
     startAuditExportTransition(async () => {
-      const res = await exportAuditLogsCsvAction();
+      const res = await exportAuditLogsCsvAction(stepUpMfa.trim());
       if (res.success && res.csv) {
         const blob = new Blob([res.csv], { type: "text/csv;charset=utf-8;" });
         const url = URL.createObjectURL(blob);
@@ -480,7 +523,7 @@ export default function SettingsForm({
 
   function handleCreateSnapshot() {
     startBackupTransition(async () => {
-      const res = await createManualBackupSnapshot();
+      const res = await createManualBackupSnapshot(stepUpMfa.trim());
       if (res.success) {
         toast.show({
           title: "Database Backup Created",
@@ -587,9 +630,39 @@ export default function SettingsForm({
             </div>
 
             <div className="space-y-4 pt-2">
-              <div className="flex items-center gap-2 pb-1 border-b text-sm font-semibold text-slate-700">
-                <Building className="w-4 h-4 text-blue-600" /> Clinic Details
+              <div className="flex items-center justify-between pb-1 border-b text-sm font-semibold text-slate-700">
+                <div className="flex items-center gap-2">
+                  <Building className="w-4 h-4 text-blue-600" /> Clinic & Hospital Details
+                </div>
+                {!isAdmin && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsElevateModalOpen(true)}
+                    className="text-xs h-7 gap-1 border-amber-300 text-amber-800 hover:bg-amber-50"
+                  >
+                    <KeyRound className="w-3 h-3 text-amber-600" /> Unlock Hospital Identity
+                  </Button>
+                )}
               </div>
+
+              {!isAdmin && (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+                    <span>Hospital Legal Name, Tax GST, and Financial UPI settings are protected by Admin Doctor authority.</span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setIsElevateModalOpen(true)}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-7 shrink-0 shadow-2xs"
+                  >
+                    Authenticate as Admin Doctor
+                  </Button>
+                </div>
+              )}
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="clinicName">Clinic / Hospital Name *</Label>
@@ -898,6 +971,22 @@ export default function SettingsForm({
                 </div>
               </div>
             )}
+
+            <div className="space-y-1.5 p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/40">
+              <Label htmlFor="stepUpMfa" className="text-xs font-semibold text-indigo-900">
+                Step-up Authenticator Code
+              </Label>
+              <Input
+                id="stepUpMfa"
+                value={stepUpMfa}
+                onChange={(e) => setStepUpMfa(e.target.value)}
+                placeholder="6-digit code or recovery code (required for sensitive changes)"
+                className="h-9 font-mono"
+              />
+              <p className="text-[11px] text-indigo-800">
+                Required to change security settings, export the audit trail, create snapshots, or restore a database.
+              </p>
+            </div>
 
             <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200">
               <div className="space-y-0.5">
@@ -1648,11 +1737,61 @@ export default function SettingsForm({
         isOpen={isMfaModalOpen}
         onClose={() => setIsMfaModalOpen(false)}
         mfaEnabled={mfaEnabled}
+        pinRequired={Boolean(securityConfig.pinConfigured)}
         onStatusChange={(newStatus) => {
           setMfaEnabled(newStatus);
           router.refresh();
         }}
       />
+
+      {/* Elevate to Admin Doctor Modal for Hospital Details Modification */}
+      <Dialog open={isElevateModalOpen} onOpenChange={setIsElevateModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <form onSubmit={handleElevateInForm}>
+            <DialogHeader>
+              <DialogTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-indigo-600" /> Unlock Chief Medical Officer (Admin Doctor) Authority
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                Enter your Doctor Master PIN or Administrator Password to unlock modification of Hospital Legal Name, Registration Number, UPI VPA, and GST credentials.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="py-4 space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Doctor Master PIN or Admin Password</Label>
+                <Input
+                  type="password"
+                  value={elevateCred}
+                  onChange={(e) => setElevateCred(e.target.value)}
+                  placeholder="Enter Doctor Master PIN or Password"
+                  required
+                  autoFocus
+                  className="h-9 text-xs font-mono"
+                />
+                <p className="text-[11px] text-slate-500">
+                  Accepts your configured consultation desk Doctor PIN (e.g. 1234) or your administrative staff login password.
+                </p>
+              </div>
+            </div>
+
+            <DialogFooter>
+              <DialogClose render={<Button type="button" variant="outline" size="sm" />}>
+                Cancel
+              </DialogClose>
+              <Button
+                type="submit"
+                disabled={isElevatingRole}
+                size="sm"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5"
+              >
+                {isElevatingRole ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
+                Authenticate as Admin Doctor
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

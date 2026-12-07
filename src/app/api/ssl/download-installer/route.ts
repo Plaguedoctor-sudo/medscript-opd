@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getClientIp, checkApkDownloadRateLimit } from '@/lib/rate-limiter';
+import { getClientIp, checkApkDownloadRateLimit, recordApkDownloadAttempt } from '@/lib/rate-limiter';
 import { logAuditEvent } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
@@ -7,14 +7,24 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: NextRequest) {
   const clientIp = await getClientIp();
 
-  const rateLimit = checkApkDownloadRateLimit(clientIp);
+  const rateKey = `ssl-installer:${clientIp}`;
+  const rateLimit = checkApkDownloadRateLimit(rateKey);
   if (!rateLimit.allowed) {
     return new NextResponse('Rate limit exceeded', { status: 429 });
   }
+  recordApkDownloadAttempt(rateKey);
 
   const rawHost = req.headers.get('host') || '';
-  // Sanitize and strictly validate host header to prevent Batch/PowerShell injection (CWE-94 / CWE-116)
-  const hostMatch = rawHost.trim().match(/^[a-zA-Z0-9.-]+(:[0-9]{1,5})?$/);
+  const trimmedHost = rawHost.trim();
+  const hostOnly = trimmedHost.replace(/:\d+$/, '').toLowerCase();
+  const isLocalOrPrivateHost =
+    hostOnly === 'localhost' ||
+    hostOnly === '127.0.0.1' ||
+    hostOnly.endsWith('.local') ||
+    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d+/.test(hostOnly);
+  // Sanitize and restrict host header to local/LAN hosts to prevent external CA phishing & command injection
+  const hostMatch =
+    isLocalOrPrivateHost ? trimmedHost.match(/^[a-zA-Z0-9.-]+(:[0-9]{1,5})?$/) : null;
   const host = hostMatch ? hostMatch[0] : 'localhost:3000';
 
   const scriptContent = `@echo off

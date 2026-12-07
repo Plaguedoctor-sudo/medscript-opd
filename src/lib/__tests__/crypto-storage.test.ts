@@ -31,6 +31,7 @@ import {
   decryptPhi,
   encryptPhiV2,
   deriveKeyHkdf,
+  zeroizePhiKeyMaterial,
   validateCredentialPolicy,
 } from '../crypto-storage';
 
@@ -59,6 +60,33 @@ describe('Cryptographic Storage & PHI Protection', () => {
     expect(encryptPhi('')).toBe('');
     expect(decryptPhi('')).toBe('');
     expect(decryptPhi('plaintext legacy data')).toBe('plaintext legacy data');
+  });
+
+  it('zeroizes derived key material and registers the shutdown hook', () => {
+    const key = deriveKeyHkdf('zeroize-test-secret', 'zeroize-salt', 'zeroize-info');
+    const wiped = zeroizePhiKeyMaterial();
+
+    expect(wiped).toBeGreaterThan(0);
+    expect(key).toEqual(Buffer.alloc(key.length));
+    const source = require('fs').readFileSync(
+      require('path').join(process.cwd(), 'src/lib/crypto-storage.ts'),
+      'utf8'
+    );
+    expect(source).toContain("process.once('exit'");
+  });
+
+  it('fails closed on malformed encrypted envelopes', () => {
+    for (const envelope of [
+      'enc:v1:bad',
+      'enc:v2:bad',
+      'enc:v3:bad',
+      'enc:v4:bad',
+      'enc:v4:v1:bad',
+    ]) {
+      expect(decryptPhi(envelope, 'test-secret-abcdefghijklmnopqrstuvwxyz')).toContain(
+        'Decryption Failed'
+      );
+    }
   });
 
   it('supports high-assurance enc:v2 format with RFC 5869 HKDF key derivation', () => {

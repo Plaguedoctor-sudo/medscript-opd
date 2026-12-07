@@ -273,10 +273,10 @@ export function BillingDashboard({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2.5">
-            <div className="p-2 bg-emerald-600 text-white rounded-lg shadow-sm">
+            <div className="p-2 bg-gradient-to-br from-[#0b3c5d] to-[#0e7490] text-white rounded-lg shadow-sm">
               <Receipt className="w-5 h-5" />
             </div>
-            OPD Billing & Invoices
+            OPD Billing &amp; Invoices
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Clinical billing, cash receipts, procedure fees, and payment tracking.
@@ -291,7 +291,7 @@ export function BillingDashboard({
               setPrescriptionId(null);
               setIsCreateOpen(true);
             }}
-            className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
+            className="gap-2 bg-gradient-to-r from-[#0b3c5d] to-[#0e7490] hover:brightness-110 text-white shadow-2xs"
           >
             <PlusCircle className="w-4 h-4" />
             New OPD Bill / Receipt
@@ -301,16 +301,16 @@ export function BillingDashboard({
 
       {/* Metrics Stat Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card className="bg-white border-slate-200 shadow-2xs">
+        <Card className="bg-gradient-to-br from-sky-100/90 via-sky-50/70 to-white ring-sky-200/80 shadow-2xs">
           <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center justify-between">
+            <CardTitle className="text-xs font-semibold text-sky-800 uppercase tracking-wider flex items-center justify-between">
               Total Billed
-              <TrendingUp className="w-4 h-4 text-slate-400" />
+              <TrendingUp className="w-4 h-4 text-sky-600" />
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0 flex items-baseline justify-between">
             <div>
-              <div className="text-2xl font-extrabold text-slate-900">
+              <div className="text-2xl font-bold text-slate-900">
                 ₹{summary.totalBilled.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
               <p className="text-[11px] text-slate-500 mt-1">
@@ -320,53 +320,53 @@ export function BillingDashboard({
           </CardContent>
         </Card>
 
-        <Card className="bg-emerald-50/50 border-emerald-200/60 shadow-2xs">
+        <Card className="bg-gradient-to-br from-emerald-100/90 via-emerald-50/70 to-white ring-emerald-200/80 shadow-2xs">
           <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-xs font-semibold text-emerald-700 uppercase tracking-wider flex items-center justify-between">
+            <CardTitle className="text-xs font-semibold text-emerald-800 uppercase tracking-wider flex items-center justify-between">
               Total Collected
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-700" />
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0 flex items-baseline justify-between">
             <div>
-              <div className="text-2xl font-extrabold text-emerald-800">
+              <div className="text-2xl font-bold text-emerald-800">
                 ₹{summary.totalCollected.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
-              <p className="text-[11px] text-emerald-600 mt-1">Paid & settled revenue</p>
+              <p className="text-[11px] text-slate-500 mt-1">Paid &amp; settled revenue</p>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="bg-amber-50/50 border-amber-200/60 shadow-2xs">
+        <Card className="bg-gradient-to-br from-amber-100/90 via-amber-50/70 to-white ring-amber-200/80 shadow-2xs">
           <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-xs font-semibold text-amber-700 uppercase tracking-wider flex items-center justify-between">
+            <CardTitle className="text-xs font-semibold text-amber-800 uppercase tracking-wider flex items-center justify-between">
               Pending Dues
-              <Clock className="w-4 h-4 text-amber-600" />
+              <Clock className="w-4 h-4 text-amber-700" />
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0 flex items-baseline justify-between">
             <div>
-              <div className="text-2xl font-extrabold text-amber-800">
+              <div className="text-2xl font-bold text-amber-800">
                 ₹{summary.totalPending.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
-              <p className="text-[11px] text-amber-600 mt-1">Unsettled patient balances</p>
+              <p className="text-[11px] text-slate-500 mt-1">Unsettled patient balances</p>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="bg-blue-50/50 border-blue-200/60 shadow-2xs">
+        <Card className="bg-gradient-to-br from-violet-100/90 via-violet-50/70 to-white ring-violet-200/80 shadow-2xs">
           <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-xs font-semibold text-blue-700 uppercase tracking-wider flex items-center justify-between">
+            <CardTitle className="text-xs font-semibold text-violet-800 uppercase tracking-wider flex items-center justify-between">
               Today&apos;s OPD Revenue
-              <DollarSign className="w-4 h-4 text-blue-600" />
+              <DollarSign className="w-4 h-4 text-violet-600" />
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0 flex items-baseline justify-between">
             <div>
-              <div className="text-2xl font-extrabold text-blue-800">
+              <div className="text-2xl font-bold text-slate-900">
                 ₹{summary.todayBilled.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
-              <p className="text-[11px] text-blue-600 mt-1">Generated during today&apos;s clinic hours</p>
+              <p className="text-[11px] text-slate-500 mt-1">Generated during today&apos;s clinic hours</p>
             </div>
           </CardContent>
         </Card>

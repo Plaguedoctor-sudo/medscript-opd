@@ -5,6 +5,7 @@ import { requirePermission, getCurrentUser } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
 import { encryptPhiV2 } from '@/lib/crypto-storage';
 import { revalidatePath } from 'next/cache';
+import { assertClinicalMutationsAllowed } from '@/lib/lockdown-guard';
 
 export interface RegisterPatientInput {
   name: string;
@@ -30,6 +31,7 @@ export async function registerPatientAction(
   input: RegisterPatientInput
 ): Promise<RegisterPatientResult> {
   const role = await requirePermission('patient:register', '/patients');
+  assertClinicalMutationsAllowed();
   const user = await getCurrentUser();
 
   const { name, age, gender, phone, bloodGroup, allergies, abhaId } = input;

@@ -37,7 +37,7 @@ import { PatientParameterTrends } from "./PatientParameterTrends";
 import { AdmitPatientModal } from "@/app/ipd/AdmitPatientModal";
 import { LabEntryModal } from "@/app/labs/LabEntryModal";
 import { formatDate } from "@/lib/utils";
-import { requirePermission, getSecurityConfig, getCurrentUserRole, getCurrentUser, canDo } from "@/lib/auth";
+import { requirePermission, getSecurityConfig, getCurrentUser, canDo } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { LockDeskButton } from "@/components/LockDeskButton";
 import { PrivacyShield } from "@/components/PrivacyShield";
@@ -108,8 +108,8 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
   const typedCertificates = (patientCertificatesData || []) as MedicalCertificate[];
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-12">
-      <nav className="bg-white border-b shadow-sm sticky top-0 z-10">
+    <div className="min-h-screen bg-background pb-12">
+      <nav className="bg-card border-b border-border shadow-2xs sticky top-0 z-10">
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href="/patients">
@@ -145,6 +145,16 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
               }
             />
             <PatientCertificatesButton patient={typedPatient} settings={clinicSettingsData} />
+            <Link href={`/letterhead?patientId=${typedPatient.id}`}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 text-xs text-sky-700 border-sky-200 hover:bg-sky-50"
+                title="Print a letterhead with patient biodata and vitals, then type free text"
+              >
+                <Printer className="w-3.5 h-3.5 text-sky-600" /> Letterhead
+              </Button>
+            </Link>
             {(role === 'admin_doctor' || role === 'doctor') && (
               <Link href={`/prescription/new?patientId=${typedPatient.id}`}>
                 <Button size="sm" className="gap-1.5 shadow-xs">
@@ -159,12 +169,12 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
 
       <main className="container mx-auto px-4 py-8 space-y-6 max-w-5xl">
         {/* Patient Info Card */}
-        <Card className="overflow-hidden border-slate-200">
-          <div className="h-2 bg-blue-600" />
+        <Card className="overflow-hidden border-border">
+          <div className="h-1 bg-slate-800" />
           <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 shrink-0">
-                <User className="w-8 h-8" />
+              <div className="w-14 h-14 bg-slate-100 border border-slate-200 rounded-full flex items-center justify-center text-slate-700 shrink-0">
+                <User className="w-7 h-7" />
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2.5">

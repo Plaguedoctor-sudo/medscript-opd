@@ -90,8 +90,8 @@ export default function NewPrescriptionForm({
   const {
     medications,
     setMedications,
-    drugNameInputRefs,
-    pendingFocusIndex,
+    drugNameInputListRef,
+    pendingFocusIndexRef,
     activeSearchIndex,
     setActiveSearchIndex,
     activeGenericSearchIndex,
@@ -328,10 +328,10 @@ export default function NewPrescriptionForm({
       </div>
 
       {/* Active Clinic & Doctor Letterhead Card */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-        <div className="bg-slate-50/90 px-4 py-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="bg-card border border-border rounded-xl shadow-2xs overflow-hidden">
+        <div className="bg-slate-50 px-4 py-2 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 text-slate-700 font-medium">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
+            <span className="w-2 h-2 rounded-full bg-emerald-600 inline-block"></span>
             <span>Active Prescription Letterhead</span>
             {doctorSettings?.clinicName && (
               <span className="text-slate-400 font-normal hidden sm:inline">| {doctorSettings.clinicName}</span>
@@ -339,14 +339,14 @@ export default function NewPrescriptionForm({
           </div>
           <Link
             href="/settings"
-            className="text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1 font-medium"
+            className="text-slate-600 hover:text-slate-900 hover:underline flex items-center gap-1 font-medium"
           >
             <span>Edit Header &amp; Branding</span>
             <ExternalLink className="w-3 h-3" />
           </Link>
         </div>
 
-        <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-5 bg-gradient-to-r from-blue-50/30 via-white to-slate-50/40">
+        <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-5 bg-white">
           <div className="flex items-center gap-3.5 min-w-0">
             {doctorSettings?.logoUrl ? (
               <div className="w-12 h-12 rounded-lg border border-slate-200 overflow-hidden bg-white shrink-0 flex items-center justify-center p-1">
@@ -357,7 +357,7 @@ export default function NewPrescriptionForm({
                 />
               </div>
             ) : (
-              <div className="w-12 h-12 rounded-lg bg-blue-100/70 border border-blue-200 flex items-center justify-center text-blue-700 shrink-0 shadow-2xs">
+              <div className="w-12 h-12 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
                 <Building className="w-6 h-6" />
               </div>
             )}
@@ -471,8 +471,8 @@ export default function NewPrescriptionForm({
         setLibrarySearchQuery={setLibrarySearchQuery}
         setIsLibraryModalOpen={setIsLibraryModalOpen}
         setIsTemplatesModalOpen={setIsTemplatesModalOpen}
-        drugNameInputRefs={drugNameInputRefs}
-        pendingFocusIndex={pendingFocusIndex}
+        drugNameInputListRef={drugNameInputListRef}
+        pendingFocusIndexRef={pendingFocusIndexRef}
       />
 
       {/* 6. Investigations, Dietary Advice & Follow-up */}
@@ -495,14 +495,14 @@ export default function NewPrescriptionForm({
           data-action="view"
           size="lg"
           variant="outline"
-          className="flex-1 h-12 text-sm sm:text-base font-semibold border-blue-400 text-blue-700 hover:bg-blue-50 cursor-pointer"
+          className="flex-1 h-12 text-sm sm:text-base font-semibold border-slate-300 text-slate-800 hover:bg-slate-100 cursor-pointer"
           disabled={isSubmitting}
           onClick={() => {
             saveActionRef.current = 'view';
             setPostSaveAction('view');
           }}
         >
-          <FileText className="w-5 h-5 mr-2 text-blue-600" />
+          <FileText className="w-5 h-5 mr-2 text-slate-600" />
           {isSubmitting && postSaveAction === 'view' ? "Saving..." : isEditMode ? "Save Changes & View Rx" : "Save & View Rx"}
         </Button>
 
@@ -510,7 +510,7 @@ export default function NewPrescriptionForm({
           type="submit"
           data-action="print"
           size="lg"
-          className="flex-1 h-12 text-sm sm:text-base font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-md cursor-pointer"
+          className="flex-1 h-12 text-sm sm:text-base font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-2xs cursor-pointer"
           disabled={isSubmitting}
           onClick={() => {
             saveActionRef.current = 'print';
@@ -526,7 +526,7 @@ export default function NewPrescriptionForm({
           data-action="whatsapp"
           size="lg"
           variant="secondary"
-          className="flex-1 h-12 text-sm sm:text-base font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer"
+          className="flex-1 h-12 text-sm sm:text-base font-semibold bg-emerald-700 hover:bg-emerald-800 text-white shadow-2xs cursor-pointer"
           disabled={isSubmitting}
           onClick={() => {
             saveActionRef.current = 'whatsapp';
@@ -608,11 +608,20 @@ export default function NewPrescriptionForm({
             <option key={`brand-${d.id}-${b}`} value={b} label={`${b} (Generic: ${d.genericName})`} />
           ))
         )}
+        {DRUG_LIBRARY.flatMap((d) =>
+          (d.genericDrugNames ?? []).map((gSku) => (
+            <option key={`gsku-${d.id}-${gSku}`} value={gSku} label={`${gSku} — ${d.category}`} />
+          ))
+        )}
       </datalist>
 
       <datalist id="generic-molecules-list">
         {DRUG_LIBRARY.map((d) => (
-          <option key={`gmol-${d.id}`} value={d.genericName} label={`${d.genericName} (${d.brandNames.join(", ")})`} />
+          <option
+            key={`gmol-${d.id}`}
+            value={d.genericName}
+            label={`${d.genericName} (${d.brandNames.join(", ")} | ${(d.genericManufacturers ?? []).slice(0, 3).join(", ")})`}
+          />
         ))}
       </datalist>
 

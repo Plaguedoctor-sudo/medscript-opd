@@ -241,6 +241,9 @@ export async function addOrUpdateCamera(
         status: 'SUCCESS',
       });
     } else {
+      if (/^simulated:/i.test(input.streamUrl.trim()) || !input.streamUrl.trim()) {
+        return { success: false, error: 'Simulated or empty camera streams are not permitted.' };
+      }
       const res = sqlite
         .prepare(`
           INSERT INTO hospital_cctv_cameras (

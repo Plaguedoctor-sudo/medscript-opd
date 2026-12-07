@@ -4,6 +4,7 @@ import * as schema from './schema';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
+import { ensureFeeMaster } from '../lib/fee-master';
 
 const dbPath = process.env.DATABASE_PATH || path.resolve(process.cwd(), 'sqlite.db');
 export const sqlite = new Database(dbPath, { timeout: 10000 });
@@ -132,6 +133,12 @@ sqlite.exec(`
     pin_hash TEXT,
     security_enabled INTEGER DEFAULT 0,
     auto_lock_minutes INTEGER DEFAULT 15
+  );
+
+  CREATE TABLE IF NOT EXISTS session_activity (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER,
+    last_activity INTEGER NOT NULL
   );
 
   CREATE TABLE IF NOT EXISTS audit_logs (
@@ -641,7 +648,7 @@ sqlite.exec(`
     name TEXT NOT NULL,
     zone TEXT NOT NULL,
     location TEXT,
-    stream_url TEXT NOT NULL DEFAULT 'simulated:icu',
+    stream_url TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'ONLINE',
     resolution TEXT NOT NULL DEFAULT '1080p',
     fps INTEGER NOT NULL DEFAULT 25,
@@ -1219,7 +1226,7 @@ try {
 // Auto-seed default hospital CCTV cameras if table is empty
 try {
   const cameraCount = sqlite.prepare('SELECT COUNT(*) as count FROM hospital_cctv_cameras').get() as { count: number } | undefined;
-  if (!cameraCount || cameraCount.count === 0) {
+  if ((!cameraCount || cameraCount.count === 0) && process.env.MEDSCRIPT_ALLOW_SIMULATED_CCTV === 'true') {
     const insertCamera = sqlite.prepare(`
       INSERT INTO hospital_cctv_cameras (name, zone, location, stream_url, status, resolution, fps, has_ptz, privacy_masking, motion_detection_enabled, ip_address, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1359,6 +1366,24 @@ try {
 } catch {
   // Column already exists
 }
+// Server-authoritative pending TOTP enrollment state (short-lived, session-bound).
+try {
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS mfa_enrollments (
+      token_hash TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      session_hash TEXT NOT NULL,
+      secret TEXT NOT NULL,
+      backup_codes TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      locked_until INTEGER NOT NULL DEFAULT 0
+    );
+  `);
+} catch {
+  // Table already exists / handled at bootstrap
+}
 try {
   sqlite.exec('ALTER TABLE clinic_settings ADD COLUMN pin_updated_at INTEGER;');
 } catch {
@@ -1494,6 +1519,38 @@ try {
 } catch {
   // Column already exists
 }
+
+try {
+  const citadelCols = sqlite.prepare('PRAGMA table_info(clinic_settings)').all() as Array<{ name: string }>;
+  if (!citadelCols.some((column) => column.name === 'citadel_active')) {
+    sqlite.exec('ALTER TABLE clinic_settings ADD COLUMN citadel_active INTEGER DEFAULT 0');
+  }
+  if (!citadelCols.some((column) => column.name === 'citadel_reason')) {
+    sqlite.exec('ALTER TABLE clinic_settings ADD COLUMN citadel_reason TEXT');
+  }
+} catch {}
+
+try {
+  const settingsCols = sqlite.prepare('PRAGMA table_info(clinic_settings)').all() as Array<{ name: string }>;
+  if (!settingsCols.some((column) => column.name === 'deception_expires_at')) {
+    sqlite.exec('ALTER TABLE clinic_settings ADD COLUMN deception_expires_at INTEGER');
+  }
+} catch {}
+
+// Approved, versioned fee master for clinical billing (replaces simulated price lookup)
+try {
+  ensureFeeMaster(sqlite);
+} catch (error) {
+  console.error('Failed to initialise approved fee master:', error);
+}
+
+// Alert deduplication key: distinct incidents sharing a title must not be suppressed
+try {
+  const alertColumns = sqlite.prepare('PRAGMA table_info(security_alerts)').all() as Array<{ name: string }>;
+  if (!alertColumns.some((column) => column.name === 'dedup_key')) {
+    sqlite.exec('ALTER TABLE security_alerts ADD COLUMN dedup_key TEXT');
+  }
+} catch {}
 
 // MITRE T1070: Engine-Level WORM (Write-Once-Read-Many) Immutability Triggers
 try {

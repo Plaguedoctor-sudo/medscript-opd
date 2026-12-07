@@ -41,15 +41,15 @@ export function DrugFormularyModal({
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95">
         {/* Modal Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-xs">
+            <div className="w-9 h-9 rounded-lg bg-slate-800 border border-slate-700 text-white flex items-center justify-center shadow-xs">
               <Pill className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-slate-900">OPD Clinical Drug Library &amp; Formulary</h3>
-              <p className="text-xs text-slate-500">
-                Search by generic or brand name. 1-click &quot;+ Add to Prescription&quot; to auto-fill schedules.
+              <h3 className="text-lg font-bold text-white">Clinical Drug Library, Brands &amp; Generic Manufacturers</h3>
+              <p className="text-xs text-slate-300">
+                Search across all medical specialties by brand name, generic molecule, generic manufacturer (Cipla, Sun Pharma, Jan Aushadhi), or form.
               </p>
             </div>
           </div>
@@ -58,7 +58,7 @@ export function DrugFormularyModal({
             variant="ghost"
             size="icon"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700"
+            className="text-slate-300 hover:text-white hover:bg-slate-800"
           >
             <X className="w-5 h-5" />
           </Button>
@@ -71,7 +71,7 @@ export function DrugFormularyModal({
             <Input
               value={librarySearchQuery}
               onChange={(e) => setLibrarySearchQuery(e.target.value)}
-              placeholder="Search medications (e.g. Paracetamol, Dolo, Augmentin, Pantocid, Telma, Metformin)..."
+              placeholder="Search drug, brand, generic molecule, manufacturer, or specialty (e.g. Dolo, Escitalopram, Cipla, Thyronorm, Urimax, Jan Aushadhi)..."
               className="pl-9 h-10 text-sm bg-slate-50 focus:bg-white"
               autoFocus
             />
@@ -93,10 +93,10 @@ export function DrugFormularyModal({
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-3 py-1 rounded-full whitespace-nowrap transition-colors font-medium ${
+                className={`px-3 py-1 rounded-full whitespace-nowrap transition-colors font-medium cursor-pointer ${
                   selectedCategory === cat
-                    ? "bg-blue-600 text-white shadow-2xs"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    ? "bg-slate-900 text-white shadow-2xs"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 }`}
               >
                 {cat}
@@ -111,22 +111,22 @@ export function DrugFormularyModal({
             <div className="text-center py-12 text-slate-400">
               <Pill className="w-8 h-8 mx-auto mb-2 opacity-50" />
               <p className="font-semibold text-sm">No drugs found matching &ldquo;{librarySearchQuery}&rdquo;</p>
-              <p className="text-xs mt-1">Try another search term or browse different categories above.</p>
+              <p className="text-xs mt-1">Try another search term or browse different specialties above.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {results.map((drug) => (
                 <div
                   key={drug.id}
-                  className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-2xs hover:border-blue-300 transition-all flex flex-col justify-between gap-3"
+                  className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-2xs hover:border-slate-400 transition-all flex flex-col justify-between gap-3"
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <h4 className="font-bold text-slate-900 text-sm">{drug.name}</h4>
-                        <p className="text-xs text-slate-500 font-medium">{drug.genericName}</p>
+                        <p className="text-xs text-slate-600 font-mono uppercase">{drug.genericName}</p>
                       </div>
-                      <span className="text-[10px] bg-blue-50 text-blue-700 font-semibold px-2 py-0.5 rounded border border-blue-200 shrink-0">
+                      <span className="text-[10px] bg-slate-100 text-slate-700 font-semibold px-2 py-0.5 rounded border border-slate-200 shrink-0">
                         {drug.category}
                       </span>
                     </div>
@@ -134,21 +134,51 @@ export function DrugFormularyModal({
                     {drug.brandNames.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1 text-[11px]">
                         <span className="font-medium text-slate-500">Brands:</span>
-                        {drug.brandNames.map((b) => (
+                        {drug.brandNames.map((b) => {
+                          const mfr = drug.brandManufacturers?.[b];
+                          return (
+                            <button
+                              key={b}
+                              type="button"
+                              onClick={() => {
+                                onAddDrug(drug, b);
+                                onClose();
+                              }}
+                              className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 hover:bg-slate-800 hover:text-white font-bold text-[10px] border border-blue-200 transition-colors cursor-pointer"
+                              title={mfr ? `Add as ${b} (${mfr})` : `Add as ${b}`}
+                            >
+                              + {b}{mfr ? ` · ${mfr}` : ""}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {drug.genericDrugNames && drug.genericDrugNames.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                        <span className="font-medium text-slate-500">Generic Mfg:</span>
+                        {drug.genericDrugNames.slice(0, 2).map((genSku) => (
                           <button
-                            key={b}
+                            key={genSku}
                             type="button"
                             onClick={() => {
-                              onAddDrug(drug, b);
+                              onAddDrug(drug, genSku);
                               onClose();
                             }}
-                            className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-[10px] border border-blue-200 transition-colors cursor-pointer"
-                            title={`Add as ${b}`}
+                            className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 hover:bg-emerald-700 hover:text-white font-semibold border border-emerald-200 transition-colors cursor-pointer"
+                            title={`Add generic formulation: ${genSku}`}
                           >
-                            + {b}
+                            + {genSku}
                           </button>
                         ))}
                       </div>
+                    )}
+
+                    {drug.genericManufacturers && drug.genericManufacturers.length > 0 && (
+                      <p className="text-[10px] text-slate-500">
+                        <span className="font-semibold text-slate-600">Manufacturers:</span>{" "}
+                        {drug.genericManufacturers.join(", ")}
+                      </p>
                     )}
 
                     <div className="flex flex-wrap gap-1 text-[11px] pt-1">
@@ -174,7 +204,7 @@ export function DrugFormularyModal({
                   </div>
 
                   <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                    <span className="text-[10px] text-blue-700 font-semibold bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                    <span className="text-[10px] text-slate-700 font-semibold bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                       {FORM_PREFIX_MAP[drug.form] || "Tab."} {drug.form}
                     </span>
                     <Button
@@ -184,7 +214,7 @@ export function DrugFormularyModal({
                         onAddDrug(drug);
                         onClose();
                       }}
-                      className="h-7 text-xs bg-blue-600 hover:bg-blue-700 text-white gap-1 shadow-2xs font-semibold"
+                      className="h-7 text-xs bg-slate-900 hover:bg-slate-800 text-white gap-1 shadow-2xs font-semibold cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" /> Add to Rx
                     </Button>

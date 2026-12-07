@@ -35,6 +35,10 @@ export interface BrandSearchResult {
   category: string;
   dosageForm: string;
   strength: string;
+  brandManufacturer?: string;
+  genericManufacturers?: string[];
+  genericDrugNames?: string[];
+  brandManufacturers?: Record<string, string>;
   exactBrandStock: InStockBatch[];
   totalExactBrandStock: number;
   genericEquivalentsStock: InStockBatch[];
@@ -51,6 +55,9 @@ export interface GenericSearchResult {
   dosageForm: string;
   strength: string;
   knownBrands: string[];
+  genericManufacturers?: string[];
+  genericDrugNames?: string[];
+  brandManufacturers?: Record<string, string>;
   inStockBrands: {
     brandName: string;
     totalStock: number;
@@ -117,14 +124,19 @@ export function searchBrandWithGenericInterchangeability(query: string): BrandSe
   if (!clean) return [];
   const normQuery = normalizeName(clean);
 
-  // 1. Find matching brands in DRUG_LIBRARY
+  // 1. Find matching brands, generic SKUs, or manufacturers in DRUG_LIBRARY
   const matchedDrugs: { drug: DrugItem; matchedBrand: string }[] = [];
   for (const item of DRUG_LIBRARY) {
-    for (const b of item.brandNames) {
-      if (normalizeName(b).includes(normQuery) || normQuery.includes(normalizeName(b))) {
-        matchedDrugs.push({ drug: item, matchedBrand: b });
-        break;
-      }
+    const matchedBrand =
+      item.brandNames.find(
+        (b) => normalizeName(b).includes(normQuery) || normQuery.includes(normalizeName(b))
+      ) ||
+      (item.genericDrugNames ?? []).find(
+        (g) => normalizeName(g).includes(normQuery) || normQuery.includes(normalizeName(g))
+      );
+
+    if (matchedBrand) {
+      matchedDrugs.push({ drug: item, matchedBrand });
     }
   }
 
@@ -215,6 +227,10 @@ export function searchBrandWithGenericInterchangeability(query: string): BrandSe
       category: drug.category,
       dosageForm: drug.form,
       strength: drug.defaultStrength,
+      brandManufacturer: drug.brandManufacturers?.[matchedBrand],
+      genericManufacturers: drug.genericManufacturers ?? [],
+      genericDrugNames: drug.genericDrugNames ?? [],
+      brandManufacturers: drug.brandManufacturers ?? {},
       exactBrandStock,
       totalExactBrandStock: totalExact,
       genericEquivalentsStock,
@@ -280,11 +296,13 @@ export function searchGenericWithBrandAvailability(query: string): GenericSearch
   if (!clean) return [];
   const normQuery = normalizeName(clean);
 
-  // Match from DRUG_LIBRARY
+  // Match from DRUG_LIBRARY across generic name, drug name, generic SKUs, and generic manufacturers
   const matchedGenerics: DrugItem[] = DRUG_LIBRARY.filter((d) => {
     const g = normalizeName(d.genericName);
     const n = normalizeName(d.name);
-    return g.includes(normQuery) || n.includes(normQuery);
+    const skuMatch = (d.genericDrugNames ?? []).some((s) => normalizeName(s).includes(normQuery));
+    const mfrMatch = (d.genericManufacturers ?? []).some((m) => normalizeName(m).includes(normQuery));
+    return g.includes(normQuery) || n.includes(normQuery) || skuMatch || mfrMatch;
   });
 
   const results: GenericSearchResult[] = [];
@@ -349,6 +367,9 @@ export function searchGenericWithBrandAvailability(query: string): GenericSearch
       dosageForm: drug.form,
       strength: drug.defaultStrength,
       knownBrands: drug.brandNames,
+      genericManufacturers: drug.genericManufacturers ?? [],
+      genericDrugNames: drug.genericDrugNames ?? [],
+      brandManufacturers: drug.brandManufacturers ?? {},
       inStockBrands,
       inStockGenerics,
       totalStockAvailable: totalStock,

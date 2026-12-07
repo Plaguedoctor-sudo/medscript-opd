@@ -2,24 +2,38 @@ import { describe, it, expect } from 'vitest';
 import {
   DRUG_LIBRARY,
   DRUG_CATEGORIES,
+  PHARMACEUTICAL_MANUFACTURERS,
   searchDrugs,
   searchBrandsByGeneric,
+  searchDrugsByManufacturer,
   getGenericToBrandMap,
+  getGenericManufacturerMap,
   getBrandToGenericMap,
 } from '../drug-library';
 
 describe('Comprehensive Drug, IV Fluid, & Surgical Formulary with Bidirectional Search', () => {
-  it('contains comprehensive coverage across all clinical drug, infusion, and surgical categories', () => {
-    expect(DRUG_LIBRARY.length).toBeGreaterThanOrEqual(250);
+  it('contains comprehensive coverage across all medical specialties and unique IDs', () => {
+    expect(DRUG_LIBRARY.length).toBeGreaterThanOrEqual(350);
+    expect(PHARMACEUTICAL_MANUFACTURERS.length).toBeGreaterThanOrEqual(30);
 
+    // Every single ID must be unique
+    const ids = DRUG_LIBRARY.map((d) => d.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    // Every non-"All" category in DRUG_CATEGORIES should be represented cleanly
     const categoriesInUse = new Set(DRUG_LIBRARY.map((d) => d.category));
-    expect(categoriesInUse.has('IV Fluids & Electrolytes')).toBe(true);
-    expect(categoriesInUse.has('Surgical Instruments & Sets')).toBe(true);
-    expect(categoriesInUse.has('Catheters, Tubes & Drainage')).toBe(true);
-    expect(categoriesInUse.has('Antibiotics')).toBe(true);
-    expect(categoriesInUse.has('Pain & Fever')).toBe(true);
-    expect(categoriesInUse.has('Cardio & BP')).toBe(true);
-    expect(categoriesInUse.has('Diabetes')).toBe(true);
+    for (const cat of DRUG_CATEGORIES) {
+      if (cat === 'All') continue;
+      expect(categoriesInUse.has(cat)).toBe(true);
+    }
+
+    // Every item must carry generic molecule, brand names, generic manufacturers, and generic SKUs
+    for (const item of DRUG_LIBRARY) {
+      expect(item.genericName.trim().length).toBeGreaterThan(0);
+      expect(item.brandNames.length).toBeGreaterThan(0);
+      expect(item.genericManufacturers?.length ?? 0).toBeGreaterThan(0);
+      expect(item.genericDrugNames?.length ?? 0).toBeGreaterThan(0);
+    }
   });
 
   describe('Bidirectional Search: Generic Query Surfaces Associated Commercial Brands', () => {
@@ -196,6 +210,37 @@ describe('Comprehensive Drug, IV Fluid, & Surgical Formulary with Bidirectional 
 
       expect(reverseMap['MONOCEF 1G']).toBeDefined();
       expect(reverseMap['MONOCEF 1G'].genericName).toContain('CEFTRIAXONE');
+      expect(reverseMap['DOLO 650'].manufacturer).toBe('Micro Labs');
+      expect(reverseMap['AUGMENTIN 625 DUO'].manufacturer).toBe('GSK');
+    });
+
+    it('surfaces drugs across all medical specialties and generic manufacturers', () => {
+      // Psychiatry & Neurology
+      const esc = searchDrugs('escitalopram');
+      expect(esc.some((d) => d.brandNames.includes('Nexito 10'))).toBe(true);
+      expect(searchDrugs('levera').some((d) => d.genericName === 'LEVETIRACETAM')).toBe(true);
+
+      // OB/GYN & Pediatrics
+      expect(searchDrugs('duphaston').some((d) => d.genericName === 'DYDROGESTERONE')).toBe(true);
+      expect(searchDrugs('pediatrics').length).toBeGreaterThan(5);
+
+      // Endocrinology, Urology, Rheumatology, Oncology, Critical Care & Vaccines
+      expect(searchDrugs('thyronorm').some((d) => d.genericName === 'LEVOTHYROXINE SODIUM')).toBe(true);
+      expect(searchDrugs('urimax').some((d) => d.genericName.includes('TAMSULOSIN'))).toBe(true);
+      expect(searchDrugs('folitrax').some((d) => d.genericName.includes('METHOTREXATE'))).toBe(true);
+      expect(searchDrugs('diprivan').some((d) => d.genericName.includes('PROPOFOL'))).toBe(true);
+      expect(searchDrugs('rabipur').some((d) => d.category === 'Vaccines & Biologicals')).toBe(true);
+
+      // Generic manufacturers & generic manufactured SKUs
+      const ciplaDrugs = searchDrugsByManufacturer('Cipla');
+      expect(ciplaDrugs.length).toBeGreaterThan(20);
+      const janAushadhiDrugs = searchDrugs('Jan Aushadhi');
+      expect(janAushadhiDrugs.length).toBeGreaterThan(50);
+
+      const mfrMap = getGenericManufacturerMap();
+      expect(mfrMap['PARACETAMOL']).toBeDefined();
+      expect(mfrMap['PARACETAMOL'].manufacturers).toContain('Micro Labs');
+      expect(mfrMap['PARACETAMOL'].genericDrugNames.length).toBeGreaterThan(0);
     });
   });
 });

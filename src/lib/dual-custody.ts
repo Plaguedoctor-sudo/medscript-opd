@@ -91,14 +91,27 @@ export function verifySecondaryStaffPin(params: {
         .get() as { doctor_name: string | null; pin_hash: string | null } | undefined;
 
       if (clinic?.pin_hash && verifyPinHash(cleanPin, clinic.pin_hash)) {
-        if (params.excludedUserId !== 1) {
+        const masterAdmin = sqlite
+          .prepare("SELECT id, login_id, name FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1 ORDER BY id ASC LIMIT 1")
+          .get() as { id: number; login_id: string; name: string } | undefined;
+        const excludedStaff = params.excludedUserId
+          ? (sqlite.prepare('SELECT role FROM staff_users WHERE id = ?').get(params.excludedUserId) as { role?: string } | undefined)
+          : undefined;
+        const masterAdminId = masterAdmin?.id ?? 1;
+        const isSelfMasterSignOff =
+          params.excludedUserId !== undefined &&
+          (params.excludedUserId === masterAdminId ||
+            params.excludedUserId === 1 ||
+            excludedStaff?.role === 'admin_doctor');
+
+        if (!isSelfMasterSignOff) {
           return {
             success: true,
             staff: {
-              id: 1,
-              name: clinic.doctor_name || 'Chief Medical Officer',
+              id: masterAdminId,
+              name: masterAdmin?.name || clinic.doctor_name || 'Chief Medical Officer',
               role: 'admin_doctor',
-              loginId: 'admin_doctor',
+              loginId: masterAdmin?.login_id || 'admin_doctor',
             },
           };
         }

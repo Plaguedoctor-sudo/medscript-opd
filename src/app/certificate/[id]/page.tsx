@@ -46,6 +46,7 @@ export default function CertificateViewPage({ params }: CertificatePageProps) {
     isValid: false,
   });
   const [isVerifying, setIsVerifying] = useState(false);
+  const [fallbackRenderTs] = useState(() => Date.now());
 
   useEffect(() => {
     let active = true;
@@ -140,7 +141,7 @@ export default function CertificateViewPage({ params }: CertificatePageProps) {
     );
   }
 
-  const certDate = new Date(certificate.issuedAt || Date.now()).toLocaleDateString('en-IN', {
+  const certDate = new Date(certificate.issuedAt || fallbackRenderTs).toLocaleDateString('en-IN', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -235,7 +236,7 @@ export default function CertificateViewPage({ params }: CertificatePageProps) {
             </h1>
             <p className="text-xs text-slate-600 font-sans">
               {settings?.address || 'Healthcare Facilities & Clinical Diagnostic Center'} &nbsp;|&nbsp; Tel / Contact:{' '}
-              {settings?.contact || '+91-XXXXXXXXXX'}
+              {settings?.contact || 'Contact not configured'}
             </p>
             <div className="pt-1 flex flex-wrap items-center justify-center gap-3 text-xs font-semibold text-slate-700 font-sans">
               <span>{certificate.doctorName}</span>
@@ -412,7 +413,7 @@ export default function CertificateViewPage({ params }: CertificatePageProps) {
               </h1>
               <p className="text-xs text-slate-600 font-sans mt-1">
                 {settings?.address || 'Healthcare Facilities & Clinical Diagnostic Center'} &nbsp;|&nbsp; Tel / Contact:{' '}
-                {settings?.contact || '+91-XXXXXXXXXX'}
+                {settings?.contact || 'Contact not configured'}
               </p>
               <div className="mt-1 flex items-center justify-center gap-3 text-xs font-semibold text-slate-700 font-sans">
                 <span>{certificate.doctorName}</span>

@@ -1,235 +1,472 @@
-'use client'
+'use client';
 
-import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
+import { Document, Page, Text, View, StyleSheet, Image, Font } from '@react-pdf/renderer';
 import { ClinicSettings, SafeClinicSettings, Medication, Patient, Prescription } from '@/types';
+import { formatDigitalSealCode } from '@/lib/seal-formatter';
+import {
+  formatDosageMeaning,
+  parseInvestigationList,
+  PrescriptionCopyType,
+} from '@/lib/prescription-print-helpers';
 
-const styles = StyleSheet.create({
-  page: {
-    padding: 36,
-    fontSize: 9.5,
-    fontFamily: 'Helvetica',
-    color: '#1e293b',
-    lineHeight: 1.4,
-  },
-  header: {
-    borderBottomWidth: 2,
-    borderBottomColor: '#2563eb',
-    borderBottomStyle: 'solid',
-    paddingBottom: 12,
-    marginBottom: 14,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  doctorInfo: {
-    flexDirection: 'column',
-    maxWidth: '45%',
-  },
-  drName: {
-    fontSize: 16,
-    fontFamily: 'Helvetica-Bold',
-    color: '#1e40af',
-    marginBottom: 2,
-  },
-  drQualifications: {
-    fontSize: 10,
-    fontFamily: 'Helvetica-Bold',
-    color: '#334155',
-    marginBottom: 2,
-  },
-  drReg: {
-    fontSize: 8.5,
-    color: '#64748b',
-  },
-  logoContainer: {
-    width: 65,
-    height: 65,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logo: {
-    maxWidth: 60,
-    maxHeight: 60,
-    objectFit: 'contain',
-  },
-  clinicInfo: {
-    textAlign: 'right',
-    maxWidth: '45%',
-  },
-  clinicName: {
-    fontSize: 14,
-    fontFamily: 'Helvetica-Bold',
-    color: '#0f172a',
-    marginBottom: 2,
-  },
-  clinicAddress: {
-    fontSize: 8.5,
-    color: '#475569',
-    marginBottom: 1,
-  },
-  clinicContact: {
-    fontSize: 8.5,
-    color: '#475569',
-  },
-  patientBar: {
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderStyle: 'solid',
-    borderRadius: 4,
-    padding: 8,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  patientBarCol: {
-    flexDirection: 'column',
-    gap: 2,
-  },
-  patientName: {
-    fontSize: 11,
-    fontFamily: 'Helvetica-Bold',
-    color: '#0f172a',
-  },
-  patientMeta: {
-    fontSize: 8.5,
-    color: '#475569',
-  },
-  vitalsBar: {
-    backgroundColor: '#eff6ff',
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-    borderStyle: 'solid',
-    borderRadius: 4,
-    padding: 6,
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginBottom: 12,
-  },
-  vitalItem: {
-    fontSize: 8.5,
-    color: '#1e3a8a',
-  },
-  vitalLabel: {
-    fontFamily: 'Helvetica-Bold',
-  },
-  clinicalSection: {
-    marginBottom: 10,
-  },
-  sectionTitle: {
-    fontSize: 10,
-    fontFamily: 'Helvetica-Bold',
-    color: '#1e40af',
-    marginBottom: 3,
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#cbd5e1',
-    borderBottomStyle: 'solid',
-    paddingBottom: 2,
-  },
-  sectionContent: {
-    fontSize: 9,
-    color: '#334155',
-  },
-  rxHeaderTitle: {
-    fontSize: 13,
-    fontFamily: 'Helvetica-Bold',
-    color: '#1e40af',
-    marginTop: 8,
-    marginBottom: 4,
-  },
-  rxTable: {
-    marginTop: 4,
-    marginBottom: 12,
-  },
-  rxHeaderRow: {
-    flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: '#cbd5e1',
-    borderStyle: 'solid',
-    paddingVertical: 5,
-    paddingHorizontal: 4,
-  },
-  rxHeaderCell: {
-    fontFamily: 'Helvetica-Bold',
-    fontSize: 8.5,
-    color: '#334155',
-  },
-  rxRow: {
-    flexDirection: 'row',
-    paddingVertical: 6,
-    paddingHorizontal: 4,
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#e2e8f0',
-    borderStyle: 'solid',
-  },
-  colNum: { width: '5%' },
-  colMed: { width: '38%' },
-  colStrength: { width: '14%' },
-  colDosage: { width: '15%' },
-  colTiming: { width: '16%' },
-  colDuration: { width: '12%' },
-  medName: {
-    fontFamily: 'Helvetica-Bold',
-    fontSize: 9.5,
-    color: '#0f172a',
-  },
-  twoColSection: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 16,
-    marginTop: 4,
-  },
-  twoColLeft: {
-    flex: 1,
-  },
-  twoColRight: {
-    width: '45%',
-  },
-  signatureContainer: {
-    marginTop: 20,
-    alignItems: 'flex-end',
-  },
-  signatureLine: {
-    width: 140,
-    borderTopWidth: 1,
-    borderTopColor: '#64748b',
-    borderTopStyle: 'solid',
-    marginTop: 40,
-    paddingTop: 4,
-    textAlign: 'center',
-    fontSize: 8.5,
-    fontFamily: 'Helvetica-Bold',
-    color: '#334155',
-  },
-  footer: {
-    position: 'absolute',
-    bottom: 24,
-    left: 36,
-    right: 36,
-    borderTopWidth: 0.5,
-    borderTopColor: '#e2e8f0',
-    borderTopStyle: 'solid',
-    paddingTop: 6,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    fontSize: 7.5,
-    color: '#94a3b8',
-  },
-});
+Font.registerHyphenationCallback((word) => [word]);
 
-interface PrescriptionPDFProps {
+const createStyles = (isA5: boolean) =>
+  StyleSheet.create({
+    page: {
+      paddingTop: isA5 ? 16 : 20,
+      paddingHorizontal: isA5 ? 20 : 30,
+      paddingBottom: isA5 ? 30 : 34,
+      fontSize: isA5 ? 8.5 : 9.5,
+      fontFamily: 'Helvetica',
+      color: '#1e293b',
+      lineHeight: 1.38,
+      backgroundColor: '#ffffff',
+    },
+    accentBand: {
+      flexDirection: 'row',
+      height: isA5 ? 3 : 4,
+      borderRadius: 2,
+      overflow: 'hidden',
+      marginBottom: isA5 ? 6 : 8,
+    },
+    copyBadgeRow: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      marginBottom: isA5 ? 4 : 6,
+    },
+    copyBadge: {
+      fontSize: 7,
+      fontFamily: 'Helvetica-Bold',
+      color: '#0b3c5d',
+      backgroundColor: '#e0f2fe',
+      borderWidth: 0.75,
+      borderColor: '#7dd3fc',
+      borderStyle: 'solid',
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 8,
+      letterSpacing: 0.6,
+    },
+    header: {
+      borderBottomWidth: 1.5,
+      borderBottomColor: '#0e7490',
+      borderBottomStyle: 'solid',
+      paddingBottom: isA5 ? 8 : 11,
+      marginBottom: isA5 ? 6 : 7,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-start',
+      gap: 10,
+    },
+    doctorInfo: {
+      flexDirection: 'column',
+      width: '40%',
+    },
+    drSymbolRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      marginBottom: 2,
+    },
+    drSymbol: {
+      width: isA5 ? 16 : 19,
+      height: isA5 ? 16 : 19,
+      borderRadius: 4,
+      backgroundColor: '#0b3c5d',
+      color: '#ffffff',
+      fontFamily: 'Helvetica-Bold',
+      fontSize: isA5 ? 10 : 12,
+      textAlign: 'center',
+      paddingTop: isA5 ? 2.5 : 3,
+    },
+    drName: {
+      fontSize: isA5 ? 12.5 : 15,
+      fontFamily: 'Helvetica-Bold',
+      color: '#0b3c5d',
+      marginBottom: 2,
+    },
+    drQualifications: {
+      fontSize: isA5 ? 8.5 : 9.5,
+      fontFamily: 'Helvetica-Bold',
+      color: '#0f766e',
+      marginBottom: 2,
+    },
+    drDept: {
+      fontSize: isA5 ? 7.5 : 8,
+      color: '#475569',
+      marginBottom: 2,
+    },
+    drReg: {
+      fontSize: isA5 ? 7.5 : 8.5,
+      color: '#065f46',
+      backgroundColor: '#ecfdf5',
+      borderWidth: 0.6,
+      borderColor: '#a7f3d0',
+      borderRadius: 6,
+      paddingVertical: 1.5,
+      paddingHorizontal: 5,
+      alignSelf: 'flex-start',
+    },
+    logoContainer: {
+      width: isA5 ? 46 : 58,
+      height: isA5 ? 46 : 58,
+      borderRadius: 29,
+      borderWidth: 1.25,
+      borderColor: '#99f6e4',
+      backgroundColor: '#ffffff',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    logo: {
+      maxWidth: isA5 ? 40 : 50,
+      maxHeight: isA5 ? 40 : 50,
+      objectFit: 'contain',
+    },
+    clinicInfo: {
+      textAlign: 'right',
+      width: '48%',
+    },
+    clinicName: {
+      fontSize: isA5 ? 11 : 12.5,
+      fontFamily: 'Helvetica-Bold',
+      color: '#0e7490',
+      marginBottom: 2,
+    },
+    clinicAddress: {
+      fontSize: isA5 ? 7.5 : 8.5,
+      color: '#475569',
+      marginBottom: 1.5,
+    },
+    clinicContact: {
+      fontSize: isA5 ? 7.5 : 8.5,
+      fontFamily: 'Helvetica-Bold',
+      color: '#0b3c5d',
+    },
+    patientBox: {
+      backgroundColor: '#f0f9ff',
+      borderWidth: 0.75,
+      borderColor: '#bae6fd',
+      borderStyle: 'solid',
+      borderLeftWidth: 3,
+      borderLeftColor: '#0e7490',
+      borderRadius: 4,
+      padding: isA5 ? 6 : 8,
+      marginBottom: isA5 ? 5 : 6,
+    },
+    patientTopRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-start',
+      gap: 8,
+    },
+    patientColLeft: {
+      flex: 1,
+      flexDirection: 'column',
+      gap: 2,
+    },
+    patientColRight: {
+      flexDirection: 'column',
+      alignItems: 'flex-end',
+      gap: 2,
+    },
+    patientName: {
+      fontSize: isA5 ? 10 : 11,
+      fontFamily: 'Helvetica-Bold',
+      color: '#0b3c5d',
+    },
+    patientMeta: {
+      fontSize: isA5 ? 7.5 : 8.5,
+      color: '#475569',
+    },
+    patientUhid: {
+      fontSize: isA5 ? 7.8 : 8.6,
+      fontFamily: 'Helvetica-Bold',
+      color: '#0e7490',
+      backgroundColor: '#ffffff',
+      borderWidth: 0.6,
+      borderColor: '#bae6fd',
+      borderRadius: 4,
+      paddingVertical: 1.5,
+      paddingHorizontal: 5,
+    },
+    patientMetaRow2: {
+      marginTop: 5,
+      paddingTop: 4,
+      borderTopWidth: 0.5,
+      borderTopColor: '#bae6fd',
+      borderTopStyle: 'solid',
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 10,
+    },
+    allergyPill: {
+      marginTop: 5,
+      paddingVertical: 3,
+      paddingHorizontal: 6,
+      backgroundColor: '#fff1f2',
+      borderWidth: 0.75,
+      borderColor: '#fecdd3',
+      borderStyle: 'solid',
+      borderRadius: 3,
+      fontSize: isA5 ? 7.5 : 8,
+      fontFamily: 'Helvetica-Bold',
+      color: '#881337',
+    },
+    vitalsBar: {
+      backgroundColor: '#f0fdfa',
+      borderWidth: 0.75,
+      borderColor: '#99f6e4',
+      borderStyle: 'solid',
+      borderRadius: 4,
+      paddingVertical: isA5 ? 4 : 5,
+      paddingHorizontal: isA5 ? 5 : 7,
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 4,
+      marginBottom: isA5 ? 5 : 6,
+    },
+    vitalChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderWidth: 0.6,
+      borderStyle: 'solid',
+      borderRadius: 3,
+      backgroundColor: '#ffffff',
+      paddingVertical: 2,
+      paddingHorizontal: 4,
+    },
+    vitalItem: {
+      fontSize: isA5 ? 7.3 : 8,
+      color: '#0f172a',
+      fontFamily: 'Helvetica-Bold',
+    },
+    vitalLabel: {
+      fontFamily: 'Helvetica-Bold',
+      fontSize: isA5 ? 6.8 : 7.3,
+      marginRight: 2,
+    },
+    clinicalSection: {
+      marginBottom: isA5 ? 4 : 5,
+    },
+    sectionTitle: {
+      fontSize: isA5 ? 8 : 8.8,
+      fontFamily: 'Helvetica-Bold',
+      color: '#0e7490',
+      textTransform: 'uppercase',
+      letterSpacing: 0.4,
+      marginBottom: 2.5,
+      backgroundColor: '#ecfeff',
+      borderLeftWidth: 2.5,
+      borderLeftColor: '#0e7490',
+      paddingVertical: 1.5,
+      paddingHorizontal: 4,
+      borderRadius: 1,
+    },
+    sectionContent: {
+      fontSize: isA5 ? 8.2 : 9,
+      color: '#1e293b',
+    },
+    diagnosisBox: {
+      backgroundColor: '#f0fdfa',
+      borderWidth: 0.75,
+      borderColor: '#99f6e4',
+      borderLeftWidth: 3,
+      borderLeftColor: '#0e7490',
+      borderStyle: 'solid',
+      borderRadius: 3,
+      paddingVertical: 4,
+      paddingHorizontal: 7,
+      marginBottom: isA5 ? 5 : 6,
+    },
+    rxHeaderRowTitle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      borderBottomWidth: 1.5,
+      borderBottomColor: '#0e7490',
+      borderBottomStyle: 'solid',
+      paddingBottom: 3,
+      marginTop: isA5 ? 2 : 4,
+      marginBottom: 4,
+    },
+    rxHeaderTitle: {
+      fontSize: isA5 ? 10.5 : 12,
+      fontFamily: 'Helvetica-Bold',
+      color: '#0b3c5d',
+    },
+    rxCountText: {
+      fontSize: isA5 ? 7.2 : 8,
+      fontFamily: 'Helvetica-Bold',
+      color: '#0e7490',
+    },
+    rxTable: {
+      marginBottom: isA5 ? 5 : 6,
+      borderWidth: 0.75,
+      borderColor: '#99f6e4',
+      borderStyle: 'solid',
+      borderRadius: 3,
+      overflow: 'hidden',
+    },
+    rxHeaderRow: {
+      flexDirection: 'row',
+      backgroundColor: '#0b3c5d',
+      paddingVertical: isA5 ? 4 : 5,
+      paddingHorizontal: 5,
+    },
+    rxHeaderCell: {
+      fontFamily: 'Helvetica-Bold',
+      fontSize: isA5 ? 7.4 : 8.2,
+      color: '#ffffff',
+      textTransform: 'uppercase',
+    },
+    rxRow: {
+      flexDirection: 'row',
+      paddingVertical: isA5 ? 4.5 : 6,
+      paddingHorizontal: 5,
+      borderBottomWidth: 0.5,
+      borderBottomColor: '#ccfbf1',
+      borderBottomStyle: 'solid',
+    },
+    colNum: { width: '5%' },
+    colMed: { width: '37%' },
+    colStrength: { width: '13%' },
+    colDosage: { width: '17%' },
+    colTiming: { width: '16%' },
+    colDuration: { width: '12%' },
+    medName: {
+      fontFamily: 'Helvetica-Bold',
+      fontSize: isA5 ? 8.5 : 9.5,
+      color: '#0b3c5d',
+    },
+    medGeneric: {
+      fontSize: isA5 ? 6.8 : 7.4,
+      color: '#7c3aed',
+      marginTop: 1,
+    },
+    medInstruction: {
+      fontSize: isA5 ? 6.8 : 7.3,
+      color: '#475569',
+      fontStyle: 'italic',
+      marginTop: 1.5,
+    },
+    dosageCode: {
+      fontFamily: 'Helvetica-Bold',
+      fontSize: isA5 ? 8.2 : 9,
+      color: '#0f766e',
+    },
+    dosageMeaning: {
+      fontSize: isA5 ? 6.6 : 7.2,
+      color: '#0f766e',
+      marginTop: 1,
+    },
+    twoColSection: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      gap: 10,
+      marginBottom: isA5 ? 5 : 6,
+    },
+    infoBox: {
+      flex: 1,
+      backgroundColor: '#f0fdf4',
+      borderWidth: 0.75,
+      borderColor: '#a7f3d0',
+      borderStyle: 'solid',
+      borderRadius: 4,
+      padding: isA5 ? 6 : 8,
+    },
+    investigationsBox: {
+      flex: 1,
+      backgroundColor: '#fffbeb',
+      borderWidth: 0.75,
+      borderColor: '#fde68a',
+      borderStyle: 'solid',
+      borderRadius: 4,
+      padding: isA5 ? 6 : 8,
+    },
+    followUpStrip: {
+      backgroundColor: '#eef2ff',
+      borderWidth: 0.75,
+      borderColor: '#c7d2fe',
+      borderStyle: 'solid',
+      borderRadius: 4,
+      paddingVertical: isA5 ? 4 : 5,
+      paddingHorizontal: 8,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: isA5 ? 4 : 5,
+    },
+    signatureBlock: {
+      marginTop: isA5 ? 4 : 5,
+      paddingTop: isA5 ? 4 : 5,
+      borderTopWidth: 1.5,
+      borderTopColor: '#0e7490',
+      borderTopStyle: 'solid',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-end',
+    },
+    qrVerificationRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      maxWidth: '58%',
+    },
+    qrFrame: {
+      padding: 2,
+      borderWidth: 1,
+      borderColor: '#99f6e4',
+      borderRadius: 4,
+      backgroundColor: '#ffffff',
+    },
+    qrImage: {
+      width: isA5 ? 36 : 44,
+      height: isA5 ? 36 : 44,
+    },
+    signatureRight: {
+      alignItems: 'flex-end',
+      width: isA5 ? 135 : 165,
+    },
+    signatureLine: {
+      width: '100%',
+      borderTopWidth: 1.25,
+      borderTopColor: '#0b3c5d',
+      borderTopStyle: 'solid',
+      marginTop: isA5 ? 10 : 14,
+      paddingTop: 4,
+      alignItems: 'flex-end',
+    },
+    footer: {
+      position: 'absolute',
+      bottom: isA5 ? 14 : 18,
+      left: isA5 ? 20 : 30,
+      right: isA5 ? 20 : 30,
+      borderTopWidth: 1,
+      borderTopColor: '#99f6e4',
+      borderTopStyle: 'solid',
+      paddingTop: 5,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      fontSize: isA5 ? 6.8 : 7.5,
+      color: '#0f766e',
+    },
+  });
+
+export interface PrescriptionPDFProps {
   prescription: Prescription;
   patient: Patient;
   settings: SafeClinicSettings | ClinicSettings;
   pageSize?: 'A4' | 'A5';
   preprintedPad?: boolean;
   topMarginPt?: number;
+  copyLabel?: PrescriptionCopyType;
+  qrCodeDataUrl?: string | null;
   attendingDoctor?: {
-    name?: string;
-    qualifications?: string;
-    regNumber?: string;
+    name?: string | null;
+    qualifications?: string | null;
+    regNumber?: string | null;
+    department?: string | null;
   };
 }
 
@@ -239,9 +476,14 @@ export const PrescriptionPDF = ({
   settings,
   pageSize = 'A4',
   preprintedPad = false,
-  topMarginPt = 80,
+  topMarginPt = 95,
+  copyLabel = 'NONE',
+  qrCodeDataUrl,
   attendingDoctor,
 }: PrescriptionPDFProps) => {
+  const isA5 = pageSize === 'A5';
+  const styles = createStyles(isA5);
+
   let medications: Medication[] = [];
   try {
     medications = JSON.parse(prescription.medications || '[]');
@@ -249,16 +491,18 @@ export const PrescriptionPDF = ({
     medications = [];
   }
 
+  const investigations = parseInvestigationList(prescription.labTests);
+
   const hasVitals = Boolean(
     prescription.bp ||
-    prescription.pulse ||
-    prescription.weight ||
-    prescription.height ||
-    prescription.bmi ||
-    prescription.temp ||
-    prescription.spo2 ||
-    prescription.rbs ||
-    prescription.respiratoryRate
+      prescription.pulse ||
+      prescription.weight ||
+      prescription.height ||
+      prescription.bmi ||
+      prescription.temp ||
+      prescription.spo2 ||
+      prescription.rbs ||
+      prescription.respiratoryRate
   );
 
   const formatDateSafe = (dateVal: string | Date | null | undefined) => {
@@ -267,11 +511,11 @@ export const PrescriptionPDF = ({
       if (typeof dateVal === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
         const [y, m, d] = dateVal.split('-').map(Number);
         const date = new Date(y, m - 1, d);
-        return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+        return date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
       }
       const d = new Date(dateVal);
       if (isNaN(d.getTime())) return String(dateVal);
-      return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+      return d.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
     } catch {
       return String(dateVal);
     }
@@ -279,13 +523,16 @@ export const PrescriptionPDF = ({
 
   const dateFormatted = prescription.createdAt
     ? formatDateSafe(prescription.createdAt)
-    : new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+    : new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
 
-  const displayDrName = prescription.doctorName || attendingDoctor?.name || settings.doctorName || 'Doctor Name';
+  const displayDrName = prescription.doctorName || attendingDoctor?.name || settings.doctorName || 'Attending Physician';
   const displayDrQual = attendingDoctor?.qualifications || settings.qualifications || '';
   const displayDrReg = attendingDoctor?.regNumber || settings.regNumber || 'N/A';
+  const displayDrDept = attendingDoctor?.department || '';
+  const sealCode = prescription.signatureHash
+    ? formatDigitalSealCode(prescription.signatureHash)
+    : `RX-${prescription.id}`;
 
-  // Safe check for @react-pdf/renderer compatible image (PNG and JPEG only; WebP causes 'Network error while fetching resources')
   const isSafePdfLogo =
     typeof settings.logoUrl === 'string' &&
     settings.logoUrl.length > 30 &&
@@ -297,14 +544,32 @@ export const PrescriptionPDF = ({
       settings.logoUrl.startsWith('https://'));
 
   return (
-    <Document>
+    <Document title={`Prescription_${patient.name}_#${prescription.id}`}>
       <Page size={pageSize} style={[styles.page, preprintedPad ? { paddingTop: topMarginPt } : {}]}>
-        {/* Header - suppressed when printing directly onto clinic's pre-printed letterhead */}
+        {!preprintedPad && (
+          <View style={styles.accentBand}>
+            <View style={{ flex: 1, backgroundColor: '#0b3c5d' }} />
+            <View style={{ flex: 1, backgroundColor: '#0e7490' }} />
+            <View style={{ flex: 1, backgroundColor: '#10b981' }} />
+          </View>
+        )}
+
+        {copyLabel && copyLabel !== 'NONE' && (
+          <View style={styles.copyBadgeRow}>
+            <Text style={styles.copyBadge}>{copyLabel}</Text>
+          </View>
+        )}
+
+        {/* Institutional Letterhead Header - suppressed when printing onto pre-printed clinic pad */}
         {!preprintedPad && (
           <View style={styles.header}>
             <View style={styles.doctorInfo}>
-              <Text style={styles.drName}>{displayDrName}</Text>
+              <View style={styles.drSymbolRow}>
+                <Text style={styles.drSymbol}>+</Text>
+                <Text style={styles.drName}>{displayDrName}</Text>
+              </View>
               {displayDrQual ? <Text style={styles.drQualifications}>{displayDrQual}</Text> : null}
+              {displayDrDept ? <Text style={styles.drDept}>{displayDrDept}</Text> : null}
               <Text style={styles.drReg}>Reg. No: {displayDrReg}</Text>
             </View>
 
@@ -316,126 +581,150 @@ export const PrescriptionPDF = ({
             )}
 
             <View style={styles.clinicInfo}>
-              <Text style={styles.clinicName}>{settings.clinicName || 'Clinic Name'}</Text>
-              <Text style={styles.clinicAddress}>{settings.address || ''}</Text>
-              <Text style={styles.clinicContact}>Contact: {settings.contact || 'N/A'}</Text>
+              <Text style={styles.clinicName}>{(settings.clinicName || 'CLINIC OPD').toUpperCase()}</Text>
+              {settings.address ? <Text style={styles.clinicAddress}>{settings.address}</Text> : null}
+              <Text style={styles.clinicContact}>Tel: {settings.contact || 'N/A'}</Text>
             </View>
           </View>
         )}
 
-        {/* Patient Bar */}
-        <View style={styles.patientBar}>
-          <View style={styles.patientBarCol}>
-            <Text style={styles.patientName}>{patient.name}</Text>
-            <Text style={styles.patientMeta}>
-              Age: {patient.age}y &nbsp;|&nbsp; Gender: {patient.gender}
-              {patient.regNo ? ` | Reg. No: ${patient.regNo}` : ''}
-              {patient.phone ? ` | Phone: ${patient.phone}` : ''}
-              {patient.abhaId ? ` | ABHA ID: ${patient.abhaId}` : ''}
-            </Text>
+        {/* Patient Identification & Consultation Metadata */}
+        <View style={styles.patientBox}>
+          <View style={styles.patientTopRow}>
+            <View style={styles.patientColLeft}>
+              <Text style={styles.patientName}>{patient.name}</Text>
+              <Text style={styles.patientMeta}>
+                Age / Sex: {patient.age} Yrs / {patient.gender}
+                {patient.bloodGroup ? `   |   Blood Group: ${patient.bloodGroup}` : ''}
+              </Text>
+            </View>
+            <View style={styles.patientColRight}>
+              <Text style={styles.patientUhid}>
+                Rx #{prescription.id}
+                {patient.regNo ? `  •  UHID: ${patient.regNo}` : ''}
+              </Text>
+              <Text style={[styles.patientMeta, { fontFamily: 'Helvetica-Bold', color: '#0e7490' }]}>
+                Date: {dateFormatted}
+              </Text>
+            </View>
           </View>
-          <View style={[styles.patientBarCol, { alignItems: 'flex-end' }]}>
-            <Text style={[styles.patientMeta, { fontFamily: 'Helvetica-Bold', color: '#0f172a' }]}>
-              Prescription #{prescription.id}
-            </Text>
-            <Text style={styles.patientMeta}>Date: {dateFormatted}</Text>
-          </View>
+
+          {(patient.phone || patient.abhaId) && (
+            <View style={styles.patientMetaRow2}>
+              {patient.phone ? <Text style={styles.patientMeta}>Phone: {patient.phone}</Text> : null}
+              {patient.abhaId ? <Text style={styles.patientMeta}>ABHA ID: {patient.abhaId}</Text> : null}
+            </View>
+          )}
+
+          {patient.allergies ? (
+            <Text style={styles.allergyPill}>KNOWN ALLERGIES: {patient.allergies}</Text>
+          ) : null}
         </View>
 
-        {/* Vitals */}
+        {/* Vitals Strip */}
         {hasVitals && (
           <View style={styles.vitalsBar}>
-            {prescription.weight && (
-              <Text style={styles.vitalItem}>
-                <Text style={styles.vitalLabel}>Weight: </Text>
-                {prescription.weight} kg
-              </Text>
-            )}
-            {prescription.height && (
-              <Text style={styles.vitalItem}>
-                <Text style={styles.vitalLabel}>Height: </Text>
-                {prescription.height} cm
-              </Text>
-            )}
-            {prescription.bmi && (
-              <Text style={styles.vitalItem}>
-                <Text style={styles.vitalLabel}>BMI: </Text>
-                {prescription.bmi} kg/m²
-              </Text>
-            )}
             {prescription.bp && (
-              <Text style={styles.vitalItem}>
-                <Text style={styles.vitalLabel}>BP: </Text>
-                {prescription.bp} mmHg
-              </Text>
+              <View style={[styles.vitalChip, { borderColor: '#fecdd3', backgroundColor: '#fff1f2' }]}>
+                <Text style={[styles.vitalLabel, { color: '#be123c' }]}>BP</Text>
+                <Text style={styles.vitalItem}>{prescription.bp} mmHg</Text>
+              </View>
             )}
             {prescription.pulse && (
-              <Text style={styles.vitalItem}>
-                <Text style={styles.vitalLabel}>Pulse: </Text>
-                {prescription.pulse} bpm
-              </Text>
+              <View style={[styles.vitalChip, { borderColor: '#fecdd3', backgroundColor: '#fff1f2' }]}>
+                <Text style={[styles.vitalLabel, { color: '#be123c' }]}>PULSE</Text>
+                <Text style={styles.vitalItem}>{prescription.pulse} bpm</Text>
+              </View>
             )}
             {prescription.temp && (
-              <Text style={styles.vitalItem}>
-                <Text style={styles.vitalLabel}>Temp: </Text>
-                {prescription.temp.includes("°") ? prescription.temp : `${prescription.temp} °C`}
-              </Text>
+              <View style={[styles.vitalChip, { borderColor: '#fde68a', backgroundColor: '#fffbeb' }]}>
+                <Text style={[styles.vitalLabel, { color: '#b45309' }]}>TEMP</Text>
+                <Text style={styles.vitalItem}>
+                  {prescription.temp.includes('°') ? prescription.temp : `${prescription.temp} °C`}
+                </Text>
+              </View>
             )}
             {prescription.spo2 && (
-              <Text style={styles.vitalItem}>
-                <Text style={styles.vitalLabel}>SPO2: </Text>
-                {prescription.spo2}%
-              </Text>
+              <View style={[styles.vitalChip, { borderColor: '#a5f3fc', backgroundColor: '#ecfeff' }]}>
+                <Text style={[styles.vitalLabel, { color: '#0e7490' }]}>SpO2</Text>
+                <Text style={styles.vitalItem}>{prescription.spo2}%</Text>
+              </View>
+            )}
+            {prescription.weight && (
+              <View style={[styles.vitalChip, { borderColor: '#ddd6fe', backgroundColor: '#f5f3ff' }]}>
+                <Text style={[styles.vitalLabel, { color: '#6d28d9' }]}>WT</Text>
+                <Text style={styles.vitalItem}>{prescription.weight} kg</Text>
+              </View>
+            )}
+            {prescription.height && (
+              <View style={[styles.vitalChip, { borderColor: '#c7d2fe', backgroundColor: '#eef2ff' }]}>
+                <Text style={[styles.vitalLabel, { color: '#4338ca' }]}>HT</Text>
+                <Text style={styles.vitalItem}>{prescription.height} cm</Text>
+              </View>
+            )}
+            {prescription.bmi && (
+              <View style={[styles.vitalChip, { borderColor: '#99f6e4', backgroundColor: '#f0fdfa' }]}>
+                <Text style={[styles.vitalLabel, { color: '#0f766e' }]}>BMI</Text>
+                <Text style={styles.vitalItem}>{prescription.bmi}</Text>
+              </View>
             )}
             {prescription.rbs && (
-              <Text style={styles.vitalItem}>
-                <Text style={styles.vitalLabel}>RBS: </Text>
-                {prescription.rbs} mg/dL
-              </Text>
+              <View style={[styles.vitalChip, { borderColor: '#fed7aa', backgroundColor: '#fff7ed' }]}>
+                <Text style={[styles.vitalLabel, { color: '#c2410c' }]}>RBS</Text>
+                <Text style={styles.vitalItem}>{prescription.rbs} mg/dL</Text>
+              </View>
             )}
             {prescription.respiratoryRate && (
-              <Text style={styles.vitalItem}>
-                <Text style={styles.vitalLabel}>RR: </Text>
-                {prescription.respiratoryRate} /min
-              </Text>
+              <View style={[styles.vitalChip, { borderColor: '#a7f3d0', backgroundColor: '#ecfdf5' }]}>
+                <Text style={[styles.vitalLabel, { color: '#047857' }]}>RR</Text>
+                <Text style={styles.vitalItem}>{prescription.respiratoryRate}/min</Text>
+              </View>
             )}
           </View>
         )}
 
-        {/* Clinical Info: Complaints & History */}
+        {/* Clinical Assessment: Chief Complaints & Clinical History */}
         {(prescription.chiefComplaints || prescription.clinicalHistory) && (
           <View style={styles.clinicalSection}>
-            {prescription.chiefComplaints && (
+            {prescription.chiefComplaints ? (
               <View style={{ marginBottom: 4 }}>
-                <Text style={styles.sectionTitle}>Chief Complaints</Text>
+                <Text style={styles.sectionTitle}>Chief Complaints (C/O)</Text>
                 <Text style={styles.sectionContent}>{prescription.chiefComplaints}</Text>
               </View>
-            )}
-            {prescription.clinicalHistory && (
-              <View style={{ marginBottom: 4 }}>
-                <Text style={styles.sectionTitle}>Clinical History</Text>
+            ) : null}
+            {prescription.clinicalHistory ? (
+              <View style={{ marginBottom: 2 }}>
+                <Text style={styles.sectionTitle}>Clinical History (H/O)</Text>
                 <Text style={styles.sectionContent}>{prescription.clinicalHistory}</Text>
               </View>
-            )}
+            ) : null}
           </View>
         )}
 
-        {/* Diagnosis */}
-        {prescription.diagnosis && (
-          <View style={styles.clinicalSection}>
-            <Text style={styles.sectionTitle}>Diagnosis</Text>
-            <Text style={[styles.sectionContent, { fontFamily: 'Helvetica-Bold', color: '#1e3a8a' }]}>
+        {/* Clinical Diagnosis */}
+        {prescription.diagnosis ? (
+          <View style={styles.diagnosisBox}>
+            <Text style={[styles.sectionTitle, { marginBottom: 2 }]}>
+              Provisional / Clinical Diagnosis
+            </Text>
+            <Text style={[styles.sectionContent, { fontFamily: 'Helvetica-Bold', color: '#0b3c5d', fontSize: isA5 ? 9 : 10 }]}>
               {prescription.diagnosis}
             </Text>
           </View>
-        )}
+        ) : null}
 
         {/* Rx Section */}
-        <Text style={styles.rxHeaderTitle}>℞ Prescribed Medications</Text>
+        <View style={styles.rxHeaderRowTitle}>
+          <Text style={styles.rxHeaderTitle}>Rx  •  PRESCRIBED MEDICATIONS</Text>
+          <Text style={styles.rxCountText}>
+            {medications.length} {medications.length === 1 ? 'Medicine' : 'Medicines'}
+          </Text>
+        </View>
+
         <View style={styles.rxTable}>
           <View style={styles.rxHeaderRow}>
             <Text style={[styles.rxHeaderCell, styles.colNum]}>#</Text>
-            <Text style={[styles.rxHeaderCell, styles.colMed]}>Medicine Name</Text>
+            <Text style={[styles.rxHeaderCell, styles.colMed]}>Medicine &amp; Composition</Text>
             <Text style={[styles.rxHeaderCell, styles.colStrength]}>Strength</Text>
             <Text style={[styles.rxHeaderCell, styles.colDosage]}>Dosage</Text>
             <Text style={[styles.rxHeaderCell, styles.colTiming]}>Timing</Text>
@@ -443,79 +732,127 @@ export const PrescriptionPDF = ({
           </View>
           {medications.length === 0 ? (
             <View style={styles.rxRow}>
-              <Text style={{ fontSize: 9, color: '#94a3b8', fontStyle: 'italic' }}>
+              <Text style={{ fontSize: 8.5, color: '#64748b', fontStyle: 'italic' }}>
                 No medications prescribed.
               </Text>
             </View>
           ) : (
-            medications.map((med, i) => (
-              <View key={i} style={styles.rxRow}>
-                <Text style={[styles.sectionContent, styles.colNum]}>{i + 1}</Text>
-                <View style={styles.colMed}>
-                  <Text style={styles.medName}>
-                    {med.prefix ? `${med.prefix} ` : ''}{med.name}
-                  </Text>
-                  {med.genericName ? (
-                    <Text style={{ fontSize: 7.5, color: '#475569', fontStyle: 'italic', marginTop: 1 }}>
-                      ({med.genericName.toUpperCase()})
+            medications.map((med, i) => {
+              const dosageMeaning = formatDosageMeaning(med.dosage);
+              return (
+                <View
+                  key={i}
+                  wrap={false}
+                  style={[styles.rxRow, i % 2 === 1 ? { backgroundColor: '#fafafa' } : {}]}
+                >
+                  <Text style={[styles.sectionContent, styles.colNum, { color: '#0e7490', fontFamily: 'Helvetica-Bold' }]}>{i + 1}</Text>
+                  <View style={styles.colMed}>
+                    <Text style={styles.medName}>
+                      {med.prefix ? `${med.prefix} ` : ''}
+                      {med.name}
                     </Text>
-                  ) : null}
-                  {med.instruction ? (
-                    <Text style={{ fontSize: 7, color: '#64748b', fontStyle: 'italic', marginTop: 1 }}>
-                      {med.instruction}
-                    </Text>
-                  ) : null}
+                    {med.genericName ? (
+                      <Text style={styles.medGeneric}>({med.genericName.toUpperCase()})</Text>
+                    ) : null}
+                    {med.instruction ? <Text style={styles.medInstruction}>Note: {med.instruction}</Text> : null}
+                  </View>
+                  <Text style={[styles.sectionContent, styles.colStrength]}>{med.strength || '—'}</Text>
+                  <View style={styles.colDosage}>
+                    <Text style={styles.dosageCode}>{med.dosage || '—'}</Text>
+                    {dosageMeaning ? <Text style={styles.dosageMeaning}>{dosageMeaning}</Text> : null}
+                  </View>
+                  <Text style={[styles.sectionContent, styles.colTiming, { color: '#4338ca' }]}>{med.timing || '—'}</Text>
+                  <Text style={[styles.sectionContent, styles.colDuration, { color: '#047857' }]}>{med.duration || '—'}</Text>
                 </View>
-                <Text style={[styles.sectionContent, styles.colStrength]}>{med.strength || '-'}</Text>
-                <Text style={[styles.sectionContent, styles.colDosage]}>{med.dosage || '-'}</Text>
-                <Text style={[styles.sectionContent, styles.colTiming]}>{med.timing || '-'}</Text>
-                <Text style={[styles.sectionContent, styles.colDuration]}>{med.duration || '-'}</Text>
-              </View>
-            ))
+              );
+            })
           )}
         </View>
 
-        {/* Advice & Follow Up */}
-        <View style={styles.twoColSection}>
-          <View style={styles.twoColLeft}>
-            {prescription.advice && (
-              <View style={{ marginBottom: 8 }}>
-                <Text style={styles.sectionTitle}>Advice / Diet Instructions</Text>
+        {/* Advice & Recommended Investigations */}
+        {(prescription.advice || investigations.length > 0) && (
+          <View style={styles.twoColSection} wrap={false}>
+            {prescription.advice ? (
+              <View style={styles.infoBox}>
+                <Text style={[styles.sectionTitle, { color: '#047857', backgroundColor: '#ecfdf5', borderLeftColor: '#059669' }]}>
+                  Advice &amp; Precautions
+                </Text>
                 <Text style={styles.sectionContent}>{prescription.advice}</Text>
               </View>
-            )}
-            {prescription.labTests && (
-              <View style={{ marginBottom: 8 }}>
-                <Text style={styles.sectionTitle}>Investigations Recommended</Text>
-                <Text style={styles.sectionContent}>{prescription.labTests}</Text>
-              </View>
-            )}
-            {prescription.followUpDate && (
-              <View style={{ marginTop: 6 }}>
-                <Text style={{ fontSize: 9.5, fontFamily: 'Helvetica-Bold', color: '#1e40af' }}>
-                  Next Follow-up Date: {formatDateSafe(prescription.followUpDate)}
+            ) : null}
+
+            {investigations.length > 0 ? (
+              <View style={styles.investigationsBox}>
+                <Text style={[styles.sectionTitle, { color: '#b45309', backgroundColor: '#fffbeb', borderLeftColor: '#d97706' }]}>
+                  Recommended Investigations
                 </Text>
+                {investigations.map((testName, idx) => (
+                  <Text key={idx} style={[styles.sectionContent, { marginBottom: 1.5 }]}>
+                    {idx + 1}. {testName}
+                  </Text>
+                ))}
               </View>
-            )}
+            ) : null}
+          </View>
+        )}
+
+        {/* Follow-up Strip */}
+        {prescription.followUpDate ? (
+          <View style={styles.followUpStrip} wrap={false}>
+            <Text style={{ fontSize: isA5 ? 8 : 8.8, fontFamily: 'Helvetica-Bold', color: '#4338ca', textTransform: 'uppercase' }}>
+              Next Clinical Follow-Up Review
+            </Text>
+            <Text style={{ fontSize: isA5 ? 8.8 : 9.8, fontFamily: 'Helvetica-Bold', color: '#312e81' }}>
+              {formatDateSafe(prescription.followUpDate)}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Signature & Verification Seal Block */}
+        <View style={styles.signatureBlock} wrap={false}>
+          <View style={styles.qrVerificationRow}>
+            {qrCodeDataUrl ? (
+              <View style={styles.qrFrame}>
+                {/* eslint-disable-next-line jsx-a11y/alt-text */}
+                <Image src={qrCodeDataUrl} style={styles.qrImage} />
+              </View>
+            ) : null}
+            <View>
+              <Text style={{ fontSize: isA5 ? 7.2 : 8, fontFamily: 'Helvetica-Bold', color: '#0f766e' }}>
+                Digital Rx Seal: {sealCode}
+              </Text>
+              <Text style={{ fontSize: isA5 ? 6.6 : 7.2, color: '#475569', marginTop: 1 }}>
+                Valid electronic prescription • Tamper-evident record
+              </Text>
+              <Text style={{ fontSize: isA5 ? 6.4 : 7, color: '#64748b', marginTop: 0.5 }}>
+                Verify authenticity at issuing facility
+              </Text>
+            </View>
           </View>
 
-          {/* Doctor Signature Block */}
-          <View style={styles.twoColRight}>
-            <View style={styles.signatureContainer}>
-              <View style={styles.signatureLine}>
-                <Text>{settings.doctorName || 'Authorized Signatory'}</Text>
-                <Text style={{ fontSize: 7.5, color: '#64748b' }}>{"Doctor's Signature / Seal"}</Text>
-              </View>
+          <View style={styles.signatureRight}>
+            <View style={styles.signatureLine}>
+              <Text style={{ fontSize: isA5 ? 8.5 : 9.5, fontFamily: 'Helvetica-Bold', color: '#0b3c5d' }}>
+                {displayDrName}
+              </Text>
+              {displayDrQual ? (
+                <Text style={{ fontSize: isA5 ? 7 : 7.5, color: '#475569' }}>{displayDrQual}</Text>
+              ) : null}
+              <Text style={{ fontSize: isA5 ? 6.8 : 7.3, color: '#64748b' }}>
+                Reg. No: {displayDrReg} • Signature / Stamp
+              </Text>
             </View>
           </View>
         </View>
 
-        {/* Footer */}
-        <View style={styles.footer}>
+        {/* Running Footer */}
+        <View fixed style={styles.footer}>
           <Text>
-            {`MedScript OPD • Digital Rx Seal: ${prescription.signatureHash ? `MS-${prescription.signatureHash.slice(0, 4).toUpperCase()}-${prescription.signatureHash.slice(4, 8).toUpperCase()}-${prescription.signatureHash.slice(8, 12).toUpperCase()}` : `RX-${prescription.id}`} • Valid Electronic Prescription`}
+            {preprintedPad
+              ? `Rx #${prescription.id} • Seal: ${sealCode}`
+              : `${settings.clinicName || 'MedScript OPD'} • Rx #${prescription.id} • Seal: ${sealCode}`}
           </Text>
-          <Text>Page 1 of 1</Text>
+
         </View>
       </Page>
     </Document>

@@ -62,9 +62,9 @@ export function LabInvestigationsSection({
           variant="outline"
           size="sm"
           onClick={onOpenLabModal}
-          className="gap-1.5 text-xs text-blue-700 bg-blue-50/80 hover:bg-blue-100 border-blue-200 font-medium cursor-pointer"
+          className="gap-1.5 text-xs text-slate-700 bg-white hover:bg-slate-100 border-slate-200 font-medium cursor-pointer"
         >
-          <FlaskConical className="w-3.5 h-3.5 text-blue-600" />
+          <FlaskConical className="w-3.5 h-3.5 text-slate-600" />
           Browse Diagnostic Library
         </Button>
       </CardHeader>

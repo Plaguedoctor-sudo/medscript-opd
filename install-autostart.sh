@@ -112,7 +112,7 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=$DIR
-ExecStart=$DIR/scripts/medscript-service.sh start
+ExecStart=$DIR/scripts/medscript-service.sh foreground
 Restart=always
 RestartSec=5
 Environment=PATH=$SERVICE_PATH
@@ -196,10 +196,14 @@ if command -v loginctl &> /dev/null; then
     loginctl enable-linger "$USER_NAME" 2>/dev/null || true
 fi
 
-# 11. Start persistent supervisor daemon now
+# 11. Start persistent service now
 echo ""
 echo "🚀 Starting background service..."
-bash "$DIR/scripts/medscript-service.sh" start
+if [ "$SYSTEMD_ENABLED" -eq 1 ] && command -v systemctl &>/dev/null; then
+    systemctl --user restart medscript.service
+else
+    bash "$DIR/scripts/medscript-service.sh" start
+fi
 
 # 12. Display summary
 LOCAL_IP="localhost"
