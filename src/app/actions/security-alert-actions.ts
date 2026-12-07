@@ -12,12 +12,11 @@ import {
   toggleDeceptionMode,
   SecurityAlertStats,
 } from "@/lib/security-engine";
-import { getCurrentUserRole, getCurrentUser, requireAuth, isDoctor, requirePermission } from "@/lib/auth";
+import { getCurrentUser, requireAuth, isDoctor, requirePermission } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
-import { db, sqlite } from "@/db";
-import { clinicSettings } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { sqlite } from "@/db";
 import { authorizeDeceptionArming } from "@/lib/deception-guard";
+import { resolveEffectiveMfa } from "@/lib/user-mfa";
 
 export async function getSecurityAlertsAction(): Promise<SecurityAlertStats> {
   try {
@@ -114,11 +113,23 @@ export async function triggerSecurityTestIncidentAction(
   }
 }
 
+function rethrowIfNextRedirect(err: unknown): void {
+  if (
+    err instanceof Error &&
+    (err.name === 'RedirectInterrupt' ||
+      err.message.startsWith('NEXT_REDIRECT') ||
+      (err as { digest?: string }).digest?.startsWith('NEXT_REDIRECT'))
+  ) {
+    throw err;
+  }
+}
+
 export async function getLockdownStatusAction() {
   try {
     await requirePermission('security:view');
     return await getLockdownStatus();
   } catch (err) {
+    rethrowIfNextRedirect(err);
     console.error("Failed to fetch lockdown status:", err);
     return {
       lockdownActive: false,
@@ -145,6 +156,7 @@ export async function triggerEmergencyLockdownAction(
     }
     return { success: false, error: "Failed to trigger lockdown." };
   } catch (err) {
+    rethrowIfNextRedirect(err);
     console.error("Failed to trigger lockdown:", err);
     return { success: false, error: "Internal error triggering lockdown." };
   }
@@ -167,6 +179,7 @@ export async function liftEmergencyLockdownAction(
     }
     return res;
   } catch (err) {
+    rethrowIfNextRedirect(err);
     console.error("Failed to lift lockdown:", err);
     return { success: false, error: "Internal error lifting lockdown." };
   }
@@ -183,11 +196,12 @@ export async function toggleDeceptionModeAction(
       return { success: false, error: "Doctor authorization required." };
     }
     if (enabled) {
-      const settings = await db.query.clinicSettings.findFirst({ where: eq(clinicSettings.id, 1) });
+      const currentUser = await getCurrentUser();
+      const mfaState = await resolveEffectiveMfa(currentUser?.id);
       const authorization = authorizeDeceptionArming({
         role,
         totpCode,
-        totpSecret: settings?.mfaSecret,
+        totpSecret: mfaState.secret,
         durationMinutes,
       });
       if (!authorization.authorized) {
@@ -207,6 +221,7 @@ export async function toggleDeceptionModeAction(
     }
     return { success: false, error: "Failed to update deception mode." };
   } catch (err) {
+    rethrowIfNextRedirect(err);
     console.error("Failed to toggle deception mode:", err);
     return { success: false, error: "Internal error updating deception mode." };
   }

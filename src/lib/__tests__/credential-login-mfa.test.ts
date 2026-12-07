@@ -46,6 +46,9 @@ interface Snapshot {
   mfa_enabled: number | null;
   mfa_secret: string | null;
   mfa_backup_codes: string | null;
+  user_mfa_enabled: number | null;
+  user_mfa_secret: string | null;
+  user_mfa_backup_codes: string | null;
 }
 
 describe('password login cannot bypass activated 2FA', () => {
@@ -58,11 +61,20 @@ describe('password login cannot bypass activated 2FA', () => {
       )
       .get() as Snapshot;
     const admin = sqlite
-      .prepare("SELECT password_hash, last_login_at FROM staff_users WHERE login_id = 'admin'")
-      .get() as { password_hash: string | null; last_login_at: number | null } | undefined;
+      .prepare("SELECT password_hash, last_login_at, mfa_enabled, mfa_secret, mfa_backup_codes FROM staff_users WHERE login_id = 'admin'")
+      .get() as {
+        password_hash: string | null;
+        last_login_at: number | null;
+        mfa_enabled: number | null;
+        mfa_secret: string | null;
+        mfa_backup_codes: string | null;
+      } | undefined;
     if (original && admin) {
       original.password_hash = admin.password_hash;
       original.last_login_at = admin.last_login_at;
+      original.user_mfa_enabled = admin.mfa_enabled;
+      original.user_mfa_secret = admin.mfa_secret;
+      original.user_mfa_backup_codes = admin.mfa_backup_codes;
     }
   });
 
@@ -72,8 +84,15 @@ describe('password login cannot bypass activated 2FA', () => {
         .prepare('UPDATE clinic_settings SET pin_hash = ?, mfa_enabled = ?, mfa_secret = ?, mfa_backup_codes = ? WHERE id = 1')
         .run(original.pin_hash, original.mfa_enabled, original.mfa_secret, original.mfa_backup_codes);
       sqlite
-        .prepare('UPDATE staff_users SET password_hash = ?, last_login_at = ? WHERE login_id = ?')
-        .run(original.password_hash, original.last_login_at, 'admin');
+        .prepare('UPDATE staff_users SET password_hash = ?, last_login_at = ?, mfa_enabled = ?, mfa_secret = ?, mfa_backup_codes = ? WHERE login_id = ?')
+        .run(
+          original.password_hash,
+          original.last_login_at,
+          original.user_mfa_enabled ?? 0,
+          original.user_mfa_secret ?? null,
+          original.user_mfa_backup_codes ?? null,
+          'admin'
+        );
     }
     const keys = [
       '127.0.0.1',
@@ -94,7 +113,7 @@ describe('password login cannot bypass activated 2FA', () => {
       )
       .run(secret, JSON.stringify(backup.hashedCodes));
     sqlite
-      .prepare('UPDATE staff_users SET password_hash = ?, last_login_at = NULL WHERE login_id = ?')
+      .prepare('UPDATE staff_users SET password_hash = ?, last_login_at = NULL, mfa_enabled = 0, mfa_secret = NULL, mfa_backup_codes = NULL WHERE login_id = ?')
       .run(hashPin(PASSWORD), 'admin');
   });
 

@@ -16,6 +16,7 @@ if (!fs.existsSync(source)) {
 }
 
 fs.mkdirSync(targetDir, { recursive: true, mode: 0o700 });
+fs.rmSync(path.join(targetDir, 'doctor-keys'), { recursive: true, force: true });
 
 async function main() {
   const sourceDb = new Database(source, { readonly: true, fileMustExist: true });

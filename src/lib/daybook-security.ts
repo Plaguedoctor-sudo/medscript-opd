@@ -5,7 +5,7 @@
  */
 
 import crypto from 'crypto';
-import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { HospitalDaybookClosure } from '@/types';
 
 /**
@@ -22,7 +22,7 @@ export function calculateDaybookDigitalSeal(data: {
   auditedByName: string;
   closedAt?: Date | number | string | null;
 }): string {
-  const secret = getSessionSecret();
+  const secret = getClinicalSealKey();
   let dateIso = (data.closureDate || '').slice(0, 10);
   if (data.closedAt) {
     try {

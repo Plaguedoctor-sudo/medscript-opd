@@ -13,8 +13,8 @@ import crypto from 'crypto';
 
 import { SafeStaffUser } from '@/types';
 import { getClientIp } from './rate-limiter';
-import { verifyTotpToken, verifyAndConsumeBackupCode } from './totp';
 import { readExternalKey } from './external-kms';
+import { resolveEffectiveMfa, verifyAndConsumeMfaCode } from './user-mfa';
 
 export const SESSION_COOKIE_NAME = 'medscript_session';
 const configuredSessionMs = Number(process.env.SESSION_DURATION_MS);
@@ -553,6 +553,19 @@ export async function getSecurityConfig(): Promise<{
       hasProvisionedStaffCredentials = Boolean(credRow);
     } catch {}
 
+    let mfaEnabled = Boolean(settings?.mfaEnabled && settings?.mfaSecret);
+    try {
+      const cookieStore = await cookies();
+      const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+      if (token) {
+        const clientIp = await getClientIp();
+        const parsed = parseSessionToken(token, clientIp);
+        if (parsed.valid && parsed.userId) {
+          mfaEnabled = (await resolveEffectiveMfa(parsed.userId)).enabled;
+        }
+      }
+    } catch {}
+
     return {
       securityEnabled: Boolean(
         settings?.securityEnabled && (settings?.pinHash || hasProvisionedStaffCredentials)
@@ -560,7 +573,7 @@ export async function getSecurityConfig(): Promise<{
       pinConfigured: Boolean(settings?.pinHash),
       staffPinConfigured: Boolean(settings?.staffPinHash),
       rbacEnabled: Boolean(settings?.rbacEnabled && (settings?.staffPinHash || hasProvisionedStaffCredentials)),
-      mfaEnabled: Boolean(settings?.mfaEnabled && settings?.mfaSecret),
+      mfaEnabled,
       pinExpired,
       daysSincePinUpdate,
       rotationDays,
@@ -784,26 +797,26 @@ export async function isAuthenticated(): Promise<boolean> {
  * Step-up authentication for high-consequence settings, exports and restore operations.
  */
 export async function requireStepUpAuth(mfaCode?: string): Promise<void> {
-  const settings = await db.query.clinicSettings.findFirst({
-    where: eq(clinicSettings.id, 1),
-  });
-  if (!settings?.mfaEnabled || !settings.mfaSecret) return;
+  let activeUserId: number | undefined;
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    if (token) {
+      const parsed = parseSessionToken(token, await getClientIp());
+      if (parsed.valid && parsed.userId) {
+        activeUserId = parsed.userId;
+      }
+    }
+  } catch {}
+
+  const mfaState = await resolveEffectiveMfa(activeUserId);
+  if (!mfaState.enabled || !mfaState.secret) return;
 
   const cleanCode = (mfaCode || '').trim();
   if (!cleanCode) throw new Error('STEP_UP_MFA_REQUIRED');
 
-  let valid = /^\d{6}$/.test(cleanCode) && verifyTotpToken(cleanCode, settings.mfaSecret);
-  if (!valid && settings.mfaBackupCodes) {
-    const result = verifyAndConsumeBackupCode(cleanCode, settings.mfaBackupCodes);
-    if (result.valid) {
-      valid = true;
-      await db
-        .update(clinicSettings)
-        .set({ mfaBackupCodes: result.remainingHashedCodesJson })
-        .where(eq(clinicSettings.id, 1));
-    }
-  }
-  if (!valid) throw new Error('STEP_UP_MFA_INVALID');
+  const verification = await verifyAndConsumeMfaCode(cleanCode, mfaState);
+  if (!verification.valid) throw new Error('STEP_UP_MFA_INVALID');
 }
 
 // Role Authority Helpers

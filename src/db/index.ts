@@ -1519,6 +1519,17 @@ try {
 } catch {
   // Column already exists
 }
+for (const mfaCol of [
+  'mfa_enabled INTEGER DEFAULT 0',
+  'mfa_secret TEXT',
+  'mfa_backup_codes TEXT',
+]) {
+  try {
+    sqlite.exec(`ALTER TABLE staff_users ADD COLUMN ${mfaCol};`);
+  } catch {
+    // Column already exists
+  }
+}
 
 try {
   const citadelCols = sqlite.prepare('PRAGMA table_info(clinic_settings)').all() as Array<{ name: string }>;

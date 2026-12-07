@@ -38,6 +38,7 @@ type SettingsSnapshot = {
 
 let originalSettings: SettingsSnapshot | undefined;
 let originalAdminHash: string | null = null;
+let originalAdminMfa: { mfa_enabled: number | null; mfa_secret: string | null; mfa_backup_codes: string | null } | undefined;
 
 describe('break-glass second-doctor approval', () => {
   beforeAll(() => {
@@ -47,9 +48,21 @@ describe('break-glass second-doctor approval', () => {
       )
       .get() as SettingsSnapshot;
     const admin = sqlite
-      .prepare("SELECT password_hash FROM staff_users WHERE login_id = 'admin'")
-      .get() as { password_hash: string } | undefined;
+      .prepare("SELECT password_hash, mfa_enabled, mfa_secret, mfa_backup_codes FROM staff_users WHERE login_id = 'admin'")
+      .get() as {
+        password_hash: string;
+        mfa_enabled: number | null;
+        mfa_secret: string | null;
+        mfa_backup_codes: string | null;
+      } | undefined;
     originalAdminHash = admin?.password_hash ?? null;
+    if (admin) {
+      originalAdminMfa = {
+        mfa_enabled: admin.mfa_enabled,
+        mfa_secret: admin.mfa_secret,
+        mfa_backup_codes: admin.mfa_backup_codes,
+      };
+    }
   });
 
   afterAll(() => {
@@ -69,7 +82,14 @@ describe('break-glass second-doctor approval', () => {
         );
     }
     if (originalAdminHash) {
-      sqlite.prepare("UPDATE staff_users SET password_hash = ? WHERE login_id = 'admin'").run(originalAdminHash);
+      sqlite
+        .prepare("UPDATE staff_users SET password_hash = ?, mfa_enabled = ?, mfa_secret = ?, mfa_backup_codes = ? WHERE login_id = 'admin'")
+        .run(
+          originalAdminHash,
+          originalAdminMfa?.mfa_enabled ?? 0,
+          originalAdminMfa?.mfa_secret ?? null,
+          originalAdminMfa?.mfa_backup_codes ?? null
+        );
     }
     sqlite.prepare("DELETE FROM break_glass_limits WHERE ip = '127.0.0.1'").run();
     sqlite.prepare("DELETE FROM rate_limits WHERE key = '127.0.0.1' OR key = 'user:admin'").run();
@@ -85,7 +105,7 @@ describe('break-glass second-doctor approval', () => {
       )
       .run(hashPin(emergencyPin), mfaSecret);
     sqlite
-      .prepare("UPDATE staff_users SET password_hash = ? WHERE login_id = 'admin'")
+      .prepare("UPDATE staff_users SET password_hash = ?, mfa_enabled = 0, mfa_secret = NULL, mfa_backup_codes = NULL WHERE login_id = 'admin'")
       .run(hashPin(approverPassword));
     sqlite.prepare("DELETE FROM break_glass_limits WHERE ip = '127.0.0.1'").run();
     sqlite.prepare("DELETE FROM rate_limits WHERE key = '127.0.0.1' OR key = 'user:admin'").run();

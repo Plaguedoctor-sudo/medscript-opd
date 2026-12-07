@@ -54,12 +54,17 @@ import {
 import { logAuditEvent, AuditAction, AuditStatus } from '@/lib/audit';
 import {
   generateBase32Secret,
-  verifyTotpToken,
   getOtpAuthUrl,
   generateEmergencyBackupCodes,
-  verifyAndConsumeBackupCode,
   generateQrCodeDataUrl,
 } from '@/lib/totp';
+import {
+  resolveEffectiveMfa,
+  verifyAndConsumeMfaCode,
+  enablePerUserMfa,
+  disablePerUserMfa,
+  EffectiveMfaState,
+} from '@/lib/user-mfa';
 import { validateCredentialPolicy } from '@/lib/crypto-storage';
 import {
   createMfaEnrollment,
@@ -96,8 +101,7 @@ function checkDualRateLimit(clientIp: string, targetKey: string) {
 
 async function verifyDualRateLimitedMfaChallenge(params: {
   mfaCode?: string;
-  mfaSecret: string;
-  mfaBackupCodes?: string | null;
+  mfaState: EffectiveMfaState;
   clientIp: string;
   accountRateKey: string;
   contextLabel: string;
@@ -129,24 +133,10 @@ async function verifyDualRateLimitedMfaChallenge(params: {
     return { ok: false, requiresMfa: true };
   }
 
-  let isMfaValid = false;
-  let usedBackupCode = false;
-
-  if (/^\d{6}$/.test(trimmedMfa)) {
-    isMfaValid = verifyTotpToken(trimmedMfa, params.mfaSecret);
-  }
-
-  if (!isMfaValid && params.mfaBackupCodes) {
-    const backupResult = verifyAndConsumeBackupCode(trimmedMfa, params.mfaBackupCodes);
-    if (backupResult.valid) {
-      isMfaValid = true;
-      usedBackupCode = true;
-      await db
-        .update(clinicSettings)
-        .set({ mfaBackupCodes: backupResult.remainingHashedCodesJson })
-        .where(eq(clinicSettings.id, 1));
-    }
-  }
+  const { valid: isMfaValid, usedBackupCode } = await verifyAndConsumeMfaCode(
+    trimmedMfa,
+    params.mfaState
+  );
 
   if (!isMfaValid) {
     recordDualRateLimitFailure(mfaIpKey, mfaUserKey);
@@ -290,23 +280,28 @@ export async function loginWithPin(
   }
 
   // 2b. If Doctor and Multi-Factor Authentication (MFA) is enabled, verify 2nd factor with dual rate limiting
-  if (isDoctor(userRole) && settings.mfaEnabled && settings.mfaSecret) {
-    const mfaOutcome = await verifyDualRateLimitedMfaChallenge({
-      mfaCode,
-      mfaSecret: settings.mfaSecret,
-      mfaBackupCodes: settings.mfaBackupCodes,
-      clientIp,
-      accountRateKey: `pin:${userRole}`,
-      contextLabel: 'PIN-login',
-      role: userRole,
-    });
-    if (!mfaOutcome.ok) {
-      return {
-        success: false,
-        requiresMfa: true,
+  if (isDoctor(userRole)) {
+    const deskAdminRow = sqlite
+      .prepare("SELECT id FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1 ORDER BY id ASC LIMIT 1")
+      .get() as { id: number } | undefined;
+    const pinMfaState = await resolveEffectiveMfa(deskAdminRow?.id);
+    if (pinMfaState.enabled && pinMfaState.secret) {
+      const mfaOutcome = await verifyDualRateLimitedMfaChallenge({
+        mfaCode,
+        mfaState: pinMfaState,
+        clientIp,
+        accountRateKey: `pin:${userRole}`,
+        contextLabel: 'PIN-login',
         role: userRole,
-        ...(mfaOutcome.error ? { error: mfaOutcome.error } : {}),
-      };
+      });
+      if (!mfaOutcome.ok) {
+        return {
+          success: false,
+          requiresMfa: true,
+          role: userRole,
+          ...(mfaOutcome.error ? { error: mfaOutcome.error } : {}),
+        };
+      }
     }
   }
 
@@ -507,21 +502,12 @@ export async function breakGlassEmergencyAction(
     return { success: false, error: 'Second doctor approval credential is invalid.' };
   }
 
-  if (settings?.mfaEnabled && settings.mfaSecret) {
-    let approvalMfaValid = false;
-    if (/^\d{6}$/.test(approverMfaClean)) {
-      approvalMfaValid = verifyTotpToken(approverMfaClean, settings.mfaSecret);
-    }
-    if (!approvalMfaValid && settings.mfaBackupCodes) {
-      const backupResult = verifyAndConsumeBackupCode(approverMfaClean, settings.mfaBackupCodes);
-      if (backupResult.valid) {
-        approvalMfaValid = true;
-        await db
-          .update(clinicSettings)
-          .set({ mfaBackupCodes: backupResult.remainingHashedCodesJson })
-          .where(eq(clinicSettings.id, 1));
-      }
-    }
+  const approverMfaState = await resolveEffectiveMfa(approverId);
+  if (approverMfaState.enabled && approverMfaState.secret) {
+    const { valid: approvalMfaValid } = await verifyAndConsumeMfaCode(
+      approverMfaClean,
+      approverMfaState
+    );
     if (!approvalMfaValid) {
       recordDualRateLimitFailure(clientIp, 'breakglass:approver');
       await logAuditEvent({
@@ -787,11 +773,13 @@ export async function setupMfaAction(): Promise<{
     return { success: false, error: 'Unauthorized: Doctor credentials required to configure MFA.' };
   }
 
+  const currentUser = await getCurrentUser();
   const settings = await db.query.clinicSettings.findFirst({
     where: eq(clinicSettings.id, 1),
   });
+  const currentMfa = await resolveEffectiveMfa(currentUser?.id);
 
-  if (settings?.mfaEnabled && settings.mfaSecret) {
+  if (currentMfa.enabled && currentMfa.secret) {
     clearEnrollmentsForOwner(ownerKey);
     return {
       success: false,
@@ -803,7 +791,7 @@ export async function setupMfaAction(): Promise<{
   const { rawCodes, hashedCodes } = generateEmergencyBackupCodes(5);
   const otpAuthUrl = getOtpAuthUrl({
     issuer: 'MedScript OPD',
-    accountName: settings?.doctorName || 'Doctor',
+    accountName: currentUser?.loginId || currentUser?.name || settings?.doctorName || 'Doctor',
     secret,
   });
   const qrCodeDataUrl = await generateQrCodeDataUrl(otpAuthUrl);
@@ -874,11 +862,13 @@ export async function confirmAndEnableMfaAction(
     };
   }
 
+  const currentUser = await getCurrentUser();
   const settings = await db.query.clinicSettings.findFirst({
     where: eq(clinicSettings.id, 1),
   });
+  const existingMfa = await resolveEffectiveMfa(currentUser?.id);
 
-  if (settings?.mfaEnabled && settings.mfaSecret) {
+  if (existingMfa.enabled && existingMfa.secret) {
     deleteMfaEnrollment(enrollment.token_hash);
     return { success: false, message: 'Two-Factor Authentication is already active.' };
   }
@@ -904,7 +894,13 @@ export async function confirmAndEnableMfaAction(
 
   const cleanCode = (verificationCode || '').trim();
   const enrolledSecret = getMfaEnrollmentSecret(enrollment);
-  const isValid = /^\d{6}$/.test(cleanCode) && verifyTotpToken(cleanCode, enrolledSecret);
+  const { valid: isValid } = await verifyAndConsumeMfaCode(cleanCode, {
+    enabled: true,
+    secret: enrolledSecret,
+    backupCodesJson: null,
+    source: 'none',
+    sourceUserId: currentUser?.id ?? null,
+  });
 
   if (!isValid) {
     recordDualRateLimitFailure(ipKey, targetKey);
@@ -926,14 +922,12 @@ export async function confirmAndEnableMfaAction(
 
   resetDualRateLimit(ipKey, targetKey);
 
-  await db
-    .update(clinicSettings)
-    .set({
-      mfaEnabled: true,
-      mfaSecret: enrolledSecret,
-      mfaBackupCodes: enrollment.backup_codes,
-    })
-    .where(eq(clinicSettings.id, 1));
+  await enablePerUserMfa({
+    userId: currentUser?.id,
+    role,
+    secret: enrolledSecret,
+    backupCodesJson: enrollment.backup_codes,
+  });
 
   deleteMfaEnrollment(enrollment.token_hash);
 
@@ -995,14 +989,8 @@ export async function disableMfaAction(pin: string): Promise<{ success: boolean;
   resetDualRateLimit(ipKey, targetKey);
   clearEnrollmentsForOwner(ownerKey);
 
-  await db
-    .update(clinicSettings)
-    .set({
-      mfaEnabled: false,
-      mfaSecret: null,
-      mfaBackupCodes: null,
-    })
-    .where(eq(clinicSettings.id, 1));
+  const currentUser = await getCurrentUser();
+  await disablePerUserMfa({ userId: currentUser?.id, role });
 
   await logAuditEvent({
     action: 'MFA_DISABLED',
@@ -1290,30 +1278,28 @@ export async function loginWithCredentials(
     };
   }
 
-  // 3b. A doctor with activated 2FA must pass the authenticator step even
+  // 3b. A doctor with activated 2FA must pass their personal authenticator step even
   //     when signing in with their password. No session, desk-PIN authorization
   //     or login side effects are granted until this second factor is verified.
-  const settings = await db.query.clinicSettings.findFirst({
-    where: eq(clinicSettings.id, 1),
-  });
-
-  if (isDoctor(user.role) && settings?.mfaEnabled && settings.mfaSecret) {
-    const mfaOutcome = await verifyDualRateLimitedMfaChallenge({
-      mfaCode,
-      mfaSecret: settings.mfaSecret,
-      mfaBackupCodes: settings.mfaBackupCodes,
-      clientIp,
-      accountRateKey: accountKey,
-      contextLabel: 'Password-login',
-      role: user.role,
-    });
-    if (!mfaOutcome.ok) {
-      return {
-        success: false,
-        requiresMfa: true,
+  if (isDoctor(user.role)) {
+    const userMfaState = await resolveEffectiveMfa(user.id);
+    if (userMfaState.enabled && userMfaState.secret) {
+      const mfaOutcome = await verifyDualRateLimitedMfaChallenge({
+        mfaCode,
+        mfaState: userMfaState,
+        clientIp,
+        accountRateKey: accountKey,
+        contextLabel: 'Password-login',
         role: user.role,
-        ...(mfaOutcome.error ? { error: mfaOutcome.error } : {}),
-      };
+      });
+      if (!mfaOutcome.ok) {
+        return {
+          success: false,
+          requiresMfa: true,
+          role: user.role,
+          ...(mfaOutcome.error ? { error: mfaOutcome.error } : {}),
+        };
+      }
     }
   }
 
@@ -2137,11 +2123,11 @@ export async function elevateToAdminDoctorAction(
     };
   }
 
-  if (settings?.mfa_enabled && settings?.mfa_secret) {
+  const elevateMfaState = await resolveEffectiveMfa(adminUserId);
+  if (elevateMfaState.enabled && elevateMfaState.secret) {
     const mfaOutcome = await verifyDualRateLimitedMfaChallenge({
       mfaCode,
-      mfaSecret: settings.mfa_secret,
-      mfaBackupCodes: settings.mfa_backup_codes,
+      mfaState: elevateMfaState,
       clientIp,
       accountRateKey: `elevate:${adminUserId ?? 'master'}`,
       contextLabel: 'Admin elevation',

@@ -5,7 +5,7 @@
  */
 
 import crypto from 'crypto';
-import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { HospitalMaterialRequisition } from '@/types';
 
 /**
@@ -20,7 +20,7 @@ export function calculateRequisitionDigitalSeal(data: {
   requestedByName: string;
   createdAt: Date | number | string;
 }): string {
-  const secret = getSessionSecret();
+  const secret = getClinicalSealKey();
   let dateIso = '';
   try {
     if (data.createdAt instanceof Date) {

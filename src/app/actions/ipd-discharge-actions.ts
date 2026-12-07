@@ -3,7 +3,8 @@
 import { db, sqlite } from '@/db';
 import { ipdDischarges, ipdNursingNotes, ipdAdmissions, patients, clinicSettings } from '@/db/schema';
 import { eq, desc } from 'drizzle-orm';
-import { requirePermission, isDoctor, isNurse, getSessionSecret } from '@/lib/auth';
+import { requirePermission, isDoctor, isNurse } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { logAuditEvent } from '@/lib/audit';
 import { revalidatePath } from 'next/cache';
 import { IpdDischarge, IpdNursingNote, Medication } from '@/types';
@@ -82,7 +83,7 @@ export async function saveIpdDischargeRecord(
     // Generate cryptographic seal hash for medico-legal verification (HMAC-SHA256 per Protocol 4)
     const sealData = `${data.admissionId}:${data.patientId}:${data.dischargeDate}:${data.finalDiagnosis}:${data.consultantDoctorName}:${Date.now()}`;
     const digitalSealHash = crypto
-      .createHmac('sha256', getSessionSecret())
+      .createHmac('sha256', getClinicalSealKey())
       .update(sealData)
       .digest('hex');
 

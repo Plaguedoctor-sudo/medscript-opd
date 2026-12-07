@@ -12,6 +12,7 @@ import { logAuditEvent, type AuditAction, type ActorRole, type AuditStatus } fro
 import { verifyPinHash } from './auth';
 import { verifyTotpToken, verifyAndConsumeBackupCode } from './totp';
 import { queueSiemAlert, flushSiemQueue } from './siem-forwarder';
+import { decryptPhi } from './crypto-storage';
 
 export type AlertSeverity = 'CRITICAL' | 'WARNING' | 'INFO';
 export type AlertCategory =
@@ -614,16 +615,32 @@ export async function liftEmergencyLockdown(
     }
 
     let isAuthorized = Boolean(settings.pinHash && verifyPinHash(cleanPin, settings.pinHash));
+    let matchedDoctor:
+      | {
+          id?: number;
+          password_hash?: string;
+          mfa_enabled?: number | boolean | null;
+          mfa_secret?: string | null;
+          mfa_backup_codes?: string | null;
+        }
+      | undefined;
 
     // Always verify against an active doctor account, even when no master PIN is configured.
     if (!isAuthorized) {
       try {
         const doctorUsers = sqlite
-          .prepare("SELECT password_hash FROM staff_users WHERE LOWER(role) IN ('doctor', 'admin_doctor') AND is_active = 1")
-          .all() as { password_hash: string }[];
+          .prepare("SELECT id, password_hash, mfa_enabled, mfa_secret, mfa_backup_codes FROM staff_users WHERE LOWER(role) IN ('doctor', 'admin_doctor') AND is_active = 1")
+          .all() as Array<{
+            id?: number;
+            password_hash: string;
+            mfa_enabled?: number | boolean | null;
+            mfa_secret?: string | null;
+            mfa_backup_codes?: string | null;
+          }>;
         for (const u of doctorUsers) {
           if (u.password_hash && verifyPinHash(cleanPin, u.password_hash)) {
             isAuthorized = true;
+            matchedDoctor = u;
             break;
           }
         }
@@ -634,7 +651,17 @@ export async function liftEmergencyLockdown(
       return { success: false, error: 'Invalid Doctor PIN or Account Password. Lockdown recovery denied.' };
     }
 
-    if (settings.mfaEnabled && settings.mfaSecret) {
+    const useUserMfa = Boolean(matchedDoctor?.mfa_enabled && matchedDoctor?.mfa_secret);
+    const effectiveMfaSecret = useUserMfa
+      ? decryptPhi(matchedDoctor!.mfa_secret!)
+      : settings.mfaEnabled && settings.mfaSecret
+      ? decryptPhi(settings.mfaSecret)
+      : null;
+    const effectiveBackupCodes = useUserMfa
+      ? matchedDoctor?.mfa_backup_codes ?? null
+      : settings.mfaBackupCodes ?? null;
+
+    if (effectiveMfaSecret) {
       const cleanMfa = (mfaCode || '').trim();
       if (!cleanMfa) {
         return { success: false, error: 'Authenticator code required to lift lockdown.' };
@@ -642,16 +669,22 @@ export async function liftEmergencyLockdown(
 
       let isMfaValid = false;
       if (/^\d{6}$/.test(cleanMfa)) {
-        isMfaValid = verifyTotpToken(cleanMfa, settings.mfaSecret);
+        isMfaValid = verifyTotpToken(cleanMfa, effectiveMfaSecret);
       }
-      if (!isMfaValid && settings.mfaBackupCodes) {
-        const backupResult = verifyAndConsumeBackupCode(cleanMfa, settings.mfaBackupCodes);
+      if (!isMfaValid && effectiveBackupCodes) {
+        const backupResult = verifyAndConsumeBackupCode(cleanMfa, effectiveBackupCodes);
         if (backupResult.valid) {
           isMfaValid = true;
-          await db
-            .update(clinicSettings)
-            .set({ mfaBackupCodes: backupResult.remainingHashedCodesJson })
-            .where(eq(clinicSettings.id, 1));
+          if (useUserMfa && matchedDoctor?.id) {
+            sqlite
+              .prepare('UPDATE staff_users SET mfa_backup_codes = ? WHERE id = ?')
+              .run(backupResult.remainingHashedCodesJson, matchedDoctor.id);
+          } else {
+            await db
+              .update(clinicSettings)
+              .set({ mfaBackupCodes: backupResult.remainingHashedCodesJson })
+              .where(eq(clinicSettings.id, 1));
+          }
         }
       }
       if (!isMfaValid) {

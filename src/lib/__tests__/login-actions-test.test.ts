@@ -32,32 +32,67 @@ describe('Login Actions End-to-End Test', () => {
   let originalAdminPasswordHash: string | null = null;
   let originalAdminLastLogin: number | null = null;
   let originalSecurityEnabled: number | null = null;
+  let originalClinicMfa: { mfa_enabled: number | null; mfa_secret: string | null; mfa_backup_codes: string | null } | undefined;
+  let originalAdminMfa: { mfa_enabled: number | null; mfa_secret: string | null; mfa_backup_codes: string | null } | undefined;
   let originalRateLimits: { key: string; attempts: number; first_attempt: number; locked_until: number }[] = [];
 
   beforeAll(() => {
-    const settings = sqlite.prepare('SELECT pin_hash, staff_pin_hash, security_enabled FROM clinic_settings WHERE id = 1').get() as {
+    const settings = sqlite.prepare('SELECT pin_hash, staff_pin_hash, security_enabled, mfa_enabled, mfa_secret, mfa_backup_codes FROM clinic_settings WHERE id = 1').get() as {
       pin_hash: string | null;
       staff_pin_hash: string | null;
       security_enabled: number | null;
+      mfa_enabled: number | null;
+      mfa_secret: string | null;
+      mfa_backup_codes: string | null;
     } | undefined;
     originalPinHash = settings?.pin_hash ?? null;
     originalStaffPinHash = settings?.staff_pin_hash ?? null;
     originalSecurityEnabled = settings?.security_enabled ?? null;
-    const admin = sqlite.prepare("SELECT password_hash, last_login_at FROM staff_users WHERE login_id = 'admin'").get() as {
+    if (settings) {
+      originalClinicMfa = {
+        mfa_enabled: settings.mfa_enabled,
+        mfa_secret: settings.mfa_secret,
+        mfa_backup_codes: settings.mfa_backup_codes,
+      };
+    }
+    const admin = sqlite.prepare("SELECT password_hash, last_login_at, mfa_enabled, mfa_secret, mfa_backup_codes FROM staff_users WHERE login_id = 'admin'").get() as {
       password_hash: string | null;
       last_login_at: number | null;
+      mfa_enabled: number | null;
+      mfa_secret: string | null;
+      mfa_backup_codes: string | null;
     } | undefined;
     originalAdminPasswordHash = admin?.password_hash ?? null;
     originalAdminLastLogin = admin?.last_login_at ?? null;
+    if (admin) {
+      originalAdminMfa = {
+        mfa_enabled: admin.mfa_enabled,
+        mfa_secret: admin.mfa_secret,
+        mfa_backup_codes: admin.mfa_backup_codes,
+      };
+    }
     originalRateLimits = sqlite.prepare("SELECT key, attempts, first_attempt, locked_until FROM rate_limits WHERE key = '127.0.0.1' OR key = 'user:admin'").all() as typeof originalRateLimits;
   });
 
   afterAll(() => {
-    sqlite.prepare('UPDATE clinic_settings SET pin_hash = ?, staff_pin_hash = ?, security_enabled = ? WHERE id = 1')
-      .run(originalPinHash, originalStaffPinHash, originalSecurityEnabled);
-    sqlite.prepare("UPDATE staff_users SET password_hash = ?, last_login_at = ? WHERE login_id = 'admin'")
-      .run(originalAdminPasswordHash, originalAdminLastLogin);
-    sqlite.prepare("DELETE FROM rate_limits WHERE key = '127.0.0.1' OR key = 'user:admin'").run();
+    sqlite.prepare('UPDATE clinic_settings SET pin_hash = ?, staff_pin_hash = ?, security_enabled = ?, mfa_enabled = ?, mfa_secret = ?, mfa_backup_codes = ? WHERE id = 1')
+      .run(
+        originalPinHash,
+        originalStaffPinHash,
+        originalSecurityEnabled,
+        originalClinicMfa?.mfa_enabled ?? 0,
+        originalClinicMfa?.mfa_secret ?? null,
+        originalClinicMfa?.mfa_backup_codes ?? null
+      );
+    sqlite.prepare("UPDATE staff_users SET password_hash = ?, last_login_at = ?, mfa_enabled = ?, mfa_secret = ?, mfa_backup_codes = ? WHERE login_id = 'admin'")
+      .run(
+        originalAdminPasswordHash,
+        originalAdminLastLogin,
+        originalAdminMfa?.mfa_enabled ?? 0,
+        originalAdminMfa?.mfa_secret ?? null,
+        originalAdminMfa?.mfa_backup_codes ?? null
+      );
+    sqlite.prepare("DELETE FROM rate_limits WHERE key = '127.0.0.1' OR key = 'user:admin' OR key = 'pin:master' OR key = 'elevate:admin' OR key LIKE 'mfa-%'").run();
     const restore = sqlite.prepare('INSERT INTO rate_limits (key, attempts, first_attempt, locked_until) VALUES (?, ?, ?, ?)');
     for (const row of originalRateLimits) {
       restore.run(row.key, row.attempts, row.first_attempt, row.locked_until);
@@ -66,9 +101,9 @@ describe('Login Actions End-to-End Test', () => {
 
   beforeEach(() => {
     storedCookies = {};
-    sqlite.prepare("DELETE FROM rate_limits WHERE key = '127.0.0.1' OR key = 'user:admin'").run();
-    sqlite.prepare("UPDATE clinic_settings SET pin_hash = ?, security_enabled = 1 WHERE id = 1").run(hashPin('1234'));
-    sqlite.prepare("UPDATE staff_users SET password_hash = ?, last_login_at = ? WHERE login_id = 'admin'").run(hashPin('Doctor@2026!'), Date.now());
+    sqlite.prepare("DELETE FROM rate_limits WHERE key = '127.0.0.1' OR key = 'user:admin' OR key = 'pin:master' OR key = 'elevate:admin' OR key LIKE 'mfa-%'").run();
+    sqlite.prepare("UPDATE clinic_settings SET pin_hash = ?, security_enabled = 1, mfa_enabled = 0, mfa_secret = NULL, mfa_backup_codes = NULL WHERE id = 1").run(hashPin('1234'));
+    sqlite.prepare("UPDATE staff_users SET password_hash = ?, last_login_at = ?, mfa_enabled = 0, mfa_secret = NULL, mfa_backup_codes = NULL WHERE login_id = 'admin'").run(hashPin('Doctor@2026!'), Date.now());
   });
 
   it('should authenticate with PIN 1234 on first login and permanently eliminate default PIN', async () => {

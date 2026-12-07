@@ -50,6 +50,7 @@ interface SettingsSnapshot {
 
 describe('server-authoritative 2FA activation', () => {
   let original: SettingsSnapshot | undefined;
+  let originalUserMfa: { mfa_enabled: number | null; mfa_secret: string | null; mfa_backup_codes: string | null } | undefined;
   let adminId = 1;
 
   beforeAll(() => {
@@ -59,9 +60,16 @@ describe('server-authoritative 2FA activation', () => {
       )
       .get() as SettingsSnapshot;
     const admin = sqlite
-      .prepare("SELECT id FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1 LIMIT 1")
-      .get() as { id: number } | undefined;
-    if (admin) adminId = admin.id;
+      .prepare("SELECT id, mfa_enabled, mfa_secret, mfa_backup_codes FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1 LIMIT 1")
+      .get() as { id: number; mfa_enabled: number | null; mfa_secret: string | null; mfa_backup_codes: string | null } | undefined;
+    if (admin) {
+      adminId = admin.id;
+      originalUserMfa = {
+        mfa_enabled: admin.mfa_enabled,
+        mfa_secret: admin.mfa_secret,
+        mfa_backup_codes: admin.mfa_backup_codes,
+      };
+    }
   });
 
   afterAll(() => {
@@ -72,6 +80,14 @@ describe('server-authoritative 2FA activation', () => {
         )
         .run(original.pin_hash, original.mfa_enabled, original.mfa_secret, original.mfa_backup_codes);
     }
+    sqlite
+      .prepare('UPDATE staff_users SET mfa_enabled = ?, mfa_secret = ?, mfa_backup_codes = ? WHERE id = ?')
+      .run(
+        originalUserMfa?.mfa_enabled ?? 0,
+        originalUserMfa?.mfa_secret ?? null,
+        originalUserMfa?.mfa_backup_codes ?? null,
+        adminId
+      );
     sqlite.prepare('DELETE FROM mfa_enrollments').run();
     sqlite.prepare("DELETE FROM rate_limits WHERE key LIKE 'mfa-enroll:%'").run();
   });
@@ -85,6 +101,9 @@ describe('server-authoritative 2FA activation', () => {
         "UPDATE clinic_settings SET pin_hash = ?, mfa_enabled = 0, mfa_secret = NULL, mfa_backup_codes = NULL WHERE id = 1"
       )
       .run(hashPin('1234'));
+    sqlite
+      .prepare('UPDATE staff_users SET mfa_enabled = 0, mfa_secret = NULL, mfa_backup_codes = NULL WHERE id = ?')
+      .run(adminId);
     sqlite.prepare('DELETE FROM mfa_enrollments').run();
     sqlite.prepare("DELETE FROM rate_limits WHERE key LIKE 'mfa-enroll:%'").run();
   });

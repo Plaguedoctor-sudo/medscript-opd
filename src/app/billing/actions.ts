@@ -8,6 +8,17 @@ import { requirePermission, getCurrentUser, isDoctor, isReceptionist } from '@/l
 import { logAuditEvent } from '@/lib/audit';
 import { revalidatePath } from 'next/cache';
 
+function rethrowIfNextRedirect(err: unknown): void {
+  if (
+    err instanceof Error &&
+    (err.name === 'RedirectInterrupt' ||
+      err.message.startsWith('NEXT_REDIRECT') ||
+      (err as { digest?: string }).digest?.startsWith('NEXT_REDIRECT'))
+  ) {
+    throw err;
+  }
+}
+
 export interface BillingSummary {
   totalBilled: number;
   totalCollected: number;
@@ -245,6 +256,7 @@ export async function createInvoiceAction(data: {
     revalidatePath('/');
     return { success: true, invoiceId: inserted.id };
   } catch (err: unknown) {
+    rethrowIfNextRedirect(err);
     console.error('Failed to create invoice:', err);
     return { success: false, error: err instanceof Error ? err.message : 'Failed to create invoice' };
   }
@@ -422,6 +434,7 @@ export async function updateInvoiceStatusAction(
     revalidatePath(`/billing/${id}`);
     return { success: true };
   } catch (err: unknown) {
+    rethrowIfNextRedirect(err);
     console.error('Failed to update invoice status:', err);
     return { success: false, error: err instanceof Error ? err.message : 'Failed to update status' };
   }
@@ -456,6 +469,7 @@ export async function deleteInvoiceAction(id: number): Promise<{ success: boolea
     revalidatePath('/billing');
     return { success: true };
   } catch (err: unknown) {
+    rethrowIfNextRedirect(err);
     console.error('Failed to delete invoice:', err);
     return { success: false, error: err instanceof Error ? err.message : 'Failed to delete invoice' };
   }

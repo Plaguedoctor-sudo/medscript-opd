@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { sqlite } from '@/db';
-import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { WhoSurgicalChecklist, PacRecord } from '@/types';
 
 /**
@@ -14,7 +14,7 @@ export function computePacSeal(pac: {
   fitnessStatus: string;
   anesthesiologistName: string;
 }): string {
-  const secret = getSessionSecret();
+  const secret = getClinicalSealKey();
   const canonical = [
     pac.admissionId,
     pac.patientId,
@@ -31,7 +31,7 @@ export function computePacSeal(pac: {
  * Computes deterministic HMAC seal for a WHO Surgical Safety Checklist.
  */
 export function computeWhoSurgicalSeal(checklist: WhoSurgicalChecklist): string {
-  const secret = getSessionSecret();
+  const secret = getClinicalSealKey();
   const canonical = [
     checklist.admissionId,
     checklist.patientId,

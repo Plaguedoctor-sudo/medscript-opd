@@ -11,7 +11,8 @@ import {
 } from '@/db/schema';
 import { eq, desc, and } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { requirePermission, getCurrentUserRole, getCurrentUser, canDo, safeCompare, getSessionSecret } from '@/lib/auth';
+import { requirePermission, getCurrentUserRole, getCurrentUser, canDo, safeCompare } from '@/lib/auth';
+import { getDeviceIngestSecret } from '@/lib/key-domains';
 import { logAuditEvent } from '@/lib/audit';
 import {
   calculateNews2Score,
@@ -319,7 +320,7 @@ export async function ingestDeviceTelemetryAction(payload: {
   }
   const hasSessionAuth = Boolean(user && canDo(user.role, 'device:telemetry'));
   const candidateSecret = (payload.deviceSecret || '').trim();
-  const expectedGlobalSecret = process.env.DEVICE_INGEST_SECRET || getSessionSecret();
+  const expectedGlobalSecret = getDeviceIngestSecret();
   const hasGlobalSecretAuth = candidateSecret ? safeCompare(candidateSecret, expectedGlobalSecret) : false;
 
   const dev = await db.query.medicalDevices.findFirst({

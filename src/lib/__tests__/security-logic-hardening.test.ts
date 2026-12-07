@@ -47,6 +47,7 @@ import {
   confirmAndEnableMfaAction,
   disableMfaAction,
   elevateToAdminDoctorAction,
+  loginWithCredentials,
   loginWithPin,
   setupMfaAction,
   updateSecuritySettings,
@@ -79,7 +80,14 @@ interface ClinicSettingsBackup {
 
 describe('Security Logic Flaws & Hardening Regressions', () => {
   let originalSettings: ClinicSettingsBackup | undefined;
-  let adminUser: { id: number; password_hash: string | null; last_login_at: number | null } | undefined;
+  let adminUser: {
+    id: number;
+    password_hash: string | null;
+    last_login_at: number | null;
+    mfa_enabled: number | null;
+    mfa_secret: string | null;
+    mfa_backup_codes: string | null;
+  } | undefined;
 
   beforeAll(() => {
     originalSettings = sqlite
@@ -88,8 +96,15 @@ describe('Security Logic Flaws & Hardening Regressions', () => {
       )
       .get() as ClinicSettingsBackup;
     adminUser = sqlite
-      .prepare("SELECT id, password_hash, last_login_at FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1 LIMIT 1")
-      .get() as { id: number; password_hash: string | null; last_login_at: number | null } | undefined;
+      .prepare("SELECT id, password_hash, last_login_at, mfa_enabled, mfa_secret, mfa_backup_codes FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1 LIMIT 1")
+      .get() as {
+        id: number;
+        password_hash: string | null;
+        last_login_at: number | null;
+        mfa_enabled: number | null;
+        mfa_secret: string | null;
+        mfa_backup_codes: string | null;
+      } | undefined;
   });
 
   afterAll(() => {
@@ -109,8 +124,15 @@ describe('Security Logic Flaws & Hardening Regressions', () => {
     }
     if (adminUser) {
       sqlite
-        .prepare('UPDATE staff_users SET password_hash = ?, last_login_at = ? WHERE id = ?')
-        .run(adminUser.password_hash, adminUser.last_login_at, adminUser.id);
+        .prepare('UPDATE staff_users SET password_hash = ?, last_login_at = ?, mfa_enabled = ?, mfa_secret = ?, mfa_backup_codes = ? WHERE id = ?')
+        .run(
+          adminUser.password_hash,
+          adminUser.last_login_at,
+          adminUser.mfa_enabled ?? 0,
+          adminUser.mfa_secret ?? null,
+          adminUser.mfa_backup_codes ?? null,
+          adminUser.id
+        );
     }
     sqlite.prepare('DELETE FROM mfa_enrollments').run();
     sqlite.prepare("DELETE FROM rate_limits WHERE key LIKE 'mfa-%' OR key IN ('127.0.0.1', 'pin:master', 'elevate:admin')").run();
@@ -119,6 +141,11 @@ describe('Security Logic Flaws & Hardening Regressions', () => {
   beforeEach(() => {
     storedCookies = {};
     mockVerifiedIp = '127.0.0.1';
+    if (adminUser) {
+      sqlite
+        .prepare('UPDATE staff_users SET mfa_enabled = 0, mfa_secret = NULL, mfa_backup_codes = NULL WHERE id = ?')
+        .run(adminUser.id);
+    }
     sqlite.prepare('DELETE FROM mfa_enrollments').run();
     sqlite
       .prepare("DELETE FROM rate_limits WHERE key LIKE 'mfa-%' OR key IN ('127.0.0.1', 'pin:master', 'elevate:admin')")
@@ -240,6 +267,75 @@ describe('Security Logic Flaws & Hardening Regressions', () => {
       expect(res.success).toBe(false);
       expect(res.message).toContain('Unauthorized');
       expect(storedCookies[SESSION_COOKIE_NAME]).toBeUndefined();
+    });
+
+    it('isolates TOTP secrets per user on staff_users so doctors cannot cross-authenticate or overwrite each other', async () => {
+      const now = Date.now();
+      sqlite.prepare(`
+        INSERT OR REPLACE INTO staff_users (id, login_id, name, role, password_hash, is_active, mfa_enabled, mfa_secret, mfa_backup_codes, created_at)
+        VALUES
+          (9981, 'dr_alpha', 'Dr. Alpha', 'doctor', ?, 1, 0, NULL, NULL, ?),
+          (9982, 'dr_beta', 'Dr. Beta', 'doctor', ?, 1, 0, NULL, NULL, ?)
+      `).run(hashPin('AlphaPass@2026!'), now, hashPin('BetaPass@2026!'), now);
+
+      sqlite
+        .prepare('UPDATE clinic_settings SET mfa_enabled = 0, mfa_secret = NULL, mfa_backup_codes = NULL, security_enabled = 1 WHERE id = 1')
+        .run();
+
+      try {
+        // Enroll independent MFA for Dr. Alpha
+        storedCookies[SESSION_COOKIE_NAME] = createSessionToken('doctor', 9981, '127.0.0.1');
+        const setupA = await setupMfaAction();
+        expect(setupA.success).toBe(true);
+        const confirmA = await confirmAndEnableMfaAction(
+          setupA.enrollmentToken!,
+          generateTotpCode(setupA.secret!),
+          'AlphaPass@2026!'
+        );
+        expect(confirmA.success).toBe(true);
+
+        // Enroll independent MFA for Dr. Beta without overwriting clinic_settings
+        storedCookies[SESSION_COOKIE_NAME] = createSessionToken('doctor', 9982, '127.0.0.1');
+        const setupB = await setupMfaAction();
+        expect(setupB.success).toBe(true);
+        const confirmB = await confirmAndEnableMfaAction(
+          setupB.enrollmentToken!,
+          generateTotpCode(setupB.secret!),
+          'BetaPass@2026!'
+        );
+        expect(confirmB.success).toBe(true);
+
+        // Verify stored encrypted per-user secrets on staff_users
+        const rowA = sqlite.prepare('SELECT mfa_enabled, mfa_secret FROM staff_users WHERE id = 9981').get() as { mfa_enabled: number; mfa_secret: string };
+        const rowB = sqlite.prepare('SELECT mfa_enabled, mfa_secret FROM staff_users WHERE id = 9982').get() as { mfa_enabled: number; mfa_secret: string };
+        expect(rowA.mfa_enabled).toBe(1);
+        expect(rowB.mfa_enabled).toBe(1);
+        expect(rowA.mfa_secret.startsWith('enc:v2:') || rowA.mfa_secret.startsWith('enc:v4:')).toBe(true);
+        expect(rowA.mfa_secret).not.toBe(rowB.mfa_secret);
+
+        // Dr. Alpha rejects Dr. Beta's code and accepts only Dr. Alpha's code
+        storedCookies = {};
+        const alphaWrongCode = await loginWithCredentials('dr_alpha', 'AlphaPass@2026!', '/', generateTotpCode(setupB.secret!));
+        if (setupA.secret !== setupB.secret && generateTotpCode(setupA.secret!) !== generateTotpCode(setupB.secret!)) {
+          expect(alphaWrongCode.success).toBe(false);
+          expect(alphaWrongCode.requiresMfa).toBe(true);
+        }
+
+        const alphaRightCode = await loginWithCredentials('dr_alpha', 'AlphaPass@2026!', '/', generateTotpCode(setupA.secret!));
+        expect(alphaRightCode.success).toBe(true);
+
+        // Disabling Dr. Beta's MFA leaves Dr. Alpha's MFA untouched
+        storedCookies[SESSION_COOKIE_NAME] = createSessionToken('doctor', 9982, '127.0.0.1');
+        const disableB = await disableMfaAction('BetaPass@2026!');
+        expect(disableB.success).toBe(true);
+        const rowAAfter = sqlite.prepare('SELECT mfa_enabled FROM staff_users WHERE id = 9981').get() as { mfa_enabled: number };
+        const rowBAfter = sqlite.prepare('SELECT mfa_enabled FROM staff_users WHERE id = 9982').get() as { mfa_enabled: number };
+        expect(rowAAfter.mfa_enabled).toBe(1);
+        expect(rowBAfter.mfa_enabled).toBe(0);
+      } finally {
+        sqlite.prepare('DELETE FROM staff_users WHERE id IN (9981, 9982)').run();
+        sqlite.prepare("DELETE FROM rate_limits WHERE key LIKE 'user:dr_%' OR key LIKE 'mfa-login:user:user:dr_%'").run();
+      }
     });
   });
 
