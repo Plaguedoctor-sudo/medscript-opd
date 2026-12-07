@@ -160,23 +160,23 @@ export function AppointmentDashboard({
       {/* Top Banner / Call Next Board */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         {/* Live Calling Card */}
-        <div className="md:col-span-2 bg-gradient-to-r from-blue-700 to-indigo-800 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden flex flex-col justify-between">
-          <div className="absolute right-0 top-0 translate-x-4 -translate-y-4 opacity-10">
+        <div className="md:col-span-2 bg-gradient-to-br from-[#0b3c5d] via-[#0e7490] to-[#0f766e] rounded-2xl p-6 text-white shadow-sm border border-teal-900/40 relative overflow-hidden flex flex-col justify-between">
+          <div className="absolute right-0 top-0 translate-x-4 -translate-y-4 opacity-5">
             <Volume2 className="w-48 h-48" />
           </div>
 
           <div className="flex items-center justify-between z-10">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span className="text-xs font-bold uppercase tracking-wider text-blue-200">
+              <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                 OPD Live Queue Board
               </span>
             </div>
-            <div className="text-xs text-blue-200 font-medium">Date: {date}</div>
+            <div className="text-xs text-slate-300 font-medium">Date: {date}</div>
           </div>
 
           <div className="my-4 z-10">
-            <div className="text-xs text-blue-200 uppercase font-semibold">Currently In Consultation</div>
+            <div className="text-xs text-slate-400 uppercase font-semibold">Currently In Consultation</div>
             {stats.currentCallingToken ? (
               <div className="flex items-baseline gap-3 mt-1">
                 <span className="text-5xl font-black text-white tracking-tight">
@@ -186,30 +186,30 @@ export function AppointmentDashboard({
                   <div className="text-xl font-bold text-white leading-tight">
                     {stats.currentCallingPatient}
                   </div>
-                  <div className="text-xs text-blue-200 mt-0.5">
+                  <div className="text-xs text-slate-300 mt-0.5">
                     Consulting: {stats.currentCallingDoctor || 'Doctor on Duty'}
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="text-2xl font-bold text-white/80 mt-1">Waiting for next patient</div>
+              <div className="text-2xl font-bold text-white/85 mt-1">Waiting for next patient</div>
             )}
           </div>
 
-          <div className="flex items-center gap-3 z-10 pt-2 border-t border-white/20">
+          <div className="flex items-center gap-3 z-10 pt-2 border-t border-white/15">
             <Button
               onClick={handleCallNext}
               disabled={calling}
-              className="bg-white text-blue-900 hover:bg-blue-50 font-bold text-xs gap-1.5 shadow-sm"
+              className="bg-white text-slate-900 hover:bg-slate-100 font-semibold text-xs gap-1.5"
             >
-              <Play className="w-3.5 h-3.5 fill-blue-900" />
+              <Play className="w-3.5 h-3.5 fill-slate-900" />
               {calling ? 'Calling...' : 'Call Next Patient in Queue'}
             </Button>
 
             <Link href="/appointments/queue" target="_blank">
               <Button
                 variant="outline"
-                className="bg-blue-600/40 border-white/30 text-white hover:bg-blue-600/70 text-xs gap-1.5"
+                className="bg-white/10 border-white/25 text-white hover:bg-white/20 text-xs gap-1.5"
               >
                 <Tv className="w-3.5 h-3.5" /> Launch TV Display Board
               </Button>
@@ -218,22 +218,26 @@ export function AppointmentDashboard({
         </div>
 
         {/* Queue Metrics */}
-        <div className="bg-white p-5 rounded-2xl border shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between text-slate-500">
+        <div className="bg-gradient-to-br from-amber-100/90 via-amber-50/70 to-white p-5 rounded-2xl ring-1 ring-amber-200/80 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between text-amber-800">
             <span className="text-xs font-semibold uppercase tracking-wider">Waiting in Queue</span>
-            <Clock className="w-4 h-4 text-amber-600" />
+            <span className="w-7 h-7 rounded-lg bg-amber-100 border border-amber-200 flex items-center justify-center">
+              <Clock className="w-4 h-4 text-amber-700" />
+            </span>
           </div>
           <div className="text-4xl font-black text-amber-700 my-2">{stats.waitingCount}</div>
-          <div className="text-xs text-slate-500">Estimated wait: ~{stats.waitingCount * 12} mins</div>
+          <div className="text-xs text-amber-800/80">Estimated wait: ~{stats.waitingCount * 12} mins</div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between text-slate-500">
+        <div className="bg-gradient-to-br from-emerald-100/90 via-emerald-50/70 to-white p-5 rounded-2xl ring-1 ring-emerald-200/80 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between text-emerald-800">
             <span className="text-xs font-semibold uppercase tracking-wider">Completed Today</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <span className="w-7 h-7 rounded-lg bg-emerald-100 border border-emerald-200 flex items-center justify-center">
+              <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+            </span>
           </div>
           <div className="text-4xl font-black text-emerald-700 my-2">{stats.completedCount}</div>
-          <div className="text-xs text-slate-500">Total Tokens Registered: {stats.totalToday}</div>
+          <div className="text-xs text-emerald-800/80">Total Tokens Registered: {stats.totalToday}</div>
         </div>
       </div>
 

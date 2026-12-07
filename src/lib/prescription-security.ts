@@ -4,19 +4,10 @@
  * Unauthorized reproduction, reverse engineering, or redistribution is strictly prohibited.
  * See LICENSE at project root for full terms.
  */
-import crypto from 'crypto';
-import { getSessionSecret } from '@/lib/auth';
 import {
   generateAuthoritativeClinicalSeal,
   verifyAuthoritativeClinicalSeal,
 } from '@/lib/doctor-pki';
-
-function getPrescriptionSecret(): string {
-  if (process.env.PRESCRIPTION_SECRET && process.env.PRESCRIPTION_SECRET.trim().length >= 16) {
-    return process.env.PRESCRIPTION_SECRET.trim();
-  }
-  return getSessionSecret();
-}
 
 export interface PrescriptionSignaturePayload {
   id: number;
@@ -44,16 +35,14 @@ export function generatePrescriptionSignature(data: PrescriptionSignaturePayload
     `TS:${data.createdAt ? new Date(data.createdAt).toISOString() : ''}`,
   ].join('||');
 
-  if (data.doctorId && data.doctorId > 0) {
-    const sealResult = generateAuthoritativeClinicalSeal(payload, data.doctorId, data.doctorRegNo || undefined);
-    return sealResult.seal;
+  if (!data.doctorId || data.doctorId <= 0) {
+    throw new Error('DOCTOR_SIGNING_KEY_REQUIRED');
   }
-
-  const secret = getPrescriptionSecret();
-  return crypto
-    .createHmac('sha256', secret)
-    .update(payload)
-    .digest('hex');
+  return generateAuthoritativeClinicalSeal(
+    payload,
+    data.doctorId,
+    data.doctorRegNo || undefined
+  ).seal;
 }
 
 /**
@@ -97,22 +86,12 @@ export function verifyPrescriptionIntegrity(
   signature: string | null;
   computedSignature: string;
 } {
-  const computed = generatePrescriptionSignature({
-    id: prescription.id,
-    patientId: prescription.patientId,
-    regNo: patientRegNo,
-    doctorRegNo,
-    diagnosis: prescription.diagnosis,
-    medications: prescription.medications,
-    createdAt: prescription.createdAt ?? null,
-  });
-
   if (!prescription.signatureHash) {
     return {
       valid: false,
       isSigned: false,
       signature: null,
-      computedSignature: computed,
+      computedSignature: '',
     };
   }
 
@@ -128,70 +107,12 @@ export function verifyPrescriptionIntegrity(
   ].join('||');
 
   const authoritativeCheck = verifyAuthoritativeClinicalSeal(canonicalPayload, prescription.signatureHash);
-  if (authoritativeCheck.valid) {
-    return {
-      valid: true,
-      isSigned: true,
-      isAsymmetric: authoritativeCheck.isAsymmetric,
-      signature: prescription.signatureHash,
-      computedSignature: computed,
-    };
-  }
-
-  // 2. Direct HMAC Constant-Time Comparison
-  const bufA = Buffer.from(prescription.signatureHash, 'utf8');
-  const bufB = Buffer.from(computed, 'utf8');
-
-  if (bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB)) {
-    return {
-      valid: true,
-      isSigned: true,
-      signature: prescription.signatureHash,
-      computedSignature: computed,
-    };
-  }
-
-  // Fallback check for legacy signatures generated with initial application secret
-  const legacySecrets = ['medscript-opd-clinical-seal-2026'];
-  const regVariants = [
-    { regNo: patientRegNo, doctorRegNo },
-    { regNo: '', doctorRegNo: '' },
-  ];
-
-  for (const legSecret of legacySecrets) {
-    for (const v of regVariants) {
-      const legPayload = [
-        `RX:${prescription.id}`,
-        `PT:${prescription.patientId}`,
-        `REG:${v.regNo || ''}`,
-        `DOC:${v.doctorRegNo || ''}`,
-        `DX:${(prescription.diagnosis || '').trim()}`,
-        `MEDS:${prescription.medications.trim()}`,
-        `TS:${prescription.createdAt ? new Date(prescription.createdAt).toISOString() : ''}`,
-      ].join('||');
-
-      const legComputed = crypto
-        .createHmac('sha256', legSecret)
-        .update(legPayload)
-        .digest('hex');
-
-      const bufLeg = Buffer.from(legComputed, 'utf8');
-      if (bufA.length === bufLeg.length && crypto.timingSafeEqual(bufA, bufLeg)) {
-        return {
-          valid: true,
-          isSigned: true,
-          signature: prescription.signatureHash,
-          computedSignature: legComputed,
-        };
-      }
-    }
-  }
-
   return {
-    valid: false,
+    valid: authoritativeCheck.valid,
     isSigned: true,
+    isAsymmetric: authoritativeCheck.isAsymmetric,
     signature: prescription.signatureHash,
-    computedSignature: computed,
+    computedSignature: prescription.signatureHash,
   };
 }
 

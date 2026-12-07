@@ -35,10 +35,10 @@ export function PatientSearchSection({
     <>
       {/* Patient Selection / Search */}
       {!selectedPatient && !isEditMode ? (
-        <Card className="border-blue-200 bg-blue-50/40">
+        <Card className="border-border bg-card">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium flex items-center gap-2 text-blue-900">
-              <Search className="w-4 h-4 text-blue-600" /> Search Existing Patient
+            <CardTitle className="text-sm font-semibold flex items-center gap-2 text-slate-800">
+              <Search className="w-4 h-4 text-slate-600" /> Search Existing Patient
             </CardTitle>
           </CardHeader>
           <CardContent className="relative">

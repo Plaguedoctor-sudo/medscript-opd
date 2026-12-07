@@ -34,22 +34,26 @@ export default async function LoginPage({
   ]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-blue-50/50 to-indigo-50/40 flex flex-col justify-center items-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-sky-100 via-indigo-50/50 to-emerald-100 flex flex-col justify-center items-center p-4 relative overflow-hidden">
+      <div className="pointer-events-none absolute -top-28 -left-28 w-96 h-96 rounded-full bg-sky-300/35 blur-3xl" />
+      <div className="pointer-events-none absolute top-1/3 -right-24 w-80 h-80 rounded-full bg-violet-300/25 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-28 -right-24 w-96 h-96 rounded-full bg-emerald-300/35 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-20 left-1/4 w-72 h-72 rounded-full bg-amber-200/25 blur-3xl" />
       {/* Offline-first status bar */}
-      <div className="mb-4 flex items-center gap-2.5 px-4 py-2 rounded-full bg-white/95 border border-slate-200/90 shadow-2xs text-xs text-slate-700 font-semibold backdrop-blur-sm">
-        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-        <Wifi className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+      <div className="relative z-10 mb-4 flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-white/90 border border-sky-200 shadow-sm text-xs text-sky-900 font-semibold backdrop-blur">
+        <span className="w-2 h-2 rounded-full bg-emerald-600" />
+        <Wifi className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
         <span>Offline Sovereign EMR</span>
         <span className="text-slate-300">•</span>
-        <span className="text-slate-500 font-normal">Encrypted Local LAN</span>
+        <span className="text-teal-700">Encrypted Local LAN</span>
         <span className="text-slate-300">•</span>
-        <span className="text-indigo-600 font-medium">No Internet Required</span>
+        <span className="text-sky-700">No Internet Required</span>
       </div>
 
       <Suspense
         fallback={
-          <div className="w-full max-w-md mx-auto p-12 bg-white rounded-3xl shadow-xl text-center space-y-3 border border-slate-100">
-            <Loader2 className="w-8 h-8 text-indigo-600 animate-spin mx-auto" />
+          <div className="w-full max-w-md mx-auto p-12 bg-card rounded-2xl shadow-md text-center space-y-3 border border-border">
+            <Loader2 className="w-8 h-8 text-slate-600 animate-spin mx-auto" />
             <p className="text-xs text-slate-500 font-medium">Loading Consultation Desk...</p>
           </div>
         }
@@ -70,12 +74,12 @@ export default async function LoginPage({
         />
       </Suspense>
 
-      <div className="mt-5 text-center flex flex-col items-center gap-2">
+      <div className="relative z-10 mt-5 text-center flex flex-col items-center gap-2">
         <Link
           href="/trust"
-          className="inline-flex items-center gap-1.5 text-xs text-blue-700 hover:text-blue-900 font-semibold hover:underline transition-colors bg-white/90 px-3.5 py-1.5 rounded-full border border-blue-200/80 shadow-2xs"
+          className="inline-flex items-center gap-1.5 text-xs text-teal-700 hover:text-teal-900 font-semibold hover:underline transition-colors bg-white/90 px-3.5 py-1.5 rounded-full border border-teal-200 shadow-sm"
         >
-          <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
+          <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
           Browser security warning? Fix SSL Certificate Trust →
         </Link>
         <span className="text-[11px] text-slate-400 font-medium">

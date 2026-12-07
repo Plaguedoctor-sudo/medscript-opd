@@ -84,8 +84,12 @@ export async function getCertificateByAnyIdAction(
       digitalSealHash: certRow.digital_seal_hash,
     };
 
-    const patient = sqlite.prepare('SELECT * FROM patients WHERE id = ?').get(cert.patientId);
-    const settings = sqlite.prepare('SELECT * FROM clinic_settings LIMIT 1').get();
+    const patient = sqlite
+      .prepare('SELECT id, reg_no, name, age, gender, phone, allergies, blood_group, created_at FROM patients WHERE id = ?')
+      .get(cert.patientId);
+    const settings = sqlite
+      .prepare('SELECT id, doctor_name, qualifications, reg_number, clinic_name, address, contact, logo_url FROM clinic_settings LIMIT 1')
+      .get();
 
     return { success: true, certificate: cert, patient, settings };
   } catch (err: unknown) {

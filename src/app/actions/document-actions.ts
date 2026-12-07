@@ -1,9 +1,11 @@
 'use server';
 
 import { db, sqlite } from '@/db';
+import { openPatientDocument, sealPatientDocument } from '@/lib/document-crypto';
 import { patientDocuments } from '@/db/schema';
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, and } from 'drizzle-orm';
 import { requirePermission, getCurrentUser, getCurrentUserRole, isDoctor, requireRole } from '@/lib/auth';
+import { assertClinicalMutationsAllowed } from '@/lib/lockdown-guard';
 import { logAuditEvent } from '@/lib/audit';
 import { PatientDocument, PatientDocumentType } from '@/types';
 import { revalidatePath } from 'next/cache';
@@ -16,7 +18,10 @@ export async function getPatientDocumentsAction(patientId: number): Promise<Pati
     .where(eq(patientDocuments.patientId, patientId))
     .orderBy(desc(patientDocuments.uploadedAt));
 
-  return rows as PatientDocument[];
+  return (rows as PatientDocument[]).map((row) => ({
+    ...row,
+    fileData: openPatientDocument(row.fileData),
+  }));
 }
 
 import {
@@ -135,7 +140,7 @@ export async function uploadPatientDocumentAction(params: {
         params.prescriptionId || null,
         params.title.trim(),
         params.documentType,
-        params.fileData,
+        sealPatientDocument(params.fileData),
         safeFileName,
         params.fileSizeKb || 0,
         detectedMime,
@@ -164,10 +169,13 @@ export async function deletePatientDocumentAction(
   patientId: number
 ): Promise<{ success: boolean; error?: string }> {
   const role = await requireRole(['admin_doctor', 'doctor']);
+  assertClinicalMutationsAllowed(role);
   const user = await getCurrentUser();
 
   try {
-    await db.delete(patientDocuments).where(eq(patientDocuments.id, documentId));
+    await db
+      .delete(patientDocuments)
+      .where(and(eq(patientDocuments.id, documentId), eq(patientDocuments.patientId, patientId)));
     await logAuditEvent({
       action: 'PATIENT_DOCUMENT_DELETED',
       actorRole: role.toUpperCase(),

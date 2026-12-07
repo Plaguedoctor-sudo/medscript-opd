@@ -36,6 +36,9 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# local key material - never commit
+security/local-kms.env
+security/gateway-secret
 
 # vercel
 .vercel
@@ -53,6 +56,7 @@ next-env.d.ts
 *.sqlite*
 *.pre-luks-bak*
 backups
+/.staging/
 /unlock-vault.sh
 /lock-vault.sh
 

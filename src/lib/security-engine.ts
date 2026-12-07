@@ -4,11 +4,14 @@
  * Unauthorized reproduction, reverse engineering, or redistribution is strictly prohibited.
  * See LICENSE at project root for full terms.
  */
+import crypto from 'crypto';
 import { db, sqlite } from '@/db';
 import { auditLogs, securityAlerts, clinicSettings } from '@/db/schema';
 import { desc, isNull, and, gte, eq } from 'drizzle-orm';
 import { logAuditEvent, type AuditAction, type ActorRole, type AuditStatus } from './audit';
 import { verifyPinHash } from './auth';
+import { verifyTotpToken, verifyAndConsumeBackupCode } from './totp';
+import { queueSiemAlert, flushSiemQueue } from './siem-forwarder';
 
 export type AlertSeverity = 'CRITICAL' | 'WARNING' | 'INFO';
 export type AlertCategory =
@@ -61,15 +64,26 @@ export async function createSecurityAlert({
   try {
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
 
-    // Check for recent unacknowledged duplicate alert with same category and title
+    // Dedup only identical incidents: distinct attacks with the same category/title
+    // must never be suppressed (attacker-controlled title dedup bypass).
+    const dedupKey = crypto
+      .createHash('sha256')
+      .update(
+        [
+          category,
+          title,
+          description,
+          ipAddress || '',
+          metadata ? JSON.stringify(metadata) : '',
+        ].join('|')
+      )
+      .digest('hex');
     const existing = await db
       .select({ id: securityAlerts.id })
       .from(securityAlerts)
       .where(
         and(
-          eq(securityAlerts.category, category),
-          eq(securityAlerts.title, title),
-          isNull(securityAlerts.acknowledgedAt),
+          eq(securityAlerts.dedupKey, dedupKey),
           gte(securityAlerts.createdAt, fiveMinutesAgo)
         )
       )
@@ -80,15 +94,28 @@ export async function createSecurityAlert({
       return;
     }
 
-    await db.insert(securityAlerts).values({
-      severity,
-      category,
-      title,
-      description,
-      ipAddress: ipAddress || null,
-      metadata: metadata ? JSON.stringify(metadata) : null,
-      createdAt: new Date(),
-    });
+    const inserted = await db
+      .insert(securityAlerts)
+      .values({
+        severity,
+        category,
+        title,
+        description,
+        ipAddress: ipAddress || null,
+        metadata: metadata ? JSON.stringify(metadata) : null,
+        dedupKey,
+        createdAt: new Date(),
+      })
+      .returning({ id: securityAlerts.id });
+
+    if (inserted[0]?.id) {
+      queueSiemAlert(sqlite, inserted[0].id);
+      try {
+        await flushSiemQueue(sqlite, process.env.MEDSCRIPT_SIEM_WEBHOOK);
+      } catch (err) {
+        console.error('SIEM forwarding deferred to retry queue:', err);
+      }
+    }
   } catch (err) {
     console.error('Failed to create security alert:', err);
   }
@@ -573,38 +600,70 @@ export async function triggerEmergencyLockdown(reason: string, enableDeception =
 /**
  * Lift Emergency Lockdown with Doctor PIN verification
  */
-export async function liftEmergencyLockdown(doctorPin: string): Promise<{ success: boolean; error?: string }> {
+export async function liftEmergencyLockdown(
+  doctorPin: string,
+  mfaCode?: string
+): Promise<{ success: boolean; error?: string }> {
   try {
     const settings = await db.query.clinicSettings.findFirst();
     if (!settings) return { success: false, error: 'Clinic settings not found' };
 
-    // Verify doctor PIN or Doctor Account Password if security is configured
-    if (settings.pinHash) {
-      if (!doctorPin || !doctorPin.trim()) {
-        return { success: false, error: 'Doctor PIN or Account Password required to authorize lockdown removal.' };
-      }
+    const cleanPin = (doctorPin || '').trim();
+    if (!cleanPin) {
+      return { success: false, error: 'Doctor PIN or Account Password required to authorize lockdown removal.' };
+    }
 
-      const cleanPin = doctorPin.trim();
-      let isAuthorized = verifyPinHash(cleanPin, settings.pinHash);
+    let isAuthorized = Boolean(settings.pinHash && verifyPinHash(cleanPin, settings.pinHash));
 
-      // If clinic PIN didn't match, verify against active doctor accounts in staff_users
-      if (!isAuthorized) {
-        try {
-          const doctorUsers = sqlite
-            .prepare("SELECT password_hash FROM staff_users WHERE LOWER(role) IN ('doctor', 'admin_doctor') AND is_active = 1")
-            .all() as { password_hash: string }[];
-          for (const u of doctorUsers) {
-            if (u.password_hash && verifyPinHash(cleanPin, u.password_hash)) {
-              isAuthorized = true;
-              break;
-            }
+    // Always verify against an active doctor account, even when no master PIN is configured.
+    if (!isAuthorized) {
+      try {
+        const doctorUsers = sqlite
+          .prepare("SELECT password_hash FROM staff_users WHERE LOWER(role) IN ('doctor', 'admin_doctor') AND is_active = 1")
+          .all() as { password_hash: string }[];
+        for (const u of doctorUsers) {
+          if (u.password_hash && verifyPinHash(cleanPin, u.password_hash)) {
+            isAuthorized = true;
+            break;
           }
-        } catch {}
+        }
+      } catch {}
+    }
+
+    if (!isAuthorized) {
+      return { success: false, error: 'Invalid Doctor PIN or Account Password. Lockdown recovery denied.' };
+    }
+
+    if (settings.mfaEnabled && settings.mfaSecret) {
+      const cleanMfa = (mfaCode || '').trim();
+      if (!cleanMfa) {
+        return { success: false, error: 'Authenticator code required to lift lockdown.' };
       }
 
-      if (!isAuthorized) {
-        return { success: false, error: 'Invalid Doctor PIN or Account Password. Lockdown recovery denied.' };
+      let isMfaValid = false;
+      if (/^\d{6}$/.test(cleanMfa)) {
+        isMfaValid = verifyTotpToken(cleanMfa, settings.mfaSecret);
       }
+      if (!isMfaValid && settings.mfaBackupCodes) {
+        const backupResult = verifyAndConsumeBackupCode(cleanMfa, settings.mfaBackupCodes);
+        if (backupResult.valid) {
+          isMfaValid = true;
+          await db
+            .update(clinicSettings)
+            .set({ mfaBackupCodes: backupResult.remainingHashedCodesJson })
+            .where(eq(clinicSettings.id, 1));
+        }
+      }
+      if (!isMfaValid) {
+        return { success: false, error: 'Invalid Authenticator code or recovery code. Lockdown recovery denied.' };
+      }
+
+      await logAuditEvent({
+        action: 'MFA_VERIFIED',
+        actorRole: 'DOCTOR',
+        details: 'Doctor second factor verified during emergency lockdown lift',
+        status: 'SUCCESS',
+      });
     }
 
     await db
@@ -634,12 +693,20 @@ export async function liftEmergencyLockdown(doctorPin: string): Promise<{ succes
 /**
  * Explicitly toggle Active Deception (Honeypot Decoy Mode)
  */
-export async function toggleDeceptionMode(enabled: boolean): Promise<boolean> {
+export async function toggleDeceptionMode(
+  enabled: boolean,
+  authorization?: { authorized: boolean; expiresAt?: number }
+): Promise<boolean> {
   try {
+    if (enabled && !authorization?.authorized) {
+      console.warn('Deception arming rejected: missing security officer MFA authorization.');
+      return false;
+    }
     await db
       .update(clinicSettings)
       .set({
         deceptionModeActive: enabled,
+        deceptionExpiresAt: enabled ? authorization?.expiresAt ?? null : null,
       })
       .where(eq(clinicSettings.id, 1));
 

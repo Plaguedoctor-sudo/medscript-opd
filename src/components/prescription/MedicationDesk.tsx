@@ -22,8 +22,8 @@ interface MedicationDeskProps {
   setLibrarySearchQuery: (query: string) => void;
   setIsLibraryModalOpen: (open: boolean) => void;
   setIsTemplatesModalOpen: (open: boolean) => void;
-  drugNameInputRefs: React.MutableRefObject<(HTMLInputElement | null)[]>;
-  pendingFocusIndex: React.MutableRefObject<number | null>;
+  drugNameInputListRef: React.MutableRefObject<(HTMLInputElement | null)[]>;
+  pendingFocusIndexRef: React.MutableRefObject<number | null>;
 }
 
 export function MedicationDesk({
@@ -40,8 +40,8 @@ export function MedicationDesk({
   setLibrarySearchQuery,
   setIsLibraryModalOpen,
   setIsTemplatesModalOpen,
-  drugNameInputRefs,
-  pendingFocusIndex,
+  drugNameInputListRef,
+  pendingFocusIndexRef,
 }: MedicationDeskProps) {
   return (
     <Card className="border-slate-300 shadow-sm relative z-10">
@@ -100,8 +100,8 @@ export function MedicationDesk({
             setActiveGenericSearchIndex={setActiveGenericSearchIndex}
             setLibrarySearchQuery={setLibrarySearchQuery}
             setIsLibraryModalOpen={setIsLibraryModalOpen}
-            drugNameInputRefs={drugNameInputRefs}
-            pendingFocusIndex={pendingFocusIndex}
+            drugNameInputListRef={drugNameInputListRef}
+            pendingFocusIndexRef={pendingFocusIndexRef}
             setMedications={setMedications}
           />
         ))}

@@ -18,12 +18,7 @@ import {
 } from 'lucide-react';
 import { toast } from '@/components/ui/toast';
 import Link from 'next/link';
-
-// Simulated server actions for the Ward Map
-async function updateBedStatus(bedId: number, status: string) {
-  console.log(`Updating bed ${bedId} to ${status}`);
-  return { success: true };
-}
+import { getWardMapDataAction, updateWardBedStatusAction } from '@/app/wards/actions';
 
 export default function VisualWardMap() {
   const [wards, setWards] = useState<any[]>([]);
@@ -34,34 +29,11 @@ export default function VisualWardMap() {
   useEffect(() => {
     async function loadWardData() {
       try {
-        // Simulated data fetch for the 50-bed hospital scale
-        const mockWards = [
-          { id: 1, name: "ICU - Alpha", type: "Critical Care", floor: "1", totalBeds: 10, occupiedBeds: 7 },
-          { id: 2, name: "General Ward A", type: "General", floor: "2", totalBeds: 20, occupiedBeds: 15 },
-          { id: 3, name: "General Ward B", type: "General", floor: "2", totalBeds: 20, occupiedBeds: 12 },
-        ];
-
-        const mockBeds: any[] = [];
-        mockWards.forEach(ward => {
-          for (let i = 1; i <= ward.totalBeds; i++) {
-            const status = i <= ward.occupiedBeds ? 'OCCUPIED' : (Math.random() > 0.8 ? 'CLEANING' : 'VACANT');
-            mockBeds.push({
-              id: Math.random(),
-              wardId: ward.id,
-              wardName: ward.name,
-              bedNumber: `B-${i}`,
-              status: status,
-              patientName: status === 'OCCUPIED' ? `Patient ${i}` : null,
-              patientRegNo: status === 'OCCUPIED' ? `REG-${1000 + i}` : null,
-              currentAdmissionId: status === 'OCCUPIED' ? i : null,
-            });
-          }
-        });
-
-        setWards(mockWards);
-        setBeds(mockBeds);
+        const data = await getWardMapDataAction();
+        setWards(data.wards);
+        setBeds(data.beds);
       } catch (err) {
-        console.error("Failed to load ward map:", err);
+        console.error('Failed to load ward map:', err);
       } finally {
         setLoading(false);
       }
@@ -89,7 +61,7 @@ export default function VisualWardMap() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 space-y-8">
+    <div className="min-h-screen bg-gradient-to-b from-sky-50/70 via-background to-teal-50/40 print:bg-white p-6 space-y-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Hospital Ward Map</h1>
@@ -205,7 +177,7 @@ export default function VisualWardMap() {
                 <div className="grid grid-cols-1 gap-2">
                   <Button
                     onClick={async () => {
-                      await updateBedStatus(selectedBed.id, 'CLEANING');
+                      await updateWardBedStatusAction(selectedBed.id, 'CLEANING');
                       toast.show({ title: "Bed Marked for Cleaning", type: "success" });
                       setSelectedBed(null);
                     }}
@@ -216,7 +188,7 @@ export default function VisualWardMap() {
                   </Button>
                   <Button
                     onClick={async () => {
-                      await updateBedStatus(selectedBed.id, 'VACANT');
+                      await updateWardBedStatusAction(selectedBed.id, 'VACANT');
                       toast.show({ title: "Bed now Vacant", type: "success" });
                       setSelectedBed(null);
                     }}
@@ -227,7 +199,7 @@ export default function VisualWardMap() {
                   </Button>
                   <Button
                     onClick={async () => {
-                      await updateBedStatus(selectedBed.id, 'MAINTENANCE');
+                      await updateWardBedStatusAction(selectedBed.id, 'MAINTENANCE');
                       toast.show({ title: "Bed under Maintenance", type: "info" });
                       setSelectedBed(null);
                     }}

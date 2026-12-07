@@ -225,7 +225,7 @@ export function DiagnosticsDashboard({
               {activeTab === 'xray' ? (
                 <Button
                   onClick={() => setShowNewXrayModal(true)}
-                  className="gap-2 bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs shadow-xs"
+                  className="gap-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-2xs"
                 >
                   <PlusCircle className="w-4 h-4" />
                   <span>New X-Ray Study</span>
@@ -233,7 +233,7 @@ export function DiagnosticsDashboard({
               ) : (
                 <Button
                   onClick={() => setShowNewEcgModal(true)}
-                  className="gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow-xs"
+                  className="gap-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-2xs"
                 >
                   <PlusCircle className="w-4 h-4" />
                   <span>Record 12-Lead ECG</span>

@@ -38,20 +38,21 @@ export function OfficialDaybookPrintModal({
 }: OfficialDaybookPrintModalProps) {
   const [copied, setCopied] = useState(false);
 
-  if (!report) return null;
-
-  const { flow, gainLoss, cashbook, closure, expenses, clinicSettings, date } = report;
-
-  const isSealValid = Boolean(closure?.digitalSealHash && closure.digitalSealHash.length === 64);
-
   const handlePrint = () => {
+    if (!report) return;
     printElement('daybook-print-area', {
-      title: `Daybook_Audit_${date}`,
+      title: `Daybook_Audit_${report.date}`,
       pageSize: 'A4',
     });
   };
 
   usePrintShortcut(handlePrint, Boolean(report && isOpen));
+
+  if (!report) return null;
+
+  const { flow, gainLoss, cashbook, closure, expenses, clinicSettings, date } = report;
+
+  const isSealValid = Boolean(closure?.digitalSealHash && closure.digitalSealHash.length === 64);
 
   const handleExportCSV = () => {
     const headers = ['Type', 'Time', 'Ref No', 'Entity / Payee', 'Payment Mode', 'Amount', 'Details'];

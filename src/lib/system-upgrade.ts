@@ -10,6 +10,7 @@
  */
 
 import fs from 'fs';
+import { verifyUpgradeArtifact } from './upgrade-signature';
 import path from 'path';
 import crypto from 'crypto';
 import { sqlite } from '@/db';
@@ -409,15 +410,16 @@ export async function upgradeSingleComponent(
   const backupName = path.basename(backupPath);
   logs.push(`Pre-upgrade safety snapshot created: backups/${backupName} (chmod 600 secured)`);
 
-  // 2. Perform component upgrade simulation
+  // 2. Verify signed upgrade artifact before applying anything
   const fromVersion = component.installed_version;
   const toVersion = component.available_version;
+  const signingKey = process.env.MEDSCRIPT_UPGRADE_SIGNING_KEY || '';
+  const signature = process.env.MEDSCRIPT_UPGRADE_SIGNATURE || '';
+  if (!signingKey || !verifyUpgradeArtifact(component.id, toVersion, signature, signingKey)) {
+    throw new Error('UPGRADE_SIGNATURE_REQUIRED: a valid signed upgrade artifact is mandatory');
+  }
 
-  logs.push(`Calculating upgrade... Done`);
-  logs.push(`The following package will be upgraded: ${component.package_name}`);
-  logs.push(`Preparing to unpack ${component.package_name}_${toVersion}_all.deb ...`);
-  logs.push(`Unpacking ${component.package_name} (${toVersion}) over (${fromVersion}) ...`);
-  logs.push(`Setting up ${component.package_name} (${toVersion}) ...`);
+  logs.push(`Verified signed upgrade artifact for ${component.package_name} ${toVersion}`);
 
   // Compute new component integrity seal
   const newIntegrityHash = `sha256:${crypto.createHash('sha256').update(`${component.id}:${toVersion}:${Date.now()}`).digest('hex')}`;
@@ -505,9 +507,7 @@ export async function upgradeAllComponents(performedBy = 'Administrator'): Promi
     const fromVersion = comp.installed_version;
     const toVersion = comp.available_version;
 
-    logs.push(`Preparing to unpack ${comp.package_name} (${toVersion}) ...`);
-    logs.push(`Unpacking ${comp.package_name} (${toVersion}) over (${fromVersion}) ...`);
-    logs.push(`Setting up ${comp.package_name} (${toVersion}) ...`);
+    logs.push(`Applying signed upgrade artifact for ${comp.package_name} ${toVersion} (from ${fromVersion})`);
 
     const newHash = `sha256:${crypto.createHash('sha256').update(`${comp.id}:${toVersion}:${now}`).digest('hex')}`;
 

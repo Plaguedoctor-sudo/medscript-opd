@@ -1,0 +1,149 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sqlite } from '@/db';
+
+let storedCookies: Record<string, string> = {};
+
+vi.mock('next/cache', () => ({
+  revalidatePath: vi.fn(),
+}));
+
+vi.mock('next/headers', () => ({
+  cookies: vi.fn().mockImplementation(async () => ({
+    get: vi.fn().mockImplementation((name: string) =>
+      storedCookies[name] ? { value: storedCookies[name] } : undefined
+    ),
+    set: vi.fn().mockImplementation((name: string, value: string) => {
+      storedCookies[name] = value;
+    }),
+    delete: vi.fn().mockImplementation((name: string) => {
+      delete storedCookies[name];
+    }),
+  })),
+  headers: vi.fn().mockImplementation(async () => ({
+    get: vi.fn().mockImplementation((name: string) => {
+      if (name === 'x-medscript-verified-ip') return '127.0.0.1';
+      if (name === 'x-forwarded-proto') return 'https';
+      return null;
+    }),
+  })),
+}));
+
+import { loginWithCredentials } from '@/app/login/actions';
+import { SESSION_COOKIE_NAME, hashPin } from '@/lib/auth';
+import {
+  generateBase32Secret,
+  generateEmergencyBackupCodes,
+  generateTotpCode,
+} from '@/lib/totp';
+
+const PASSWORD = 'Doctor@2026!';
+const secret = generateBase32Secret(20);
+
+interface Snapshot {
+  pin_hash: string | null;
+  password_hash: string | null;
+  last_login_at: number | null;
+  mfa_enabled: number | null;
+  mfa_secret: string | null;
+  mfa_backup_codes: string | null;
+}
+
+describe('password login cannot bypass activated 2FA', () => {
+  let original: Snapshot | undefined;
+
+  beforeAll(() => {
+    original = sqlite
+      .prepare(
+        `SELECT pin_hash, mfa_enabled, mfa_secret, mfa_backup_codes FROM clinic_settings WHERE id = 1`
+      )
+      .get() as Snapshot;
+    const admin = sqlite
+      .prepare("SELECT password_hash, last_login_at FROM staff_users WHERE login_id = 'admin'")
+      .get() as { password_hash: string | null; last_login_at: number | null } | undefined;
+    if (original && admin) {
+      original.password_hash = admin.password_hash;
+      original.last_login_at = admin.last_login_at;
+    }
+  });
+
+  afterAll(() => {
+    if (original) {
+      sqlite
+        .prepare('UPDATE clinic_settings SET pin_hash = ?, mfa_enabled = ?, mfa_secret = ?, mfa_backup_codes = ? WHERE id = 1')
+        .run(original.pin_hash, original.mfa_enabled, original.mfa_secret, original.mfa_backup_codes);
+      sqlite
+        .prepare('UPDATE staff_users SET password_hash = ?, last_login_at = ? WHERE login_id = ?')
+        .run(original.password_hash, original.last_login_at, 'admin');
+    }
+    const keys = [
+      '127.0.0.1',
+      'user:admin',
+      'mfa-login:ip:127.0.0.1',
+      'mfa-login:user:user:admin',
+    ];
+    const del = sqlite.prepare('DELETE FROM rate_limits WHERE key = ?');
+    for (const key of keys) del.run(key);
+  });
+
+  beforeEach(() => {
+    storedCookies = {};
+    const backup = generateEmergencyBackupCodes(5);
+    sqlite
+      .prepare(
+        "UPDATE clinic_settings SET pin_hash = NULL, mfa_enabled = 1, mfa_secret = ?, mfa_backup_codes = ? WHERE id = 1"
+      )
+      .run(secret, JSON.stringify(backup.hashedCodes));
+    sqlite
+      .prepare('UPDATE staff_users SET password_hash = ?, last_login_at = NULL WHERE login_id = ?')
+      .run(hashPin(PASSWORD), 'admin');
+  });
+
+  it('rejects a correct password without a second factor and grants no session', async () => {
+    const result = await loginWithCredentials('admin', PASSWORD, '/');
+
+    expect(result.success).toBe(false);
+    expect(result.requiresMfa).toBe(true);
+    expect(storedCookies[SESSION_COOKIE_NAME]).toBeUndefined();
+    const staff = sqlite
+      .prepare("SELECT last_login_at FROM staff_users WHERE login_id = 'admin'")
+      .get() as { last_login_at: number | null };
+    expect(staff.last_login_at).toBeNull();
+  });
+
+  it('rejects an incorrect authenticator code', async () => {
+    const result = await loginWithCredentials('admin', PASSWORD, '/', '000000');
+
+    expect(result.success).toBe(false);
+    expect(result.requiresMfa).toBe(true);
+    expect(result.error).toMatch(/Incorrect 6-digit Authenticator code/);
+    expect(storedCookies[SESSION_COOKIE_NAME]).toBeUndefined();
+  });
+
+  it('accepts a live TOTP code and only then authorizes the session', async () => {
+    const result = await loginWithCredentials('admin', PASSWORD, '/', generateTotpCode(secret));
+
+    expect(result.success).toBe(true);
+    expect(result.user?.role).toBe('admin_doctor');
+    expect(storedCookies[SESSION_COOKIE_NAME]).toBeTruthy();
+    const staff = sqlite
+      .prepare("SELECT last_login_at FROM staff_users WHERE login_id = 'admin'")
+      .get() as { last_login_at: number | null };
+    expect(staff.last_login_at).not.toBeNull();
+  });
+
+  it('accepts and consumes a single-use recovery code', async () => {
+    const backup = generateEmergencyBackupCodes(5);
+    sqlite
+      .prepare('UPDATE clinic_settings SET mfa_backup_codes = ? WHERE id = 1')
+      .run(JSON.stringify(backup.hashedCodes));
+
+    const accepted = await loginWithCredentials('admin', PASSWORD, '/', backup.rawCodes[0]);
+    expect(accepted.success).toBe(true);
+
+    const after = sqlite
+      .prepare('SELECT mfa_backup_codes FROM clinic_settings WHERE id = 1')
+      .get() as { mfa_backup_codes: string };
+    expect(JSON.parse(after.mfa_backup_codes)).toHaveLength(4);
+    expect(JSON.parse(after.mfa_backup_codes)).not.toContain(backup.hashedCodes[0]);
+  });
+});

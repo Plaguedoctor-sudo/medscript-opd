@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
+import { sqlite } from '@/db';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -15,6 +16,13 @@ vi.mock('@/lib/auth', () => ({
 }));
 
 describe('Clinic SSL Certificate & Browser Trust Engine', () => {
+  beforeAll(() => {
+    sqlite.prepare("DELETE FROM rate_limits WHERE key LIKE 'apk_ssl-%' OR key = 'apk_127.0.0.1'").run();
+  });
+
+  afterAll(() => {
+    sqlite.prepare("DELETE FROM rate_limits WHERE key LIKE 'apk_ssl-%' OR key = 'apk_127.0.0.1'").run();
+  });
   it('has a valid Root CA certificate and server certificate on disk', () => {
     const certDir = path.join(process.cwd(), 'certificates');
     const caFile = path.join(certDir, 'MedScript-Clinic-Root-CA.crt');

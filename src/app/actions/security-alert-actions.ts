@@ -14,7 +14,10 @@ import {
 } from "@/lib/security-engine";
 import { getCurrentUserRole, getCurrentUser, requireAuth, isDoctor, requirePermission } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
-import { sqlite } from "@/db";
+import { db, sqlite } from "@/db";
+import { clinicSettings } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { authorizeDeceptionArming } from "@/lib/deception-guard";
 
 export async function getSecurityAlertsAction(): Promise<SecurityAlertStats> {
   try {
@@ -148,11 +151,17 @@ export async function triggerEmergencyLockdownAction(
 }
 
 export async function liftEmergencyLockdownAction(
-  pin: string
+  pin: string,
+  mfaCode?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    const role = await requirePermission('security:manage');
+    if (!isDoctor(role)) {
+      return { success: false, error: 'Doctor authorization required to lift lockdown.' };
+    }
+
     // Lockdown lifting requires a high-entropy PIN verified by the security engine
-    const res = await liftEmergencyLockdown(pin);
+    const res = await liftEmergencyLockdown(pin, mfaCode);
     if (res.success) {
       revalidatePath("/", "layout");
     }
@@ -164,14 +173,34 @@ export async function liftEmergencyLockdownAction(
 }
 
 export async function toggleDeceptionModeAction(
-  enabled: boolean
+  enabled: boolean,
+  totpCode?: string,
+  durationMinutes?: number
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const role = await requirePermission('security:manage');
     if (!isDoctor(role)) {
       return { success: false, error: "Doctor authorization required." };
     }
-    const ok = await toggleDeceptionMode(enabled);
+    if (enabled) {
+      const settings = await db.query.clinicSettings.findFirst({ where: eq(clinicSettings.id, 1) });
+      const authorization = authorizeDeceptionArming({
+        role,
+        totpCode,
+        totpSecret: settings?.mfaSecret,
+        durationMinutes,
+      });
+      if (!authorization.authorized) {
+        return { success: false, error: authorization.error };
+      }
+      const ok = await toggleDeceptionMode(enabled, authorization);
+      if (ok) {
+        revalidatePath("/", "layout");
+        return { success: true };
+      }
+      return { success: false, error: "Failed to update deception mode." };
+    }
+    const ok = await toggleDeceptionMode(false);
     if (ok) {
       revalidatePath("/", "layout");
       return { success: true };
@@ -207,14 +236,16 @@ export async function lockLuksVaultAction(): Promise<{ success: boolean; error?:
   }
 
   try {
-    const { execSync } = await import('child_process');
+    const { execFileSync } = await import('child_process');
+    const path = await import('path');
     // Cleanly checkpoint SQLite WAL before unmounting
     try {
       sqlite.pragma('wal_checkpoint(TRUNCATE)');
     } catch {}
 
-    // Execute lock script with sudo
-    execSync('sudo /home/medscript/medscript-opd/scripts/lock-vault.sh', { timeout: 10000 });
+    // Execute project lock script relative to repository root without shell interpolation
+    const lockScriptPath = path.join(process.cwd(), 'scripts', 'lock-vault.sh');
+    execFileSync('sudo', [lockScriptPath], { timeout: 10000 });
 
     await logAuditEvent({
       action: 'SECURITY_LOCKDOWN_TRIGGERED',

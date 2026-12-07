@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, use } from 'react';
+import React, { useEffect, useState, use, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Printer, ArrowLeft, ShieldCheck, Download, AlertCircle, Loader2 } from 'lucide-react';
@@ -28,6 +28,7 @@ export default function StandalonePrintPage() {
   const [error, setError] = useState<string | null>(null);
   const [certificate, setCertificate] = useState<MedicalCertificate | null>(null);
   const [requisition, setRequisition] = useState<HospitalMaterialRequisition | null>(null);
+  const [fallbackRenderTs] = useState(() => Date.now());
   const [settings, setSettings] = useState<SafeClinicSettings | null>(null);
   const [type, setType] = useState<string | null>(rawType);
 
@@ -102,6 +103,13 @@ export default function StandalonePrintPage() {
     };
   }, [rawType, certNo, indentId]);
 
+  const handlePrint = useCallback(() => {
+    printElement('standalone-print-document', {
+      title: certificate ? `Certificate_${certificate.certificateNo}` : requisition ? `Indent_${requisition.indentNo}` : 'Document',
+      pageSize: 'A4',
+    });
+  }, [certificate, requisition]);
+
   // Handle auto-print after document is ready
   useEffect(() => {
     if (!isLoading && !error && (certificate || requisition) && autoPrint) {
@@ -110,14 +118,7 @@ export default function StandalonePrintPage() {
       }, 500);
       return () => clearTimeout(timer);
     }
-  }, [isLoading, error, certificate, requisition, autoPrint]);
-
-  const handlePrint = () => {
-    printElement('standalone-print-document', {
-      title: certificate ? `Certificate_${certificate.certificateNo}` : requisition ? `Indent_${requisition.indentNo}` : 'Document',
-      pageSize: 'A4',
-    });
-  };
+  }, [isLoading, error, certificate, requisition, autoPrint, handlePrint]);
 
   if (isLoading) {
     return (
@@ -216,7 +217,7 @@ export default function StandalonePrintPage() {
                   <span>
                     Date:{' '}
                     <strong className="text-slate-800">
-                      {new Date(certificate.issuedAt || Date.now()).toLocaleDateString('en-IN')}
+                      {new Date(certificate.issuedAt || fallbackRenderTs).toLocaleDateString('en-IN')}
                     </strong>
                   </span>
                 </div>

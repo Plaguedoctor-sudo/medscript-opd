@@ -24,6 +24,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { toast } from '@/components/ui/toast';
+import { MedScriptSymbol } from '@/components/MedScriptSymbol';
 
 type TabKey = 'chrome' | 'windows' | 'firefox' | 'linux' | 'mac' | 'android' | 'ios';
 
@@ -56,9 +57,10 @@ export default function TrustOnboardingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
+    <div className="min-h-screen bg-gradient-to-b from-sky-50/70 via-background to-teal-50/40 print:bg-white flex flex-col">
       {/* Top Navigation */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
+      <header className="bg-white/95 backdrop-blur-md border-b border-slate-200 sticky top-0 z-20">
+        <div className="h-1 w-full bg-gradient-to-r from-blue-600 via-teal-500 to-emerald-500" />
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href="/">
@@ -67,7 +69,8 @@ export default function TrustOnboardingPage() {
               </Button>
             </Link>
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-sm">
+              <MedScriptSymbol size="sm" variant="emerald" />
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-sm">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>

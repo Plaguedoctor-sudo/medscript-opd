@@ -1,9 +1,9 @@
 import { db } from "@/db";
-import { prescriptions, patients } from "@/db/schema";
+import { prescriptions, patients, staffUsers } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import PrescriptionPreview from "./preview";
-import { ClinicSettings, SafeClinicSettings, Patient, Prescription } from "@/types";
+import { SafeClinicSettings, Patient, Prescription } from "@/types";
 import { requirePermission } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { decryptPhi } from "@/lib/crypto-storage";
@@ -60,6 +60,19 @@ export default async function PrescriptionPage({
 
   const rawSettings = await db.query.clinicSettings.findFirst();
 
+  // Resolve prescribing staff doctor details when prescription carries a specific doctorId
+  const doctorStaff = prescription.doctorId
+    ? await db.query.staffUsers.findFirst({
+        where: eq(staffUsers.id, prescription.doctorId),
+        columns: {
+          name: true,
+          qualifications: true,
+          regNumber: true,
+          department: true,
+        },
+      })
+    : null;
+
   const defaultSettings: SafeClinicSettings = {
     id: 1,
     doctorName: "Doctor / Clinic Name",
@@ -81,6 +94,7 @@ export default async function PrescriptionPage({
         address: rawSettings.address,
         contact: rawSettings.contact,
         logoUrl: rawSettings.logoUrl,
+        gstNumber: rawSettings.gstNumber,
         rbacEnabled: rawSettings.rbacEnabled,
         securityEnabled: rawSettings.securityEnabled,
         autoLockMinutes: rawSettings.autoLockMinutes,
@@ -96,11 +110,21 @@ export default async function PrescriptionPage({
       }
     : defaultSettings;
 
+  const attendingDoctor = doctorStaff
+    ? {
+        name: doctorStaff.name,
+        qualifications: doctorStaff.qualifications,
+        regNumber: doctorStaff.regNumber,
+        department: doctorStaff.department,
+      }
+    : undefined;
+
   return (
     <PrescriptionPreview
       prescription={decryptedPrescription as Prescription}
       patient={decryptedPatient as Patient}
       settings={safeSettings}
+      attendingDoctor={attendingDoctor}
       isDefaultSettings={!rawSettings}
       userRole={role}
       autoPrint={resolvedSearchParams.print === 'true'}

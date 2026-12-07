@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { loginWithCredentials, loginWithPin, setupInitialAdminAccount, loginWithCredentialsForm, loginWithPinForm } from './actions';
 import { SafeStaffUser, UserRole } from '@/types';
 import {
-  Lock,
   KeyRound,
   AlertCircle,
   ArrowRight,
@@ -27,6 +26,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { IconBadge } from '@/components/ui/icon-badge';
+import { MedScriptSymbol } from '@/components/MedScriptSymbol';
 
 interface LoginFormProps {
   doctorName: string;
@@ -103,6 +104,10 @@ export function LoginForm({
   const [requiresMfa, setRequiresMfa] = useState(false);
   const [mfaCode, setMfaCode] = useState('');
 
+  // Second factor for individual (Login ID + Password) credential login
+  const [credentialRequiresMfa, setCredentialRequiresMfa] = useState(false);
+  const [credentialMfaCode, setCredentialMfaCode] = useState('');
+
 
   const [error, setError] = useState<string | null>(initialError || null);
   const [isPending, startTransition] = useTransition();
@@ -138,8 +143,18 @@ export function LoginForm({
 
     setError(null);
     startTransition(async () => {
-      const res = await loginWithCredentials(loginId.trim(), password.trim(), redirectUrl);
-      if (!res.success) {
+      const res = await loginWithCredentials(
+        loginId.trim(),
+        password.trim(),
+        redirectUrl,
+        credentialRequiresMfa ? credentialMfaCode.trim() : undefined
+      );
+      if (res.requiresMfa) {
+        setCredentialRequiresMfa(true);
+        if (res.error) setError(res.error);
+      } else if (!res.success) {
+        setCredentialRequiresMfa(false);
+        setCredentialMfaCode('');
         setError(res.error || 'Authentication failed. Please check your credentials.');
       } else {
         window.location.href = res.redirectUrl || '/';
@@ -200,68 +215,40 @@ export function LoginForm({
   const getRoleIcon = (role: UserRole) => {
     switch (role) {
       case 'admin_doctor':
-        return (
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 text-white flex items-center justify-center shadow-xs">
-            <ShieldAlert className="w-4 h-4" />
-          </div>
-        );
+        return <IconBadge icon={ShieldAlert} tone="violet" size="md" />;
       case 'doctor':
-        return (
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center shadow-xs">
-            <Stethoscope className="w-4 h-4" />
-          </div>
-        );
+        return <IconBadge icon={Stethoscope} tone="sky" size="md" />;
       case 'nurse':
-        return (
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-500 to-pink-600 text-white flex items-center justify-center shadow-xs">
-            <HeartPulse className="w-4 h-4" />
-          </div>
-        );
+        return <IconBadge icon={HeartPulse} tone="rose" size="md" />;
       case 'lab_technician':
-        return (
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-500 to-teal-600 text-white flex items-center justify-center shadow-xs">
-            <FlaskConical className="w-4 h-4" />
-          </div>
-        );
+        return <IconBadge icon={FlaskConical} tone="cyan" size="md" />;
       case 'pharmacist':
-        return (
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-xs">
-            <Pill className="w-4 h-4" />
-          </div>
-        );
+        return <IconBadge icon={Pill} tone="emerald" size="md" />;
       case 'manager':
-        return (
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-slate-700 text-white flex items-center justify-center shadow-xs">
-            <Wrench className="w-4 h-4" />
-          </div>
-        );
+        return <IconBadge icon={Wrench} tone="orange" size="md" />;
       case 'receptionist':
       default:
-        return (
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-xs">
-            <ClipboardList className="w-4 h-4" />
-          </div>
-        );
+        return <IconBadge icon={ClipboardList} tone="amber" size="md" />;
     }
   };
 
   const getRoleBadgeClasses = (role: UserRole) => {
     switch (role) {
       case 'admin_doctor':
-        return 'bg-gradient-to-r from-purple-100 to-indigo-100 text-purple-900 border-purple-300 font-bold';
+        return 'bg-violet-50 text-violet-900 border-violet-200 font-semibold';
       case 'doctor':
-        return 'bg-gradient-to-r from-blue-100 to-indigo-100 text-blue-900 border-blue-300 font-bold';
+        return 'bg-blue-50 text-blue-900 border-blue-200 font-semibold';
       case 'nurse':
-        return 'bg-gradient-to-r from-rose-100 to-pink-100 text-rose-900 border-rose-300 font-bold';
+        return 'bg-rose-50 text-rose-900 border-rose-200 font-semibold';
       case 'lab_technician':
-        return 'bg-gradient-to-r from-cyan-100 to-teal-100 text-cyan-900 border-cyan-300 font-bold';
+        return 'bg-cyan-50 text-cyan-900 border-cyan-200 font-semibold';
       case 'pharmacist':
-        return 'bg-gradient-to-r from-emerald-100 to-teal-100 text-emerald-900 border-emerald-300 font-bold';
+        return 'bg-emerald-50 text-emerald-900 border-emerald-200 font-semibold';
       case 'manager':
-        return 'bg-gradient-to-r from-blue-100 to-slate-100 text-blue-900 border-blue-300 font-bold';
+        return 'bg-orange-50 text-orange-900 border-orange-200 font-semibold';
       case 'receptionist':
       default:
-        return 'bg-gradient-to-r from-amber-100 to-orange-100 text-amber-900 border-amber-300 font-bold';
+        return 'bg-amber-50 text-amber-900 border-amber-200 font-semibold';
     }
   };
 
@@ -286,17 +273,17 @@ export function LoginForm({
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+    <div className="w-full max-w-4xl mx-auto bg-white rounded-3xl shadow-xl border border-teal-200/80 overflow-hidden relative z-10">
       {/* Clinic Header Banner */}
-      <div className="bg-gradient-to-r from-blue-700 via-indigo-700 to-purple-800 p-6 text-white text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 bg-white/15 backdrop-blur-md rounded-2xl flex items-center justify-center shadow-inner border border-white/20">
-            <Lock className="w-7 h-7 text-white" />
+      <div className="bg-gradient-to-r from-blue-700 via-cyan-600 to-emerald-500 p-6 text-white text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-teal-700/40 relative overflow-hidden">
+        <div className="flex items-center gap-4 relative z-10">
+          <div className="p-1 bg-white/15 rounded-2xl backdrop-blur-xs border border-white/25 shadow-md">
+            <MedScriptSymbol size="lg" variant="vibrant" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">{clinicName}</h1>
-            <p className="text-blue-100 text-xs sm:text-sm font-medium mt-0.5">
-              Multi-Role Hospital Consultation & EMR Portal • {doctorName}
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white drop-shadow-xs">{clinicName}</h1>
+            <p className="text-cyan-50 text-xs sm:text-sm font-medium mt-0.5">
+              Multi-Role Hospital Consultation &amp; EMR Portal • {doctorName}
             </p>
           </div>
         </div>
@@ -309,7 +296,7 @@ export function LoginForm({
                 setError(null);
                 setMode(mode === 'CREDENTIALS' ? 'PIN' : 'CREDENTIALS');
               }}
-              className="px-3.5 py-1.5 bg-white/20 hover:bg-white/30 text-white border border-white/30 text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1.5 transition-colors"
+              className="px-3.5 py-1.5 bg-white/20 hover:bg-white/30 text-white border border-white/30 text-xs font-semibold rounded-lg cursor-pointer flex items-center gap-1.5 transition-colors"
             >
               {mode === 'CREDENTIALS' ? (
                 <>
@@ -317,7 +304,7 @@ export function LoginForm({
                 </>
               ) : (
                 <>
-                  <User className="w-3.5 h-3.5" /> Staff Login ID & Password
+                  <User className="w-3.5 h-3.5" /> Staff Login ID &amp; Password
                 </>
               )}
             </button>
@@ -327,15 +314,15 @@ export function LoginForm({
 
       <div className="p-6 sm:p-8">
         {!setupRequired && (
-          <div className="flex p-1.5 bg-slate-100 rounded-2xl mb-6 max-w-md mx-auto border border-slate-200 shadow-inner">
+          <div className="flex p-1 bg-gradient-to-r from-sky-50 to-teal-50 rounded-xl mb-6 max-w-md mx-auto border border-sky-200">
             <button
               type="button"
               id="tab-pin"
               onClick={() => { setError(null); setMode('PIN'); }}
-              className={`flex-1 py-2.5 px-4 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              className={`flex-1 py-2 px-4 text-xs font-semibold rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 mode === 'PIN'
-                  ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                  ? 'bg-gradient-to-r from-[#0b3c5d] to-[#0e7490] text-white shadow-md'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
               }`}
             >
               <KeyRound className="w-4 h-4" /> Desk Access PIN
@@ -344,13 +331,13 @@ export function LoginForm({
               type="button"
               id="tab-credentials"
               onClick={() => { setError(null); setMode('CREDENTIALS'); }}
-              className={`flex-1 py-2.5 px-4 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              className={`flex-1 py-2 px-4 text-xs font-semibold rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 mode === 'CREDENTIALS'
-                  ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                  ? 'bg-gradient-to-r from-[#0b3c5d] to-[#0e7490] text-white shadow-md'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
               }`}
             >
-              <User className="w-4 h-4" /> Staff ID & Password
+              <User className="w-4 h-4" /> Staff ID &amp; Password
             </button>
           </div>
         )}
@@ -439,7 +426,7 @@ export function LoginForm({
               <Button
                 type="submit"
                 disabled={isPending}
-                className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
+                className="w-full h-11 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl shadow-2xs transition-all flex items-center justify-center gap-2"
               >
                 {isPending ? (
                   <>
@@ -461,7 +448,7 @@ export function LoginForm({
         ) : mode === 'CREDENTIALS' ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Left Column: Direct Login ID & Password Form */}
-            <div className="lg:col-span-5 bg-slate-50/70 p-6 rounded-2xl border border-slate-200/90 shadow-2xs space-y-5">
+            <div className="lg:col-span-5 bg-gradient-to-br from-sky-50/80 via-white to-teal-50/60 p-6 rounded-2xl border border-sky-200 shadow-sm space-y-5">
               <div>
                 <h2 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
                   <User className="w-4 h-4 text-indigo-600" /> Staff Credential Login
@@ -515,10 +502,33 @@ export function LoginForm({
                   />
                 </div>
 
+                {credentialRequiresMfa && (
+                  <div className="space-y-1.5 text-left p-3 rounded-xl border border-indigo-200 bg-indigo-50/60">
+                    <Label htmlFor="credential-mfa-code" className="text-xs font-semibold text-indigo-900">
+                      6-Digit Authenticator Code / Backup Code
+                    </Label>
+                    <Input
+                      id="credential-mfa-code"
+                      name="mfaCode"
+                      type="text"
+                      value={credentialMfaCode}
+                      onChange={(e) => setCredentialMfaCode(e.target.value)}
+                      placeholder="123456"
+                      maxLength={16}
+                      className="w-full h-10 text-center text-base font-mono tracking-widest bg-white cursor-text"
+                      disabled={isPending}
+                      autoFocus
+                    />
+                    <p className="text-[10px] text-indigo-700 leading-tight">
+                      2FA is active on this account. Your password alone is not sufficient.
+                    </p>
+                  </div>
+                )}
+
                 <Button
                   type="submit"
                   disabled={isPending}
-                  className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs rounded-xl shadow-md gap-2 mt-2 cursor-pointer transition-all"
+                  className="w-full h-11 bg-gradient-to-r from-[#0b3c5d] via-[#0e7490] to-[#10b981] hover:brightness-110 text-white font-semibold text-xs rounded-xl shadow-md gap-2 mt-2 cursor-pointer transition-all"
                 >
                   {isPending ? (
                     <>
@@ -552,53 +562,53 @@ export function LoginForm({
               </div>
 
               {/* Category Filter Pills */}
-              <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs font-semibold">
+              <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-gradient-to-r from-sky-50 via-indigo-50/70 to-emerald-50 rounded-xl border border-sky-200/80 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => setCategoryFilter('ALL')}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${categoryFilter === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${categoryFilter === 'ALL' ? 'bg-gradient-to-r from-blue-600 to-teal-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'}`}
                 >
                   All Staff
                 </button>
                 <button
                   type="button"
                   onClick={() => setCategoryFilter('DOCTOR')}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${categoryFilter === 'DOCTOR' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${categoryFilter === 'DOCTOR' ? 'bg-indigo-600 text-white shadow-xs' : 'text-indigo-700 hover:bg-white/80'}`}
                 >
                   Doctors
                 </button>
                 <button
                   type="button"
                   onClick={() => setCategoryFilter('NURSE')}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${categoryFilter === 'NURSE' ? 'bg-white text-rose-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${categoryFilter === 'NURSE' ? 'bg-rose-600 text-white shadow-xs' : 'text-rose-700 hover:bg-white/80'}`}
                 >
                   Nursing
                 </button>
                 <button
                   type="button"
                   onClick={() => setCategoryFilter('PHARMACIST')}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${categoryFilter === 'PHARMACIST' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${categoryFilter === 'PHARMACIST' ? 'bg-emerald-600 text-white shadow-xs' : 'text-emerald-700 hover:bg-white/80'}`}
                 >
                   Pharmacy
                 </button>
                 <button
                   type="button"
                   onClick={() => setCategoryFilter('MANAGER')}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${categoryFilter === 'MANAGER' ? 'bg-white text-blue-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${categoryFilter === 'MANAGER' ? 'bg-orange-600 text-white shadow-xs' : 'text-orange-700 hover:bg-white/80'}`}
                 >
                   Store / Manager
                 </button>
                 <button
                   type="button"
                   onClick={() => setCategoryFilter('RECEPTIONIST')}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${categoryFilter === 'RECEPTIONIST' ? 'bg-white text-amber-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${categoryFilter === 'RECEPTIONIST' ? 'bg-amber-600 text-white shadow-xs' : 'text-amber-700 hover:bg-white/80'}`}
                 >
                   Reception & Billing
                 </button>
                 <button
                   type="button"
                   onClick={() => setCategoryFilter('LAB_TECHNICIAN')}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${categoryFilter === 'LAB_TECHNICIAN' ? 'bg-white text-cyan-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${categoryFilter === 'LAB_TECHNICIAN' ? 'bg-cyan-600 text-white shadow-xs' : 'text-cyan-700 hover:bg-white/80'}`}
                 >
                   Laboratory
                 </button>
@@ -615,8 +625,8 @@ export function LoginForm({
                         onClick={() => handleSelectPersona(staff)}
                         className={`cursor-pointer p-3.5 rounded-2xl border transition-all text-left flex flex-col justify-between ${
                           isSelected
-                            ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-500/20 shadow-xs'
-                            : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/70 shadow-2xs'
+                            ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-400/30 shadow-sm'
+                            : 'border-teal-100 bg-white hover:border-teal-400 hover:bg-teal-50/40 shadow-sm'
                         }`}
                       >
                         <div>
@@ -767,10 +777,10 @@ export function LoginForm({
                     }}
                     className={`h-12 rounded-xl font-bold text-lg select-none cursor-pointer flex items-center justify-center transition-all ${
                       key === 'C'
-                        ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 active:scale-95'
+                        ? 'bg-gradient-to-br from-amber-100 to-orange-100 hover:from-amber-200 hover:to-orange-200 text-amber-900 border border-amber-300 active:scale-95 shadow-2xs'
                         : key === '⌫'
-                        ? 'bg-slate-200 hover:bg-slate-300 text-slate-700 border border-slate-300 active:scale-95'
-                        : 'bg-white hover:bg-indigo-50 hover:border-indigo-400 border border-slate-200 text-slate-900 active:scale-95 active:bg-indigo-100 shadow-2xs hover:shadow-xs'
+                        ? 'bg-gradient-to-br from-rose-100 to-pink-100 hover:from-rose-200 hover:to-pink-200 text-rose-800 border border-rose-200 active:scale-95 shadow-2xs'
+                        : 'bg-gradient-to-b from-white to-sky-50/70 hover:from-sky-50 hover:to-teal-50 hover:border-teal-400 border border-sky-200/80 text-slate-900 active:scale-95 active:bg-teal-100 shadow-2xs hover:shadow-sm'
                     }`}
                   >
                     {key}
@@ -800,7 +810,7 @@ export function LoginForm({
                 <Button
                   type="submit"
                   disabled={isPending}
-                  className="w-full h-12 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-sm rounded-xl shadow-md gap-2 cursor-pointer transition-all"
+                  className="w-full h-12 bg-gradient-to-r from-blue-600 via-teal-600 to-emerald-600 hover:brightness-110 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-md gap-2 cursor-pointer transition-all"
                 >
                   {isPending ? (
                     <>

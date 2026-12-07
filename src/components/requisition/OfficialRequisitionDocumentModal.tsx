@@ -63,6 +63,16 @@ export function OfficialRequisitionDocumentModal({
   const [isIssuing, setIsIssuing] = useState(false);
   const [isStudioOpen, setIsStudioOpen] = useState(false);
 
+  const handlePrint = () => {
+    if (!requisition) return;
+    printElement('requisition-print-area', {
+      title: `Requirement_Indent_${requisition.indentNo}`,
+      pageSize: 'A4',
+    });
+  };
+
+  usePrintShortcut(handlePrint, Boolean(requisition && isOpen));
+
   if (!requisition) return null;
 
   const items: RequisitionMaterialItem[] = requisition.items || (() => {
@@ -91,15 +101,6 @@ export function OfficialRequisitionDocumentModal({
     FULFILLED: 'bg-teal-100 text-teal-800 border-teal-300',
     CANCELLED: 'bg-rose-100 text-rose-800 border-rose-300',
   }[requisition.status] || 'bg-slate-100 text-slate-700';
-
-  const handlePrint = () => {
-    printElement('requisition-print-area', {
-      title: `Requirement_Indent_${requisition.indentNo}`,
-      pageSize: 'A4',
-    });
-  };
-
-  usePrintShortcut(handlePrint, Boolean(requisition && isOpen));
 
   const handleCopyWhatsApp = () => {
     const lines = [

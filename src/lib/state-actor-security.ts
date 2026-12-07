@@ -11,7 +11,6 @@ import fs from 'fs';
 import { sqlite } from '@/db';
 import { UserRole, DeviceTelemetryValidationResult, StateEnclavePatientRecord } from '@/types';
 import { SecurityClassification } from '@/lib/military-fips';
-import { getSessionSecret } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
 import { createSecurityAlert } from '@/lib/security-engine';
 import { quarantineIp } from '@/lib/military-sentinel';
@@ -20,7 +19,7 @@ import { quarantineIp } from '@/lib/military-sentinel';
 // 1. CRYPTOGRAPHIC KEY DERIVATION FOR SOVEREIGN ENCLAVE
 // ============================================================================
 
-function getEnclaveKey(customSalt?: string): Buffer {
+export function getEnclaveKey(customSalt?: string): Buffer {
   let secret = process.env.STATE_ENCLAVE_KEY || process.env.DATA_ENCRYPTION_KEY;
   if (!secret) {
     const tpmEnclavePath = process.env.TPM_ENCLAVE_KEY_PATH || '/etc/medscript/sealed-keys/enclave.key';
@@ -34,7 +33,7 @@ function getEnclaveKey(customSalt?: string): Buffer {
     } catch {}
   }
   if (!secret) {
-    secret = getSessionSecret();
+    throw new Error('STATE_ENCLAVE_KEY_UNAVAILABLE: external enclave key is required');
   }
   const salt = customSalt || 'state-actor-sovereign-enclave-v1-salt';
   return crypto.scryptSync(secret, salt, 32, {
@@ -153,13 +152,6 @@ export async function admitStateActorEnclave(
         Date.now()
       );
     }
-
-    // Cloak the public patient demographic record
-    sqlite.prepare(`
-      UPDATE patients
-      SET name = ?, phone = 'CONFIDENTIAL-ENCLAVE'
-      WHERE id = ?
-    `).run(`[CLASSIFIED // COMPARTMENTED STATE ASSET: ${aliasCode}]`, input.patientId);
 
     // Update IPD ward/bed if admission exists
     sqlite.prepare(`

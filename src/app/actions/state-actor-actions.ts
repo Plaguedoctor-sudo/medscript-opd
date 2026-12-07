@@ -16,7 +16,8 @@ import {
   authorizeTwoPersonAction,
   consumeTwoPersonTicket,
 } from '@/lib/military-fips';
-import { sqlite } from '@/db';
+import { db, sqlite } from '@/db';
+import { prescriptionDispensations } from '@/db/schema';
 import { StateEnclavePatientRecord, DeviceTelemetryValidationResult } from '@/types';
 import { revalidatePath } from 'next/cache';
 
@@ -109,7 +110,13 @@ export async function requestStateActorMedicationTpiAction(
   const evalResult = validateHighAlertMedicationOrder(drugName, dose, true);
   const details = `State Actor Patient #${patientId} - Drug: ${drugName} (${dose}). ${evalResult.warning || ''}`;
 
-  const ticket = requestTwoPersonAction(initiatorId, role, 'STATE_ACTOR_MEDICATION', details);
+  const ticket = requestTwoPersonAction(
+    initiatorId,
+    role,
+    'STATE_ACTOR_MEDICATION',
+    details,
+    { patientId, drug: drugName, dose }
+  );
 
   return {
     success: true,
@@ -126,7 +133,13 @@ export async function authorizeStateActorMedicationTpiAction(
 ): Promise<{ success: boolean; error?: string }> {
   const role = await requireRole(['admin_doctor', 'doctor']);
   const user = await getCurrentUser();
-  const authorizerId = user?.id || 2;
+  if (!user?.id) {
+    return {
+      success: false,
+      error: 'Authenticated medical officer identity is required for Two-Person Integrity authorization.',
+    };
+  }
+  const authorizerId = user.id;
 
   const result = authorizeTwoPersonAction(ticketId, authorizerId, role);
   return result;
@@ -136,16 +149,43 @@ export async function authorizeStateActorMedicationTpiAction(
  * Executes a high-consequence medication action by consuming the validated TPI ticket.
  */
 export async function executeStateActorMedicationAction(
-  ticketId: string
+  ticketId: string,
+  patientId: number,
+  drugName: string,
+  dose: string
 ): Promise<{ success: boolean; error?: string }> {
-  await requireRole(['admin_doctor', 'doctor', 'nurse']);
-  const consumed = consumeTwoPersonTicket(ticketId);
+  const role = await requireRole(['admin_doctor', 'doctor', 'nurse']);
+  const consumed = consumeTwoPersonTicket(ticketId, { patientId, drug: drugName, dose });
   if (!consumed) {
     return {
       success: false,
       error: 'Dual-control authorization failed: Ticket is invalid, expired, or has not been authorized by a second medical officer.',
     };
   }
+  const user = await getCurrentUser();
+  const items = JSON.stringify([
+    { medicationName: drugName, dosage: dose, quantity: 1, route: 'STATE_ENCLAVE_PROTOCOL' },
+  ]);
+  const inserted = await db
+    .insert(prescriptionDispensations)
+    .values({
+      patientId,
+      dispensationType: 'IPD_ROUND_MEDICATION',
+      dispensedBy: user?.name || 'State Enclave Medical Officer',
+      dispensedByUserId: user?.id ?? null,
+      itemsJson: items,
+      status: 'DISPENSED',
+      remarks: `TPI dual-control ticket ${ticketId}; ${drugName} ${dose}`,
+    })
+    .returning({ id: prescriptionDispensations.id });
+
+  await logAuditEvent({
+    action: 'MEDICATION_DISPENSED_PHARMACY',
+    actorRole: role,
+    details: `State actor high-alert medication executed under TPI ticket ${ticketId}: ${drugName} ${dose} (dispensation ${inserted[0]?.id}).`,
+    status: 'SUCCESS',
+  });
+  revalidatePath(`/patient/${patientId}`);
   return { success: true };
 }
 
