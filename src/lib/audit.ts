@@ -9,7 +9,7 @@ import { db, sqlite } from '@/db';
 import { auditLogs } from '@/db/schema';
 import { desc } from 'drizzle-orm';
 import { getClientIp } from './rate-limiter';
-import { getSessionSecret } from './auth';
+import { getAuditIntegrityKey } from './key-domains';
 import { appendWormEvent } from './audit-worm';
 import { readExternalKey } from './external-kms';
 
@@ -286,7 +286,7 @@ export function computeAuditTrailIntegrityHash(): { logCount: number; chainHash:
       }>;
 
     let chain = 'MEDSCRIPT_GENESIS_ROOT_V1';
-    const secret = getSessionSecret();
+    const secret = getAuditIntegrityKey();
 
     for (const r of rows) {
       const entryPayload = `${chain}||${r.id}||${r.timestamp}||${r.action}||${r.actor_role || ''}||${r.details || ''}||${r.ip_address || ''}||${r.status || ''}`;

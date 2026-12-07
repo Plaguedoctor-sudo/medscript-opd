@@ -13,7 +13,8 @@
  */
 import crypto from 'crypto';
 import { sqlite } from '@/db';
-import { getSessionSecret, safeCompare } from './auth';
+import { safeCompare } from './auth';
+import { getMfaEnrollmentKey } from './key-domains';
 import { decryptPhi, encryptPhiV4 } from './crypto-storage';
 
 const ENROLLMENT_TTL_MS = 10 * 60 * 1000; // Enrollment must complete within 10 minutes
@@ -51,7 +52,7 @@ try {
 }
 
 function hmac(value: string): string {
-  const secret = getSessionSecret() || 'medscript-mfa-enrollment-fallback';
+  const secret = getMfaEnrollmentKey();
   return crypto.createHmac('sha256', secret).update(value).digest('hex');
 }
 

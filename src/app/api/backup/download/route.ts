@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { isAuthenticated, getCurrentUserRole, getSessionSecret, SESSION_COOKIE_NAME, parseSessionToken } from '@/lib/auth';
+import { isAuthenticated, getCurrentUserRole, SESSION_COOKIE_NAME, parseSessionToken } from '@/lib/auth';
+import { getBackupArchiveKey } from '@/lib/key-domains';
 import { sqlite } from '@/db';
 import { logAuditEvent } from '@/lib/audit';
 import { generateDecoyDatabaseBuffer } from '@/lib/decoy-engine';
@@ -41,7 +42,7 @@ async function processBackupDownload({
     let contentType = 'application/x-sqlite3';
 
     if (isEncrypted) {
-      const passphrase = customPassphrase || getSessionSecret();
+      const passphrase = customPassphrase || getBackupArchiveKey();
       outputBuffer = encryptBufferAesGcm(decoyBuffer, passphrase);
       filename = `medscript-backup-${today}.enc.db`;
       contentType = 'application/octet-stream';
@@ -129,7 +130,7 @@ async function processBackupDownload({
     let contentType = 'application/x-sqlite3';
 
     if (isEncrypted) {
-      const passphrase = customPassphrase || getSessionSecret();
+      const passphrase = customPassphrase || getBackupArchiveKey();
       outputBuffer = encryptBufferAesGcm(fileBuffer, passphrase);
       filename = `medscript-backup-${today}.enc.db`;
       contentType = 'application/octet-stream';

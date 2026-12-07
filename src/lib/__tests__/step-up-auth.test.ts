@@ -31,6 +31,9 @@ describe('step-up MFA gate', () => {
     sqlite
       .prepare("UPDATE clinic_settings SET mfa_enabled = 1, mfa_secret = ?, mfa_backup_codes = '[]' WHERE id = 1")
       .run(secret);
+    sqlite
+      .prepare('UPDATE staff_users SET mfa_enabled = 0, mfa_secret = NULL, mfa_backup_codes = NULL WHERE id = 1')
+      .run();
   });
 
   it('rejects sensitive operations without a second factor', async () => {

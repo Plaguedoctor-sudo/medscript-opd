@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { SpecialistReferralLetter } from '@/types';
 
 /**
@@ -15,7 +15,7 @@ export function computeReferralSeal(letter: {
   reasonForReferral: string;
   referralDate: Date;
 }): string {
-  const secret = getSessionSecret();
+  const secret = getClinicalSealKey();
   const canonical = [
     letter.patientId,
     letter.patientName.trim(),

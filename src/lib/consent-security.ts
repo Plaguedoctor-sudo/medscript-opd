@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 
 export interface ConsentSealPayload {
   patientId: number;
@@ -19,7 +19,7 @@ function getConsentSecret(): string {
   if (process.env.CONSENT_SECRET && process.env.CONSENT_SECRET.trim().length >= 16) {
     return process.env.CONSENT_SECRET.trim();
   }
-  return getSessionSecret();
+  return getClinicalSealKey();
 }
 
 /**

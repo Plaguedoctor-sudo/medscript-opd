@@ -25,7 +25,12 @@ try {
   const row = db.prepare('SELECT session_secret FROM clinic_settings WHERE id = 1').get();
   const legacyKey = row?.session_secret || 'test-kms-key-0123456789abcdef0123456789abcdef';
   if (!process.env.MEDSCRIPT_KMS_KEY) process.env.MEDSCRIPT_KMS_KEY = legacyKey;
-  if (!process.env.MEDSCRIPT_PHI_KEY) process.env.MEDSCRIPT_PHI_KEY = legacyKey;
+  if (!process.env.MEDSCRIPT_PHI_KEY) {
+    process.env.MEDSCRIPT_PHI_KEY = 'test-phi-master-key-0123456789abcdef0123456789abcdef';
+  }
+  if (!process.env.CLINICAL_SEAL_KEY) {
+    process.env.CLINICAL_SEAL_KEY = 'test-clinical-seal-key-0123456789abcdef0123456789abcdef';
+  }
   db.prepare('UPDATE clinic_settings SET lockdown_active = 0, deception_mode_active = 0 WHERE id = 1').run();
 } finally {
   db.close();

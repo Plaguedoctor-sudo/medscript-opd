@@ -9,7 +9,7 @@ import fs from 'fs';
 import { db, sqlite } from '@/db';
 import { prescriptions, labReports, emarRecords, ipdHandovers, patients, clinicSettings } from '@/db/schema';
 import { eq } from 'drizzle-orm';
-import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { computeAuditTrailIntegrityHash } from '@/lib/audit';
 import { createSecurityAlert } from '@/lib/security-engine';
 import { verifyPrescriptionIntegrity, generatePrescriptionSignature } from '@/lib/prescription-security';
@@ -32,7 +32,7 @@ function getMilitaryMasterSecret(): string {
   if (process.env.MILITARY_SECURITY_KEY && process.env.MILITARY_SECURITY_KEY.trim().length >= 16) {
     return process.env.MILITARY_SECURITY_KEY.trim();
   }
-  return getSessionSecret();
+  return getClinicalSealKey();
 }
 
 function normalizeIsoTimestamp(ts?: Date | number | string | null): string {
@@ -445,7 +445,7 @@ export async function runMilitaryFleetIntegritySweep(): Promise<FleetIntegrityRe
     let certTampered = 0;
     const certTamperedList: Array<{ id: number; identifier: string; reason: string }> = [];
 
-    const certSecret = getSessionSecret();
+    const certSecret = getClinicalSealKey();
 
     for (const c of certRows) {
       if (!c.digital_seal_hash) {
