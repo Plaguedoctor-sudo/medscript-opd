@@ -30,6 +30,7 @@ import {
   ScanLine,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { MedScriptSymbol } from '@/components/MedScriptSymbol';
 import { canDo, ROLE_PERMISSIONS } from '@/lib/role-scope';
 
 interface MobileNavigationProps {
@@ -165,10 +166,10 @@ export function MobileNavigation({
               href="/prescription/new"
               className="flex flex-col items-center justify-center flex-1 py-1 -mt-4 group"
             >
-              <div className="w-12 h-12 bg-gradient-to-tr from-blue-600 via-indigo-600 to-purple-600 text-white rounded-full flex items-center justify-center shadow-lg shadow-blue-500/30 border-2 border-white hover:scale-105 transition-transform active:scale-95">
+              <div className="w-12 h-12 bg-gradient-to-br from-[#0b3c5d] via-[#0e7490] to-[#10b981] text-white rounded-full flex items-center justify-center shadow-lg border-2 border-white hover:brightness-110 transition-all active:scale-95">
                 <PlusCircle className="w-6 h-6" />
               </div>
-              <span className="text-[10px] mt-0.5 font-bold text-blue-700">New Rx</span>
+              <span className="text-[10px] mt-0.5 font-semibold text-slate-800">New Rx</span>
             </Link>
           )}
 
@@ -226,14 +227,12 @@ export function MobileNavigation({
           >
             {/* Drawer Header */}
             <div>
-              <div className="p-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
+              <div className="p-4 bg-gradient-to-r from-blue-700 via-cyan-600 to-emerald-500 text-white flex items-center justify-between border-b border-teal-700">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white shadow-xs">
-                    M
-                  </div>
+                  <MedScriptSymbol size="sm" variant="vibrant" />
                   <div>
-                    <div className="font-bold text-sm tracking-tight leading-tight">MedScript OPD</div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
+                    <div className="font-extrabold text-sm tracking-tight leading-tight">MedScript OPD</div>
+                    <div className="text-[11px] text-cyan-100 mt-0.5">
                       {userName || 'Staff Member'} ({userRole})
                     </div>
                   </div>
@@ -248,9 +247,9 @@ export function MobileNavigation({
               </div>
 
               {/* Android App Install Banner */}
-              <div className="p-3 bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-blue-100">
+              <div className="p-3 bg-slate-50 border-b border-slate-200">
                 <div className="flex items-start gap-2.5">
-                  <div className="p-2 bg-blue-600 text-white rounded-lg shrink-0 mt-0.5 shadow-xs">
+                  <div className="p-2 bg-slate-800 text-white rounded-lg shrink-0 mt-0.5">
                     <Smartphone className="w-4 h-4" />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -266,7 +265,7 @@ export function MobileNavigation({
                       <Button
                         size="sm"
                         onClick={handleInstallClick}
-                        className="mt-2 h-7 text-xs bg-blue-600 hover:bg-blue-700 text-white gap-1 w-full font-semibold shadow-xs"
+                        className="mt-2 h-7 text-xs bg-slate-900 hover:bg-slate-800 text-white gap-1 w-full font-semibold"
                       >
                         <Download className="w-3.5 h-3.5" /> Install App on Phone
                       </Button>

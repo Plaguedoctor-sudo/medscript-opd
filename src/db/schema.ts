@@ -96,7 +96,7 @@ export const clinicSettings = sqliteTable("clinic_settings", {
   autoLockMinutes: integer("auto_lock_minutes").default(15),
   mfaEnabled: integer("mfa_enabled", { mode: "boolean" }).$defaultFn(() => false),
   mfaSecret: text("mfa_secret"), // Base32 RFC 6238 TOTP Secret
-  mfaBackupCodes: text("mfa_backup_codes"), // JSON array of SHA-256 hashed single-use recovery codes
+  mfaBackupCodes: text("mfa_backup_codes"), // JSON array of scrypt-hashed single-use recovery codes
   pinUpdatedAt: integer("pin_updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
   rotationDays: integer("rotation_days").default(90), // 60 or 90 days mandatory password rotation
   minPinLength: integer("min_pin_length").default(4), // Minimum length requirement (4-12)
@@ -106,6 +106,7 @@ export const clinicSettings = sqliteTable("clinic_settings", {
   lockdownReason: text("lockdown_reason"),
   lockdownTriggeredAt: integer("lockdown_triggered_at", { mode: "timestamp" }),
   deceptionModeActive: integer("deception_mode_active", { mode: "boolean" }).$defaultFn(() => false),
+  deceptionExpiresAt: integer("deception_expires_at"),
   sessionRevokedBefore: integer("session_revoked_before", { mode: "timestamp" }),
   // Google Drive Cloud Backup
   gdriveBackupEnabled: integer("gdrive_backup_enabled", { mode: "boolean" }).$defaultFn(() => false),
@@ -181,6 +182,7 @@ export const securityAlerts = sqliteTable("security_alerts", {
   description: text("description").notNull(),
   ipAddress: text("ip_address"),
   metadata: text("metadata"), // JSON string with incident metrics (e.g. export count, attempted action)
+  dedupKey: text("dedup_key"),
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
   acknowledgedAt: integer("acknowledged_at", { mode: "timestamp" }),
   acknowledgedBy: text("acknowledged_by"),

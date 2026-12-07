@@ -4,7 +4,7 @@ import { db } from '@/db';
 import { invoices, patients, clinicSettings, prescriptions, ipdAdmissions } from '@/db/schema';
 import { desc, eq, like, or, and, gte, lte, sql } from 'drizzle-orm';
 import { InvoiceItem, Invoice, InvoiceWithPatient, Patient, SafeClinicSettings } from '@/types';
-import { requirePermission, getCurrentUserRole, getCurrentUser, isDoctor, isReceptionist } from '@/lib/auth';
+import { requirePermission, getCurrentUser, isDoctor, isReceptionist } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
 import { revalidatePath } from 'next/cache';
 
@@ -168,8 +168,7 @@ export async function createInvoiceAction(data: {
   notes?: string;
 }): Promise<{ success: boolean; invoiceId?: number; error?: string }> {
   try {
-    await requirePermission('billing:view', '/billing');
-    const role = await getCurrentUserRole();
+    const role = await requirePermission('billing:manage', '/billing');
 
     if (!data.patientId || typeof data.patientId !== 'number' || data.patientId <= 0) {
       return { success: false, error: 'Valid Patient ID is required' };
@@ -387,8 +386,7 @@ export async function updateInvoiceStatusAction(
   paymentMethod?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    await requirePermission('billing:view', '/billing');
-    const role = await getCurrentUserRole();
+    const role = await requirePermission('billing:manage', '/billing');
 
     // Only Doctor or Receptionist can modify billing invoices
     if (!isDoctor(role) && !isReceptionist(role)) {
@@ -434,8 +432,7 @@ export async function updateInvoiceStatusAction(
  */
 export async function deleteInvoiceAction(id: number): Promise<{ success: boolean; error?: string }> {
   try {
-    await requirePermission('billing:view', '/billing');
-    const role = await getCurrentUserRole();
+    const role = await requirePermission('billing:manage', '/billing');
 
     const user = await getCurrentUser();
     if (role !== 'admin_doctor') {

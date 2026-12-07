@@ -139,8 +139,18 @@ export async function verifyAbhaWithGateway(
     }
   }
 
+  // Production never falls back to simulated verification. Only explicitly configured
+  // standalone appliances may enter the provisional offline workflow.
+  if (process.env.NODE_ENV === 'production' && process.env.ABDM_OFFLINE_MODE !== 'true') {
+    return {
+      verified: false,
+      provisional: false,
+      status: 'UNVERIFIED',
+      error: 'ABDM gateway unreachable; offline verification is disabled in production.',
+    };
+  }
+
   // Offline-First Deterministic Validation for Standalone Clinics & Disconnected Environments
-  // Preserves OPD workflow continuity without falsely presenting an unverified offline entry as nationally authenticated
   const isNumber = check.type === 'ABHA_NUMBER';
   return {
     verified: false,

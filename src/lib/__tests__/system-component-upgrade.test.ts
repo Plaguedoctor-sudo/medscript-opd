@@ -12,6 +12,7 @@ import {
   DEFAULT_COMPONENTS,
 } from '@/lib/system-upgrade';
 import { execSync } from 'child_process';
+import { signUpgradeArtifact } from '@/lib/upgrade-signature';
 
 describe('Linux-Style System Component Upgrade & Package Manager Engine', () => {
   beforeAll(() => {
@@ -88,6 +89,9 @@ describe('Linux-Style System Component Upgrade & Package Manager Engine', () => 
     const before = sqlite.prepare('SELECT * FROM system_components WHERE id = ?').get(componentId) as any;
     expect(before).toBeDefined();
     const targetVersion = before.available_version;
+    const signingKey = 'upgrade-signing-key-0123456789abcdef0123456789abcdef';
+    process.env.MEDSCRIPT_UPGRADE_SIGNING_KEY = signingKey;
+    process.env.MEDSCRIPT_UPGRADE_SIGNATURE = signUpgradeArtifact(componentId, targetVersion, signingKey);
 
     const res = await upgradeSingleComponent(componentId, 'Dr. Test Administrator');
     expect(res.success).toBe(true);

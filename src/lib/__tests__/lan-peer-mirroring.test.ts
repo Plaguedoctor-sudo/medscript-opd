@@ -105,6 +105,9 @@ describe('High Availability & Automated LAN Peer Mirroring', () => {
     });
 
     it('saves and updates LAN Mirror configuration', async () => {
+      const originalAllowPrivate = process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS;
+      process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS = 'true';
+      try {
       await saveLanMirrorConfig({
         role: 'STANDBY_REPLICA',
         nodeName: 'Reception Desk Test Node',
@@ -127,14 +130,30 @@ describe('High Availability & Automated LAN Peer Mirroring', () => {
         peerUrl: '',
         autoFailover: false,
       });
+      } finally {
+        if (originalAllowPrivate === undefined) delete process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS;
+        else process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS = originalAllowPrivate;
+      }
     });
   });
 
   describe('SEC-05: SSRF & Cloud Metadata IP Filtering on LAN Mirroring', () => {
-    it('accepts valid LAN and private host endpoints', () => {
-      expect(validatePeerEndpointUrl('http://192.168.1.150:3000').valid).toBe(true);
-      expect(validatePeerEndpointUrl('https://10.0.1.20:8443').valid).toBe(true);
-      expect(validatePeerEndpointUrl('https://clinic-tablet.lan:3000').valid).toBe(true);
+    it('rejects private and loopback peers by default, allowing explicit LAN opt-in', () => {
+      const original = process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS;
+      try {
+        delete process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS;
+        expect(validatePeerEndpointUrl('http://192.168.1.150:3000').valid).toBe(false);
+        expect(validatePeerEndpointUrl('https://10.0.1.20:8443').valid).toBe(false);
+        expect(validatePeerEndpointUrl('http://127.0.0.1:3000').valid).toBe(false);
+        expect(validatePeerEndpointUrl('https://clinic-tablet.lan:3000').valid).toBe(true);
+
+        process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS = 'true';
+        expect(validatePeerEndpointUrl('http://192.168.1.150:3000').valid).toBe(true);
+        expect(validatePeerEndpointUrl('https://10.0.1.20:8443').valid).toBe(true);
+      } finally {
+        if (original === undefined) delete process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS;
+        else process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS = original;
+      }
     });
 
     it('rejects AWS/GCP/Azure cloud metadata targets', () => {

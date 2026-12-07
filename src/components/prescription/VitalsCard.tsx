@@ -31,13 +31,13 @@ export function VitalsCard({
     <Card className="border-slate-200">
       <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 gap-2">
         <div className="flex items-center gap-2">
-          <div className="p-1.5 bg-rose-50 text-rose-600 rounded-md">
+          <div className="p-1.5 bg-slate-100 text-slate-700 rounded-md">
             <Activity className="w-4 h-4" />
           </div>
           <div>
             <CardTitle className="text-lg flex items-center gap-2">
               Vital Signs
-              <span className="text-[11px] font-normal text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-normal text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
                 Standard Data Prefilled • Editable
               </span>
             </CardTitle>
@@ -49,20 +49,20 @@ export function VitalsCard({
             variant="outline"
             size="sm"
             onClick={onOpenCalculator}
-            className="text-xs h-8 text-indigo-700 border-indigo-200 bg-indigo-50/50 hover:bg-indigo-100 font-medium"
+            className="text-xs h-8 text-slate-700 border-slate-200 bg-white hover:bg-slate-100 font-medium"
             title="Open Clinical Calculators (Pediatric Dosing, BMI, Renal Clearance)"
           >
-            <Calculator className="w-3.5 h-3.5 mr-1 text-indigo-600" /> Calculators
+            <Calculator className="w-3.5 h-3.5 mr-1 text-slate-600" /> Calculators
           </Button>
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={onPrefillNormal}
-            className="text-xs h-8 text-blue-700 border-blue-200 bg-blue-50/50 hover:bg-blue-100"
+            className="text-xs h-8 text-slate-700 border-slate-200 bg-white hover:bg-slate-100"
             title="Reset all vitals to standard normal clinical adult values"
           >
-            <Sparkles className="w-3.5 h-3.5 mr-1 text-blue-600" /> Prefill Standard Normals
+            <Sparkles className="w-3.5 h-3.5 mr-1 text-slate-600" /> Prefill Standard Normals
           </Button>
           <Button
             type="button"
@@ -146,7 +146,7 @@ export function VitalsCard({
                   type="button"
                   onClick={() => setVitals((v) => ({ ...v, bp: val }))}
                   className={`text-[10px] px-1.5 py-0.5 rounded border transition-colors ${
-                    vitals.bp === val ? "bg-blue-600 text-white border-blue-600 font-medium" : "bg-white text-slate-600 hover:bg-slate-100"
+                    vitals.bp === val ? "bg-slate-800 text-white border-slate-800 font-medium" : "bg-white text-slate-600 hover:bg-slate-100"
                   }`}
                 >
                   {val}
@@ -175,7 +175,7 @@ export function VitalsCard({
                   type="button"
                   onClick={() => setVitals((v) => ({ ...v, pulse: val }))}
                   className={`text-[10px] px-1.5 py-0.5 rounded border transition-colors ${
-                    vitals.pulse === val ? "bg-blue-600 text-white border-blue-600 font-medium" : "bg-white text-slate-600 hover:bg-slate-100"
+                    vitals.pulse === val ? "bg-slate-800 text-white border-slate-800 font-medium" : "bg-white text-slate-600 hover:bg-slate-100"
                   }`}
                 >
                   {val}
@@ -207,7 +207,7 @@ export function VitalsCard({
                   type="button"
                   onClick={() => setVitals((v) => ({ ...v, temp: val }))}
                   className={`text-[10px] px-1.5 py-0.5 rounded border transition-colors ${
-                    vitals.temp === val ? "bg-blue-600 text-white border-blue-600 font-medium" : "bg-white text-slate-600 hover:bg-slate-100"
+                    vitals.temp === val ? "bg-slate-800 text-white border-slate-800 font-medium" : "bg-white text-slate-600 hover:bg-slate-100"
                   }`}
                 >
                   {val}°C
@@ -236,7 +236,7 @@ export function VitalsCard({
                   type="button"
                   onClick={() => setVitals((v) => ({ ...v, spo2: val }))}
                   className={`text-[10px] px-1.5 py-0.5 rounded border transition-colors ${
-                    vitals.spo2 === val ? "bg-blue-600 text-white border-blue-600 font-medium" : "bg-white text-slate-600 hover:bg-slate-100"
+                    vitals.spo2 === val ? "bg-slate-800 text-white border-slate-800 font-medium" : "bg-white text-slate-600 hover:bg-slate-100"
                   }`}
                 >
                   {val}%
@@ -265,7 +265,7 @@ export function VitalsCard({
                   type="button"
                   onClick={() => setVitals((v) => ({ ...v, rbs: val.split(" ")[0] }))}
                   className={`text-[10px] px-1.5 py-0.5 rounded border transition-colors ${
-                    vitals.rbs === val.split(" ")[0] ? "bg-blue-600 text-white border-blue-600 font-medium" : "bg-white text-slate-600 hover:bg-slate-100"
+                    vitals.rbs === val.split(" ")[0] ? "bg-slate-800 text-white border-slate-800 font-medium" : "bg-white text-slate-600 hover:bg-slate-100"
                   }`}
                 >
                   {val}
@@ -294,7 +294,7 @@ export function VitalsCard({
                   type="button"
                   onClick={() => setVitals((v) => ({ ...v, respiratoryRate: val }))}
                   className={`text-[10px] px-1.5 py-0.5 rounded border transition-colors ${
-                    vitals.respiratoryRate === val ? "bg-blue-600 text-white border-blue-600 font-medium" : "bg-white text-slate-600 hover:bg-slate-100"
+                    vitals.respiratoryRate === val ? "bg-slate-800 text-white border-slate-800 font-medium" : "bg-white text-slate-600 hover:bg-slate-100"
                   }`}
                 >
                   {val}

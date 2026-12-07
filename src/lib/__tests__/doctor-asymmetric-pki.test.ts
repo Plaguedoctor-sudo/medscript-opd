@@ -6,6 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import crypto from 'crypto';
 import {
   generateDoctorKeyPair,
   getOrCreateDoctorSigningKeys,
@@ -89,38 +90,57 @@ describe('Doctor Asymmetric PKI & Legal Non-Repudiation Subsystem (ECDSA P-256)'
 
       const sealResult = generateAuthoritativeClinicalSeal(payload, doctorId, doctorReg);
       expect(sealResult.algorithm).toBe('ECDSA-P256-SHA256');
-      expect(sealResult.seal.startsWith('ecdsa:v1:')).toBe(true);
+      expect(sealResult.seal.startsWith('ecdsa:v3:')).toBe(true);
 
       const verification = verifyAuthoritativeClinicalSeal(payload, sealResult.seal);
       expect(verification.valid).toBe(true);
       expect(verification.isAsymmetric).toBe(true);
     });
 
-    it('seamlessly verifies legacy symmetric HMAC seals without regression', () => {
-      const payload = 'LEGACY_RX:441||PT:331';
-      const legacyHmacSeal = generatePrescriptionSignature({
-        id: 441,
-        patientId: 331,
-        medications: 'Paracetamol 650mg',
-        createdAt: '2026-10-15T10:00:00.000Z',
-      });
+    it('binds the seal to the issuing doctor and rejects another doctor', () => {
+      const payload = 'RX:9001||PT:7001||MEDS:Paracetamol';
+      const doctorA = 99885;
+      const doctorB = 99886;
+      const sealResult = generateAuthoritativeClinicalSeal(payload, doctorA, 'MCI-A-99885');
 
-      expect(legacyHmacSeal.startsWith('ecdsa:v1:')).toBe(false);
+      expect(sealResult.seal).toMatch(/^ecdsa:v3:99885:[a-f0-9]{16}:/);
+      expect(verifyAuthoritativeClinicalSeal(payload, sealResult.seal, null, doctorA).valid).toBe(true);
+      expect(verifyAuthoritativeClinicalSeal(payload, sealResult.seal, null, doctorB).valid).toBe(false);
+      expect(verifyAuthoritativeClinicalSeal(`${payload}x`, sealResult.seal, null, doctorA).valid).toBe(false);
+    });
+
+    it('rejects HMAC-only clinical seals and requires doctor signing keys for generation', () => {
+      const payload = 'LEGACY_RX:441||PT:331';
+      const forgedHmacSeal = crypto
+        .createHmac('sha256', 'remove-static-seal-secret-2026')
+        .update(payload)
+        .digest('hex');
+
+      expect(verifyAuthoritativeClinicalSeal(payload, forgedHmacSeal).valid).toBe(false);
+      expect(() => generateAuthoritativeClinicalSeal(payload)).toThrow(
+        'DOCTOR_SIGNING_KEY_REQUIRED'
+      );
+      expect(() =>
+        generatePrescriptionSignature({
+          id: 441,
+          patientId: 331,
+          medications: 'Paracetamol 650mg',
+          createdAt: '2026-10-15T10:00:00.000Z',
+        })
+      ).toThrow('DOCTOR_SIGNING_KEY_REQUIRED');
 
       const integrity = verifyPrescriptionIntegrity(
         {
           id: 441,
           patientId: 331,
           medications: 'Paracetamol 650mg',
-          signatureHash: legacyHmacSeal,
+          signatureHash: forgedHmacSeal,
           createdAt: '2026-10-15T10:00:00.000Z',
         },
         null,
         null
       );
-
-      expect(integrity.valid).toBe(true);
-      expect(integrity.isSigned).toBe(true);
+      expect(integrity.valid).toBe(false);
     });
 
     it('authoritatively signs and verifies prescription with doctor asymmetric seal', () => {
@@ -136,7 +156,7 @@ describe('Doctor Asymmetric PKI & Legal Non-Repudiation Subsystem (ECDSA P-256)'
       };
 
       const asymmetricSeal = generatePrescriptionSignature(rxData);
-      expect(asymmetricSeal.startsWith('ecdsa:v1:')).toBe(true);
+      expect(asymmetricSeal.startsWith('ecdsa:v3:')).toBe(true);
 
       const verifyRes = verifyPrescriptionIntegrity(
         {

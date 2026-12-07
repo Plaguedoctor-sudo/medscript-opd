@@ -10,6 +10,7 @@ import { UserProfileMenu } from "@/components/UserProfileMenu";
 import { SecurityAlertBell } from "@/components/SecurityAlertBell";
 import { LockDeskButton } from "@/components/LockDeskButton";
 import { PrivacyShield } from "@/components/PrivacyShield";
+import { MedScriptSymbol } from "@/components/MedScriptSymbol";
 
 import { VisualBedOccupancyGrid } from "@/components/ipd/VisualBedOccupancyGrid";
 import { getHospitalWards, getHospitalBeds } from "@/lib/ipd/bed-management";
@@ -42,22 +43,24 @@ export default async function IpdPage({
   const clinicSettings = await db.query.clinicSettings.findFirst();
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-gradient-to-b from-sky-50/70 via-background to-teal-50/40 print:bg-white">
       {/* Top Navbar */}
-      <nav className="bg-white border-b shadow-xs sticky top-0 z-10">
+      <nav className="bg-white/95 backdrop-blur-md border-b shadow-xs sticky top-0 z-10">
+        <div className="h-1 w-full bg-gradient-to-r from-purple-600 via-violet-500 to-pink-500" />
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href="/" className="flex items-center gap-2 text-slate-600 hover:text-slate-900 transition-colors">
               <ChevronLeft className="w-5 h-5" />
             </Link>
-            <Link href="/" className="flex items-center gap-2.5">
-              <div className="w-8 h-8 bg-purple-600 rounded-lg flex items-center justify-center shadow-xs">
-                <Bed className="text-white w-5 h-5" />
+            <Link href="/" className="flex items-center gap-2.5 group">
+              <MedScriptSymbol size="sm" variant="vibrant" />
+              <div className="w-8 h-8 bg-gradient-to-br from-purple-600 to-fuchsia-600 rounded-lg flex items-center justify-center shadow-xs shrink-0">
+                <Bed className="text-white w-4 h-4" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-lg font-bold text-slate-900 tracking-tight">MedScript IPD</span>
-                  <span className="text-xs bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full font-semibold border border-purple-200">
+                  <span className="text-lg font-bold text-slate-900 tracking-tight whitespace-nowrap">MedScript IPD</span>
+                  <span className="hidden 2xl:inline-flex text-xs bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full font-semibold border border-purple-200">
                     Inpatient Department
                   </span>
                 </div>
@@ -74,7 +77,7 @@ export default async function IpdPage({
             <UserProfileMenu user={currentUser} role={role} securityEnabled={securityEnabled} />
             <PrivacyShield />
             <SecurityAlertBell initialStats={securityAlertsData} />
-            <div className="hidden lg:flex items-center gap-2">
+            <div className="hidden 2xl:flex items-center gap-2">
               <Link href="/ipd/monitoring">
                 <Button variant="outline" size="sm" className="gap-1.5 text-xs border-emerald-300 text-emerald-700 hover:bg-emerald-50 font-bold">
                   <Activity className="w-3.5 h-3.5 text-emerald-600 animate-pulse" /> ICU Devices

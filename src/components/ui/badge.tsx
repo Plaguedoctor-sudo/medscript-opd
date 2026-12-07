@@ -11,13 +11,13 @@ function Badge({
   ...props
 }: BadgeProps) {
   const variants: Record<NonNullable<BadgeProps["variant"]>, string> = {
-    default: "bg-slate-900 text-slate-50 hover:bg-slate-900/80",
-    secondary: "bg-slate-100 text-slate-900 hover:bg-slate-200",
-    destructive: "bg-rose-500 text-white hover:bg-rose-600",
-    outline: "text-slate-950 border-slate-200",
-    success: "bg-emerald-500 text-white hover:bg-emerald-600",
-    warning: "bg-amber-500 text-white hover:bg-amber-600",
-    info: "bg-blue-500 text-white hover:bg-blue-600",
+    default: "bg-slate-900 text-white border-slate-900 hover:bg-slate-800",
+    secondary: "bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100",
+    destructive: "bg-rose-100 text-rose-900 border-rose-300 hover:bg-rose-200",
+    outline: "text-slate-800 border-slate-300 bg-white",
+    success: "bg-emerald-100 text-emerald-900 border-emerald-300 hover:bg-emerald-200",
+    warning: "bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200",
+    info: "bg-sky-100 text-sky-900 border-sky-300 hover:bg-sky-200",
   }
 
   return (

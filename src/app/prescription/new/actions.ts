@@ -13,6 +13,7 @@ import { revalidatePath } from "next/cache";
 import { or, like, eq, desc } from "drizzle-orm";
 import { Medication, Patient } from "@/types";
 import { requireAuth, requireRole, requirePermission, getCurrentUser, isDoctor } from "@/lib/auth";
+import { assertClinicalMutationsAllowed } from "@/lib/lockdown-guard";
 import { logAuditEvent } from "@/lib/audit";
 import {
   generatePrescriptionSignature,
@@ -209,8 +210,25 @@ export async function createPrescription(formData: PrescriptionFormData) {
   }
 
   const currentUser = await getCurrentUser();
-  const doctorId = formData.doctorId || currentUser?.id || null;
-  const doctorName = formData.doctorName || currentUser?.name || null;
+  const isAdmin = currentUser?.role === 'admin_doctor';
+  let doctorId: number | null = currentUser?.id ?? null;
+  let doctorName: string | null = currentUser?.name ?? null;
+  if (isAdmin && formData.doctorId && Number(formData.doctorId) > 0) {
+    const delegated = sqlite
+      .prepare("SELECT id, name FROM staff_users WHERE id = ? AND role IN ('doctor', 'admin_doctor') AND is_active = 1")
+      .get(Number(formData.doctorId)) as { id: number; name: string } | undefined;
+    if (delegated) {
+      doctorId = delegated.id;
+      doctorName = formData.doctorName?.trim() || delegated.name;
+    }
+  }
+  if (!doctorId) {
+    const fallbackDoc = sqlite
+      .prepare("SELECT id, name FROM staff_users WHERE role IN ('admin_doctor', 'doctor') AND is_active = 1 ORDER BY id ASC LIMIT 1")
+      .get() as { id: number; name: string } | undefined;
+    doctorId = fallbackDoc?.id ?? 1;
+    doctorName = doctorName || fallbackDoc?.name || null;
+  }
 
   // 2. Create Prescription
   const prescriptionData = {
@@ -245,7 +263,8 @@ export async function createPrescription(formData: PrescriptionFormData) {
     id: prescription.id,
     patientId: Number(patientId),
     regNo: patientRecord?.regNo,
-    doctorRegNo: clinic?.regNumber,
+    doctorRegNo: currentUser?.regNumber || clinic?.regNumber,
+    doctorId,
     diagnosis: prescriptionData.diagnosis,
     medications: prescriptionData.medications,
     createdAt: prescription.createdAt,
@@ -274,11 +293,29 @@ export async function createPrescription(formData: PrescriptionFormData) {
 }
 
 export async function updatePrescription(id: number, formData: PrescriptionFormData) {
-  await requireRole(['doctor'], `/prescription/${id}/edit`);
+  const role = await requireRole(['doctor'], `/prescription/${id}/edit`);
+  assertClinicalMutationsAllowed(role);
 
   const currentUser = await getCurrentUser();
-  const doctorId = formData.doctorId || currentUser?.id || null;
-  const doctorName = formData.doctorName || currentUser?.name || null;
+  const isAdmin = currentUser?.role === 'admin_doctor';
+  let doctorId: number | null = currentUser?.id ?? null;
+  let doctorName: string | null = currentUser?.name ?? null;
+  if (isAdmin && formData.doctorId && Number(formData.doctorId) > 0) {
+    const delegated = sqlite
+      .prepare("SELECT id, name FROM staff_users WHERE id = ? AND role IN ('doctor', 'admin_doctor') AND is_active = 1")
+      .get(Number(formData.doctorId)) as { id: number; name: string } | undefined;
+    if (delegated) {
+      doctorId = delegated.id;
+      doctorName = formData.doctorName?.trim() || delegated.name;
+    }
+  }
+  if (!doctorId) {
+    const fallbackDoc = sqlite
+      .prepare("SELECT id, name FROM staff_users WHERE role IN ('admin_doctor', 'doctor') AND is_active = 1 ORDER BY id ASC LIMIT 1")
+      .get() as { id: number; name: string } | undefined;
+    doctorId = fallbackDoc?.id ?? 1;
+    doctorName = doctorName || fallbackDoc?.name || null;
+  }
 
   const prescriptionData = {
     weight: sanitizeString(formData.weight, 20),
@@ -313,7 +350,8 @@ export async function updatePrescription(id: number, formData: PrescriptionFormD
     id,
     patientId: existing.patientId,
     regNo: patientRecord?.regNo,
-    doctorRegNo: clinic?.regNumber,
+    doctorRegNo: currentUser?.regNumber || clinic?.regNumber,
+    doctorId,
     diagnosis: prescriptionData.diagnosis,
     medications: prescriptionData.medications,
     createdAt: existing.createdAt,

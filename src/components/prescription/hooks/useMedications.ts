@@ -34,8 +34,8 @@ export function useMedications(options?: UseMedicationsOptions) {
     return [DEFAULT_MEDICATION];
   });
 
-  const drugNameInputRefs = useRef<(HTMLInputElement | null)[]>([]);
-  const pendingFocusIndex = useRef<number | null>(null);
+  const drugNameInputListRef = useRef<(HTMLInputElement | null)[]>([]);
+  const pendingFocusIndexRef = useRef<number | null>(null);
 
   const [activeSearchIndex, setActiveSearchIndex] = useState<number | null>(null);
   const [activeGenericSearchIndex, setActiveGenericSearchIndex] = useState<number | null>(null);
@@ -44,7 +44,7 @@ export function useMedications(options?: UseMedicationsOptions) {
   const [selectedCategory, setSelectedCategory] = useState("All");
 
   const addMedication = () => {
-    pendingFocusIndex.current = medications.length;
+    pendingFocusIndexRef.current = medications.length;
     setMedications((prev) => [
       ...prev,
       {
@@ -131,8 +131,8 @@ export function useMedications(options?: UseMedicationsOptions) {
   return {
     medications,
     setMedications,
-    drugNameInputRefs,
-    pendingFocusIndex,
+    drugNameInputListRef,
+    pendingFocusIndexRef,
     activeSearchIndex,
     setActiveSearchIndex,
     activeGenericSearchIndex,

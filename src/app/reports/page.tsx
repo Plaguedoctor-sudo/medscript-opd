@@ -7,6 +7,7 @@ import { requirePermission, getSecurityConfig, getCurrentUserRole, getCurrentUse
 import { LockDeskButton } from "@/components/LockDeskButton";
 import { SecurityAlertBell } from "@/components/SecurityAlertBell";
 import { UserProfileMenu } from "@/components/UserProfileMenu";
+import { MedScriptSymbol } from "@/components/MedScriptSymbol";
 import { db } from "@/db";
 
 export const dynamic = 'force-dynamic';
@@ -23,9 +24,10 @@ export default async function ReportsPage() {
   ]);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div className="min-h-screen bg-gradient-to-b from-sky-50/70 via-background to-teal-50/40 print:bg-white pb-16">
       {/* Top Sticky Navbar */}
-      <nav className="bg-white border-b shadow-sm sticky top-0 z-10">
+      <nav className="bg-white/95 backdrop-blur-md border-b shadow-sm sticky top-0 z-10">
+        <div className="h-1 w-full bg-gradient-to-r from-indigo-600 via-blue-500 to-cyan-500" />
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href="/">
@@ -34,7 +36,8 @@ export default async function ReportsPage() {
               </Button>
             </Link>
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-xs">
+              <MedScriptSymbol size="sm" variant="indigo" />
+              <div className="w-8 h-8 bg-gradient-to-br from-indigo-600 to-blue-600 rounded-lg flex items-center justify-center shadow-xs shrink-0">
                 <BarChart3 className="text-white w-4 h-4" />
               </div>
               <div>
@@ -51,7 +54,7 @@ export default async function ReportsPage() {
           <div className="flex items-center gap-2.5">
             <UserProfileMenu user={currentUser} role={role} securityEnabled={securityEnabled} />
             <SecurityAlertBell />
-            <div className="hidden lg:flex items-center gap-2">
+            <div className="hidden 2xl:flex items-center gap-2">
               <Link href="/appointments">
                 <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-slate-600">
                   <CalendarCheck className="w-3.5 h-3.5 text-blue-600" /> Queue

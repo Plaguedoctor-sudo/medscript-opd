@@ -75,8 +75,10 @@ export function StockInwardSupplyModal({
       (d) =>
         d.name.toLowerCase().includes(q) ||
         d.genericName.toLowerCase().includes(q) ||
-        d.brandNames.some((b) => b.toLowerCase().includes(q))
-    ).slice(0, 6);
+        d.brandNames.some((b) => b.toLowerCase().includes(q)) ||
+        (d.genericManufacturers ?? []).some((m) => m.toLowerCase().includes(q)) ||
+        (d.genericDrugNames ?? []).some((g) => g.toLowerCase().includes(q))
+    ).slice(0, 8);
   }, [medicineName]);
 
   const handleSelectDrug = (drug: DrugItem) => {

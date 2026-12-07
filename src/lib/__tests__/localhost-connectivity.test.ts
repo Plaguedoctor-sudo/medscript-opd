@@ -34,11 +34,13 @@ describe('Localhost Connectivity & Runtime Reproducibility Suite', () => {
     expect(content).toContain("if (proto === 'http' && !isLoopback)");
   });
 
-  it('ensures HSTS header is neutralized (max-age=0) on loopback to avoid browser certificate lockouts', () => {
+  it('keeps strict HSTS on production loopback and neutralizes it only in development', () => {
     const serverJsPath = path.join(projectRoot, 'server.js');
     const content = fs.readFileSync(serverJsPath, 'utf8');
 
-    expect(content).toContain('const isLoopbackReq');
+    expect(content).toContain(
+      "if (process.env.NODE_ENV === 'production' || process.env.ENABLE_HSTS === 'true')"
+    );
     expect(content).toContain("res.setHeader('Strict-Transport-Security', 'max-age=0')");
     expect(content).toContain("res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')");
   });
@@ -86,6 +88,35 @@ describe('Localhost Connectivity & Runtime Reproducibility Suite', () => {
     expect(content).toContain('Auto-restarting in 2s');
     expect(content).toContain('start_service');
     expect(content).toContain('stop_service');
+  });
+
+  it('exports the production runtime environment before the fail-closed boot check', () => {
+    const serviceScript = path.join(projectRoot, 'scripts', 'medscript-service.sh');
+    const content = fs.readFileSync(serviceScript, 'utf8');
+
+    const foreground = content.slice(content.indexOf('start_foreground()'));
+    const checkIndex = foreground.indexOf('npx --no-install tsx scripts/boot-security-check.ts');
+    expect(checkIndex).toBeGreaterThan(-1);
+
+    for (const declaration of [
+      'export NODE_ENV=production',
+      'export PORT=3000',
+      'export PHI_PER_RECORD_DEK=true',
+    ]) {
+      const index = foreground.indexOf(declaration);
+      expect(index).toBeGreaterThan(-1);
+      expect(index).toBeLessThan(checkIndex);
+    }
+  });
+
+  it('uses a permission-restricted local KMS fallback without overriding injected keys', () => {
+    const serviceScript = path.join(projectRoot, 'scripts', 'medscript-service.sh');
+    const content = fs.readFileSync(serviceScript, 'utf8');
+
+    expect(content).toContain('KMS_ENV_FILE="$DIR/security/local-kms.env"');
+    expect(content).toContain('[ -n "${MEDSCRIPT_KMS_KEY:-}" ] && return 0');
+    expect(content).toContain('chmod 600 "$KMS_ENV_FILE"');
+    expect(content).toContain('load_local_kms_keys');
   });
 
   it('ensures medscript-launcher.sh ensures background service is alive before launching browser', () => {

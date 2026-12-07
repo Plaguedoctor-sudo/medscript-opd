@@ -102,6 +102,25 @@ export function validatePeerEndpointUrl(endpointUrl?: string | null): { valid: b
     return { valid: false, error: 'Invalid peer endpoint: IPv6 link-local addresses are prohibited.' };
   }
 
+  const host = hostname.replace(/^\[|\]$/g, '');
+  const privatePeerAllowed = process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS === 'true';
+  const isPrivateOrLoopback =
+    /^127\./.test(host) ||
+    host === '::1' ||
+    /^10\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
+    /^f[cd][0-9a-f]{2}:/i.test(host) ||
+    /^localhost$/i.test(host);
+  if (isPrivateOrLoopback && !privatePeerAllowed) {
+    return {
+      valid: false,
+      error: 'Invalid peer endpoint: loopback, private, and carrier-grade NAT ranges are prohibited by SSRF policy.',
+    };
+  }
+
   return { valid: true };
 }
 

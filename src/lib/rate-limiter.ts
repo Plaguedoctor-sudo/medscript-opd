@@ -15,10 +15,8 @@ interface BreakGlassRow {
 }
 
 const MAX_FAILED_ATTEMPTS = 5;
-const GLOBAL_MAX_FAILED_ATTEMPTS = 10;
 const LOCKOUT_DURATION_MS = 5 * 60 * 1000; // 5 minutes lockout
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes tracking window
-const GLOBAL_DESK_KEY = '__global_desk_lock__';
 
 // Emergency break-glass rate limit settings (Max 2 uses per 60 minutes)
 const BREAK_GLASS_MAX_USES = 2;
@@ -127,7 +125,7 @@ export function checkPinRateLimit(key: string): {
         : undefined,
     };
   } catch {
-    return { allowed: true, remainingAttempts: MAX_FAILED_ATTEMPTS };
+    return { allowed: false, remainingAttempts: 0, retryAfterSeconds: 60 };
   }
 }
 
@@ -207,7 +205,7 @@ export function recordFailedPinAttempt(key: string): {
  */
 export function resetPinRateLimit(key: string): void {
   try {
-    sqlite.prepare('DELETE FROM rate_limits WHERE key = ? OR key = ?').run(key, GLOBAL_DESK_KEY);
+    sqlite.prepare('DELETE FROM rate_limits WHERE key = ?').run(key);
   } catch {
     // Ignore
   }
@@ -238,7 +236,7 @@ export function checkBreakGlassRateLimit(ip: string): { allowed: boolean; retryA
 
     return { allowed: true };
   } catch {
-    return { allowed: true };
+    return { allowed: false, retryAfterMinutes: 60 };
   }
 }
 
@@ -309,7 +307,7 @@ export function checkKioskLookupRateLimit(ip: string): { allowed: boolean; retry
 
     return { allowed: true };
   } catch {
-    return { allowed: true };
+    return { allowed: false, retryAfterSeconds: 60 };
   }
 }
 
@@ -372,7 +370,7 @@ export function checkFhirQueryRateLimit(ip: string): { allowed: boolean; retryAf
 
     return { allowed: true };
   } catch {
-    return { allowed: true };
+    return { allowed: false, retryAfterSeconds: 60 };
   }
 }
 
@@ -440,7 +438,7 @@ export function checkApkDownloadRateLimit(ip: string): { allowed: boolean; retry
 
     return { allowed: true, retryAfterSeconds: 0 };
   } catch {
-    return { allowed: true, retryAfterSeconds: 0 };
+    return { allowed: false, retryAfterSeconds: 60 };
   }
 }
 
@@ -507,7 +505,7 @@ export function checkKioskCheckinRateLimit(ip: string): { allowed: boolean; retr
 
     return { allowed: true, retryAfterSeconds: 0 };
   } catch {
-    return { allowed: true, retryAfterSeconds: 0 };
+    return { allowed: false, retryAfterSeconds: 60 };
   }
 }
 
@@ -574,7 +572,7 @@ export function checkCertificateVerifyRateLimit(ip: string): { allowed: boolean;
 
     return { allowed: true, retryAfterSeconds: 0 };
   } catch {
-    return { allowed: true, retryAfterSeconds: 0 };
+    return { allowed: false, retryAfterSeconds: 60 };
   }
 }
 
@@ -641,7 +639,7 @@ export function checkBackupDownloadRateLimit(key: string): { allowed: boolean; r
 
     return { allowed: true, retryAfterSeconds: 0 };
   } catch {
-    return { allowed: true, retryAfterSeconds: 0 };
+    return { allowed: false, retryAfterSeconds: 60 };
   }
 }
 
@@ -702,7 +700,7 @@ export function checkCctvActionRateLimit(key: string): { allowed: boolean; retry
 
     return { allowed: true, retryAfterSeconds: 0 };
   } catch {
-    return { allowed: true, retryAfterSeconds: 0 };
+    return { allowed: false, retryAfterSeconds: 60 };
   }
 }
 

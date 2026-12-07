@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { getClientIp, checkApkDownloadRateLimit } from '@/lib/rate-limiter';
+import { getClientIp, checkApkDownloadRateLimit, recordApkDownloadAttempt } from '@/lib/rate-limiter';
 import { logAuditEvent } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
@@ -10,8 +10,9 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const clientIp = await getClientIp();
 
-  // Rate Limiting Safeguard
-  const rateLimit = checkApkDownloadRateLimit(clientIp);
+  // Rate Limiting Safeguard (route-scoped per client IP)
+  const rateKey = `ssl-ca:${clientIp}`;
+  const rateLimit = checkApkDownloadRateLimit(rateKey);
   if (!rateLimit.allowed) {
     return new NextResponse(
       JSON.stringify({
@@ -23,11 +24,11 @@ export async function GET() {
         headers: {
           'Content-Type': 'application/json',
           'Retry-After': String(rateLimit.retryAfterSeconds),
-          'X-Defense-Level': 'MILITARY-STIG-VERIFIED',
         },
       }
     );
   }
+  recordApkDownloadAttempt(rateKey);
 
   // Look for MedScript Root CA in certificates/ or public/
   const certPath = path.join(process.cwd(), 'certificates', 'MedScript-Clinic-Root-CA.crt');

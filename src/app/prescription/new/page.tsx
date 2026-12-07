@@ -2,7 +2,8 @@ import NewPrescriptionForm from "./form";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { ArrowLeft, Stethoscope, Settings, KeyRound, AlertTriangle, Users, Home } from "lucide-react";
+import { ArrowLeft, Settings, KeyRound, AlertTriangle, Users, Home } from "lucide-react";
+import { MedScriptSymbol } from "@/components/MedScriptSymbol";
 import { db } from "@/db";
 import { prescriptions, patients } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -42,9 +43,7 @@ export default async function NewPrescriptionPage({
                 </Button>
               </Link>
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-xs">
-                  <Stethoscope className="text-white w-4 h-4" />
-                </div>
+                <MedScriptSymbol size="sm" variant="brand" />
                 <div>
                   <span className="text-xl font-bold text-slate-900 tracking-tight block leading-tight">
                     New Consultation Desk
@@ -166,8 +165,9 @@ export default async function NewPrescriptionPage({
   }
 
   return (
-    <div className="bg-slate-50 min-h-screen">
-      <nav className="bg-white border-b shadow-sm sticky top-0 z-10">
+    <div className="bg-gradient-to-b from-sky-50/60 via-background to-emerald-50/40 min-h-screen">
+      <nav className="bg-card/95 backdrop-blur-md border-b border-border shadow-2xs sticky top-0 z-10">
+        <div className="h-1 w-full bg-gradient-to-r from-blue-600 via-cyan-500 to-emerald-500" />
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href={backHref}>
@@ -176,11 +176,9 @@ export default async function NewPrescriptionPage({
               </Button>
             </Link>
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-xs">
-                <Stethoscope className="text-white w-4 h-4" />
-              </div>
+              <MedScriptSymbol size="sm" variant="brand" />
               <div>
-                <span className="text-xl font-bold text-slate-900 tracking-tight block leading-tight">
+                <span className="text-xl font-extrabold bg-gradient-to-r from-blue-800 via-teal-700 to-emerald-700 bg-clip-text text-transparent tracking-tight block leading-tight">
                   {cloneFromId ? `Repeat Consultation (from Rx #${cloneFromId})` : "New Consultation"}
                 </span>
                 {rawSettings?.doctorName && (

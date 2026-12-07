@@ -5,6 +5,8 @@ import { invoices, ipdAdmissions, hospitalBeds, prescriptionDispensations, labRe
 import { eq, and, desc } from "drizzle-orm";
 import { requirePermission } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
+import { getApprovedFee } from "@/lib/fee-master";
+import { sqlite } from "@/db";
 
 /**
  * Aggregates all costs for an IPD admission and generates a consolidated invoice.
@@ -39,19 +41,20 @@ export async function generateConsolidatedInvoice(admissionId: number) {
     const pharmacyItems = await db.select().from(prescriptionDispensations)
       .where(eq(prescriptionDispensations.admissionId, admissionId));
 
-    // In a real system, we would join with pharmacyInventory to get actual prices
-    // For this implementation, we'll use a simulated price lookup or a flat fee per item
-    const pharmacyTotal = pharmacyItems.length * 500; // Simulated avg cost per dispensed item
+    const pharmacyUnitPrice = getApprovedFee(sqlite, 'PHARMACY_DISPENSATION');
+    const pharmacyTotal = pharmacyItems.length * pharmacyUnitPrice;
 
     // 3. Aggregate Lab Charges
     const labs = await db.select().from(labReports)
       .where(eq(labReports.ipdAdmissionId, admissionId));
-    const labTotal = labs.length * 1200; // Simulated avg cost per lab report
+    const labUnitPrice = getApprovedFee(sqlite, 'LAB_REPORT');
+    const labTotal = labs.length * labUnitPrice;
 
     // 4. Aggregate Clinical Services (Oxygen, etc.)
     const services = await db.select().from(ipdClinicalServices)
       .where(eq(ipdClinicalServices.admissionId, admissionId));
-    const servicesTotal = services.length * 300; // Simulated avg cost per service
+    const serviceUnitPrice = getApprovedFee(sqlite, 'CLINICAL_SERVICE');
+    const servicesTotal = services.length * serviceUnitPrice;
 
     const subtotal = totalBedCharges + pharmacyTotal + labTotal + servicesTotal;
     const tax = subtotal * 0.05; // 5% GST
@@ -60,9 +63,9 @@ export async function generateConsolidatedInvoice(admissionId: number) {
     // Create the Invoice Item JSON
     const items = [
       { id: 'BED', description: `Bed Charges (${diffDays} days @ ${bedDailyRate})`, quantity: diffDays, unitPrice: bedDailyRate, total: totalBedCharges, category: 'ACCOMMODATION' },
-      { id: 'PHARM', description: 'Pharmacy Dispensations', quantity: pharmacyItems.length, unitPrice: 500, total: pharmacyTotal, category: 'PHARMACY' },
-      { id: 'LAB', description: 'Laboratory Tests', quantity: labs.length, unitPrice: 1200, total: labTotal, category: 'DIAGNOSTICS' },
-      { id: 'SERV', description: 'Clinical Services', quantity: services.length, unitPrice: 300, total: servicesTotal, category: 'SERVICES' },
+      { id: 'PHARM', description: 'Pharmacy Dispensations', quantity: pharmacyItems.length, unitPrice: pharmacyUnitPrice, total: pharmacyTotal, category: 'PHARMACY' },
+      { id: 'LAB', description: 'Laboratory Tests', quantity: labs.length, unitPrice: labUnitPrice, total: labTotal, category: 'DIAGNOSTICS' },
+      { id: 'SERV', description: 'Clinical Services', quantity: services.length, unitPrice: serviceUnitPrice, total: servicesTotal, category: 'SERVICES' },
     ];
 
     const invoiceNo = `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;

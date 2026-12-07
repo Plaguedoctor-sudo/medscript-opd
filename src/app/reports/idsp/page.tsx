@@ -122,7 +122,7 @@ export default function IdspSurveillancePage() {
   const alertCount = report?.categories.filter((c) => c.isAlertTriggered).length ?? 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pb-16 print:bg-white print:p-0">
+    <div className="min-h-screen bg-gradient-to-b from-sky-50/70 via-background to-teal-50/40 print:bg-white text-slate-900 pb-16 print:bg-white print:p-0">
       {/* Top Navbar */}
       <nav className="bg-white border-b border-slate-200 sticky top-0 z-20 print:hidden shadow-2xs">
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">

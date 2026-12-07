@@ -11,7 +11,7 @@ import {
   invoices,
 } from '@/db/schema';
 import { eq, desc } from 'drizzle-orm';
-import { requirePermission, getCurrentUserRole } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
 import { revalidatePath } from 'next/cache';
 import { calculateIpdBillBreakdown, IpdTariffConfig } from '@/lib/ipd-billing';
@@ -95,8 +95,7 @@ export async function generateIpdFinalInvoiceAction(data: {
   notes?: string;
 }): Promise<{ success: boolean; invoiceId?: number; invoiceNo?: string; error?: string }> {
   try {
-    await requirePermission('billing:view', `/ipd/${data.admissionId}`);
-    const role = await getCurrentUserRole();
+    const role = await requirePermission('billing:manage', `/ipd/${data.admissionId}`);
 
     const admission = await db.query.ipdAdmissions.findFirst({
       where: eq(ipdAdmissions.id, data.admissionId),

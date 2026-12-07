@@ -53,6 +53,7 @@ export default function QueueDisplayPage() {
   const [appointments, setAppointments] = useState<AppointmentWithPatient[]>([]);
   const [stats, setStats] = useState<AppointmentQueueStats | null>(null);
   const [currentTime, setCurrentTime] = useState('');
+  const [currentDate, setCurrentDate] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isAudioEnabled, setIsAudioEnabled] = useState(false);
   const lastAnnouncedTokenRef = useRef<number | null>(null);
@@ -112,6 +113,14 @@ export default function QueueDisplayPage() {
           hour12: true,
         })
       );
+      setCurrentDate(
+        now.toLocaleDateString('en-IN', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        })
+      );
     }, 1000);
 
     return () => clearInterval(timer);
@@ -157,12 +166,7 @@ export default function QueueDisplayPage() {
               {currentTime || '--:--:--'}
             </div>
             <div className="text-xs text-slate-400">
-              {new Date().toLocaleDateString('en-IN', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-              })}
+              {currentDate || '\u00a0'}
             </div>
           </div>
 

@@ -7,6 +7,7 @@ import { requirePermission, getCurrentUser } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { isControlledSubstance, verifySecondaryStaffPin } from "@/lib/dual-custody";
 import { generateEmarDoseSeal } from "@/lib/military-crypto";
+import { assertClinicalMutationsAllowed } from "@/lib/lockdown-guard";
 
 /**
  * Records the administration of a medication in the eMAR.
@@ -23,6 +24,7 @@ export async function recordMedicationAdmin(
   }
 ) {
   await requirePermission('ipd:emar', '/ipd/emar');
+  assertClinicalMutationsAllowed();
   const user = await getCurrentUser();
 
   try {

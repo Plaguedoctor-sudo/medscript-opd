@@ -383,8 +383,7 @@ export async function createIpdAdmission(input: CreateIpdAdmissionInput): Promis
   admissionNo?: string;
   error?: string;
 }> {
-  await requirePermission('ipd:view', '/ipd');
-  const role = await getCurrentUserRole();
+  const role = await requirePermission('ipd:admit_discharge', '/ipd');
 
   if (!input.patientId || typeof input.patientId !== 'number' || input.patientId <= 0) {
     return { success: false, error: "Valid Patient ID is required." };
@@ -515,6 +514,12 @@ export async function addIpdRound(
 ): Promise<{ success: boolean; roundId?: number; error?: string }> {
   await requirePermission('ipd:view', `/ipd/${admissionId}`);
   const userRole = await getCurrentUserRole();
+  if (!isDoctor(userRole) && !isNurse(userRole)) {
+    return { success: false, error: 'Unauthorized: Doctor or Nursing authority required to record inpatient progress rounds.' };
+  }
+  if (data.role === 'DOCTOR' && !isDoctor(userRole)) {
+    return { success: false, error: 'Unauthorized: Only physicians may author DOCTOR round notes.' };
+  }
   const settings = await db.query.clinicSettings.findFirst();
 
   if (!data.notes?.trim()) {
@@ -677,7 +682,7 @@ export async function updateEmarDoseStatusAction(
 
     let coSignerNurseId: number | null = null;
     let coSignerNurseName: string | null = null;
-    let wastedQty = Number(dualWitness?.wastedQuantity) || 0;
+    const wastedQty = Number(dualWitness?.wastedQuantity) || 0;
     let wasteWitnessNurseId: number | null = null;
     let wasteWitnessNurseName: string | null = null;
     let dualWitnessVerifiedAt: number | null = null;
@@ -857,6 +862,9 @@ export async function createClinicalConsentAction(data: {
 }): Promise<{ success: boolean; id?: number; error?: string }> {
   await requirePermission('ipd:view', '/ipd');
   const role = await getCurrentUserRole();
+  if (!isDoctor(role) && !isNurse(role)) {
+    return { success: false, error: 'Unauthorized: Doctor or Nursing authority required to execute clinical consents.' };
+  }
   const user = await getCurrentUser();
 
   try {
@@ -941,8 +949,10 @@ export async function addIpdDepositAction(data: {
   type: 'ADVANCE' | 'TOP_UP' | 'REFUND';
   notes?: string;
 }): Promise<{ success: boolean; receiptNo?: string; error?: string }> {
-  await requirePermission('ipd:view', '/ipd');
-  const role = await getCurrentUserRole();
+  const role = await requirePermission('billing:manage', '/ipd');
+  if (data.type === 'REFUND' && !isDoctor(role)) {
+    return { success: false, error: 'Unauthorized: Only an attending Doctor or CMO can authorize IPD deposit refunds.' };
+  }
   const user = await getCurrentUser();
 
   try {

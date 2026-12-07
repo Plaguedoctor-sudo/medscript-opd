@@ -35,8 +35,26 @@ const { execSync } = require('child_process');
 const next = require('next');
 
 // SEC-06: Shared Gateway Secret for HMAC-verified IP headers (CWE-290)
+// Persisted outside SQLite so HMAC-signed IP headers survive service restarts.
 if (!process.env.INTERNAL_GATEWAY_SECRET) {
-  process.env.INTERNAL_GATEWAY_SECRET = crypto.randomBytes(32).toString('hex');
+  const gatewaySecretPath = path.resolve(
+    process.env.MEDSCRIPT_GATEWAY_SECRET_PATH || path.join(__dirname, 'security/gateway-secret')
+  );
+  if (!gatewaySecretPath.startsWith(path.join(__dirname, 'security') + path.sep)) {
+    console.error('[SECURITY] MEDSCRIPT_GATEWAY_SECRET_PATH must resolve inside the security directory.');
+    process.exit(1);
+  }
+  if (fs.existsSync(gatewaySecretPath)) {
+    process.env.INTERNAL_GATEWAY_SECRET = fs.readFileSync(gatewaySecretPath, 'utf8').trim();
+  } else {
+    process.env.INTERNAL_GATEWAY_SECRET = crypto.randomBytes(32).toString('hex');
+    fs.mkdirSync(path.dirname(gatewaySecretPath), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(gatewaySecretPath, process.env.INTERNAL_GATEWAY_SECRET, { mode: 0o600 });
+  }
+  if (process.env.INTERNAL_GATEWAY_SECRET.length < 32) {
+    console.error('[SECURITY] Persisted gateway secret is missing or too short.');
+    process.exit(1);
+  }
 }
 const GATEWAY_INTERNAL_SECRET = process.env.INTERNAL_GATEWAY_SECRET;
 
@@ -110,6 +128,14 @@ const httpsOptions = {
   key: fs.readFileSync(KEY_FILE),
   cert: fs.readFileSync(CERT_FILE),
 };
+
+// Optional mutual TLS: when a client CA is configured, LAN clients must present
+// a certificate signed by that CA before any request reaches the application.
+if (process.env.MEDSCRIPT_CLIENT_CA_PATH) {
+  httpsOptions.ca = fs.readFileSync(process.env.MEDSCRIPT_CLIENT_CA_PATH);
+  httpsOptions.requestCert = true;
+  httpsOptions.rejectUnauthorized = true;
+}
 
 const Database = require('better-sqlite3');
 const dbPath = process.env.DATABASE_PATH || path.resolve(process.cwd(), 'sqlite.db');
@@ -307,7 +333,6 @@ function dispatchSecureRequest(req, res, proto) {
 
   // 1. Mandatory Healthcare Security & PHI Protection Headers (DISHA, ABDM, HIPAA, ISO 27799)
   res.setHeader('X-Classification', 'RESTRICTED-HEALTHCARE-PHI // DISHA-ABDM-COMPLIANT');
-  res.setHeader('X-Defense-Level', 'HEALTHCARE-ZERO-TRUST-VERIFIED');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -315,12 +340,9 @@ function dispatchSecureRequest(req, res, proto) {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   // Strict-Transport-Security (HSTS) Defense (NIST SP 800-52 / OWASP A02:2021):
-  // For loopback development/testing, max-age=0 avoids browser lockouts from dynamic dev certificates.
-  // For production environments or non-loopback network domains, enforce 1-year HSTS to neutralize SSL-stripping (CWE-319).
-  const isLoopbackReq = !req.headers.host || req.headers.host.startsWith('localhost') || req.headers.host.startsWith('127.0.0.1') || req.headers.host.startsWith('[::1]');
-  if (process.env.NODE_ENV === 'production' && !isLoopbackReq) {
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  } else if (process.env.ENABLE_HSTS === 'true') {
+  // Development-only loopback disables HSTS to avoid browser lockouts from dynamic dev certificates.
+  // Production enforces 1-year HSTS on every host, including loopback, to neutralize SSL-stripping (CWE-319).
+  if (process.env.NODE_ENV === 'production' || process.env.ENABLE_HSTS === 'true') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   } else {
     res.setHeader('Strict-Transport-Security', 'max-age=0');
@@ -336,12 +358,24 @@ function dispatchSecureRequest(req, res, proto) {
   req.headers['x-medscript-verified-ip'] = cleanIp;
   req.headers['x-medscript-gateway-sig'] = signGatewayIp(cleanIp);
 
-  // 2. Check if IP is currently quarantined - Active Tarpit Defense
+  // Citadel mode: sever non-loopback access while the appliance is isolated.
   if (cleanIp !== '127.0.0.1' && cleanIp !== '::1' && cleanIp !== 'localhost') {
-    if (checkQuarantine(cleanIp)) {
-      handleAttackerTarpit(req, res, 'Quarantined IP Attempted Connection');
-      return;
-    }
+    try {
+      const citadel = getSentinelDb()
+        ?.prepare('SELECT citadel_active FROM clinic_settings WHERE id = 1')
+        .get();
+      if (citadel?.citadel_active) {
+        handleAttackerTarpit(req, res, 'Citadel isolation active');
+        return;
+      }
+    } catch {}
+  }
+
+  // 2. Check if IP is currently quarantined - Active Tarpit Defense
+  // Loopback sources are contained too; quarantine expires after 24h and can be pardoned by an admin.
+  if (checkQuarantine(cleanIp)) {
+    handleAttackerTarpit(req, res, 'Quarantined IP Attempted Connection');
+    return;
   }
 
   // 3. Inspect URL and query string for intrusion vectors
@@ -380,49 +414,50 @@ function dispatchSecureRequest(req, res, proto) {
   // Loopback (127.0.0.1 / ::1 / localhost) is permitted plain HTTP to allow local terminal/browser workflows without cert roadblocks.
   // External LAN clients (e.g. tablet, nurse station over Wi-Fi) MUST use TLS to prevent passive network eavesdropping on PHI.
   // Exception: Allow Root CA certificate download & onboarding paths over plain HTTP.
+  function redirectToHttpsIfNeeded() {
+    const isSslOnboarding =
+      decodedUrl.startsWith('/api/ssl/download-ca') ||
+      decodedUrl.startsWith('/trust') ||
+      decodedUrl.endsWith('.crt') ||
+      decodedUrl.endsWith('.bat') ||
+      decodedUrl.endsWith('.sh') ||
+      decodedUrl.startsWith('/_next/static');
+    if (isSslOnboarding) return false;
+
+    const fallbackLocalIp =
+      req.socket && req.socket.localAddress
+        ? req.socket.localAddress.replace(/^::ffff:/, '')
+        : 'localhost';
+    const fallbackHost = `${fallbackLocalIp.includes(':') ? 'localhost' : fallbackLocalIp}:${port}`;
+    const rawHost = (req.headers.host || '').trim();
+    const hostOnly = rawHost.replace(/:\d+$/, '').toLowerCase();
+    const isAllowedRedirectHost =
+      /^[a-z0-9.\-:\[\]]+$/i.test(rawHost) &&
+      (hostOnly === 'localhost' ||
+        hostOnly === '127.0.0.1' ||
+        hostOnly === '[::1]' ||
+        hostOnly === fallbackLocalIp.toLowerCase() ||
+        hostOnly.endsWith('.local') ||
+        /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d+/.test(hostOnly));
+    const safeHost = isAllowedRedirectHost ? rawHost : fallbackHost;
+    const safePath = '/' + rawUrl.replace(/^\/+/, '');
+    const targetUrl = `https://${safeHost}${safePath}`;
+    res.writeHead(307, {
+      Location: targetUrl,
+      'Content-Type': 'text/plain',
+      Connection: 'close',
+    });
+    res.end(`Redirecting to secure TLS endpoint: ${targetUrl}`);
+    return true;
+  }
+
   const isLoopback = cleanIp === '127.0.0.1' || cleanIp === '::1' || cleanIp === 'localhost';
   const isHttpsEnforced = process.env.DISABLE_HTTPS !== 'true';
 
   if (proto === 'http' && !isLoopback) {
-    const isSslOnboarding =
-      decodedUrl.startsWith('/api/ssl/download-ca') ||
-      decodedUrl.startsWith('/trust') ||
-      decodedUrl.endsWith('.crt') ||
-      decodedUrl.endsWith('.bat') ||
-      decodedUrl.endsWith('.sh') ||
-      decodedUrl.startsWith('/_next/static');
-
-    if (!isSslOnboarding) {
-      const hostHeader = req.headers.host || `${cleanIp}:${port}`;
-      const targetUrl = `https://${hostHeader}${rawUrl}`;
-      res.writeHead(307, {
-        Location: targetUrl,
-        'Content-Type': 'text/plain',
-        Connection: 'close',
-      });
-      res.end(`Redirecting to secure TLS endpoint: ${targetUrl}`);
-      return;
-    }
+    if (redirectToHttpsIfNeeded()) return;
   } else if (proto === 'http' && isHttpsEnforced) {
-    const isSslOnboarding =
-      decodedUrl.startsWith('/api/ssl/download-ca') ||
-      decodedUrl.startsWith('/trust') ||
-      decodedUrl.endsWith('.crt') ||
-      decodedUrl.endsWith('.bat') ||
-      decodedUrl.endsWith('.sh') ||
-      decodedUrl.startsWith('/_next/static');
-
-    if (!isSslOnboarding) {
-      const hostHeader = req.headers.host || `${cleanIp}:${port}`;
-      const targetUrl = `https://${hostHeader}${rawUrl}`;
-      res.writeHead(307, {
-        Location: targetUrl,
-        'Content-Type': 'text/plain',
-        Connection: 'close',
-      });
-      res.end(`Redirecting to secure TLS endpoint: ${targetUrl}`);
-      return;
-    }
+    if (redirectToHttpsIfNeeded()) return;
   }
 
   // 5. Pass clean request to Next.js

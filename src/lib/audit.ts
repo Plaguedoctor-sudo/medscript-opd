@@ -10,6 +10,8 @@ import { auditLogs } from '@/db/schema';
 import { desc } from 'drizzle-orm';
 import { getClientIp } from './rate-limiter';
 import { getSessionSecret } from './auth';
+import { appendWormEvent } from './audit-worm';
+import { readExternalKey } from './external-kms';
 
 export type AuditAction =
   | 'AUTH_LOGIN_SUCCESS'
@@ -95,6 +97,7 @@ export type AuditAction =
   | 'PRESCRIPTION_TEMPLATE_DELETED'
   | 'PATIENTS_BULK_IMPORTED'
   | 'IPD_DISCHARGE_SUMMARY_SAVED'
+  | 'LETTERHEAD_PRINTED'
   | 'IPD_NURSING_NOTE_ADDED'
   | 'IPD_NURSING_NOTE_DELETED'
   | 'CLOUD_BACKUP_SYNCED'
@@ -210,6 +213,22 @@ export async function logAuditEvent({
       ipAddress: ip,
       status,
     });
+
+    try {
+      appendWormEvent(
+        {
+          timestamp: Date.now(),
+          action,
+          actorRole: normalizedRole,
+          details: details ? details.slice(0, 1000) : null,
+          status,
+          ipAddress: ip,
+        },
+        readExternalKey()
+      );
+    } catch (err) {
+      console.error('Failed to append WORM audit mirror:', err);
+    }
 
     // Evaluate in real-time for security anomalies and threat alerts
     const { evaluateAuditAnomaly } = await import('./security-engine');

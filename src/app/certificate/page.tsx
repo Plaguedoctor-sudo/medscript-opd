@@ -32,6 +32,7 @@ export default function CertificateRegistryPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<string>('ALL');
+  const [fallbackRenderTs] = useState(() => Date.now());
 
   useEffect(() => {
     let active = true;
@@ -66,7 +67,7 @@ export default function CertificateRegistryPage() {
   });
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div className="min-h-screen bg-gradient-to-b from-sky-50/70 via-background to-teal-50/40 print:bg-white pb-16">
       {/* Page Header */}
       <div className="bg-white border-b border-slate-200">
         <div className="container mx-auto px-4 py-6 max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -195,7 +196,7 @@ export default function CertificateRegistryPage() {
                         )}
                       </td>
                       <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
-                        {new Date(cert.issuedAt || Date.now()).toLocaleDateString('en-IN', {
+                        {new Date(cert.issuedAt || fallbackRenderTs).toLocaleDateString('en-IN', {
                           day: 'numeric',
                           month: 'short',
                           year: 'numeric',

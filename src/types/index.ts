@@ -245,6 +245,7 @@ export interface LabReport {
   results: string; // JSON string of LabResultParameter[]
   interpretation?: string | null;
   notes?: string | null;
+  digitalSealHash?: string | null;
   createdAt: Date | null;
 }
 

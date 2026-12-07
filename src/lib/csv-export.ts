@@ -4,6 +4,8 @@ import type { Medication } from "@/types";
  * Escapes a single field value for RFC 4180 CSV compliance
  * and neutralizes CSV Formula Injection (CWE-1236) including leading-whitespace bypasses
  */
+export { createExportWatermark, watermarkCsv, verifyExportWatermark } from './export-watermark';
+
 export function escapeCsvField(val: unknown): string {
   if (val === null || val === undefined) {
     return '""';

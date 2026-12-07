@@ -1,4 +1,6 @@
 import fs from 'fs';
+import { decryptBufferAesGcm, encryptBufferAesGcm } from '@/lib/crypto-storage';
+import { readExternalKey } from '@/lib/external-kms';
 import path from 'path';
 import crypto from 'crypto';
 import { sqlite, cctvSqlite } from '@/db';
@@ -201,7 +203,7 @@ export async function saveRecordingSegment(data: {
   const fullPath = path.join(rootDir, filename);
 
   const fileBuffer = data.buffer || Buffer.from(`[MEDSCRIPT-CCTV-STREAM-SEGMENT: ${filename}]`);
-  fs.writeFileSync(fullPath, fileBuffer);
+  fs.writeFileSync(fullPath, encryptBufferAesGcm(fileBuffer, readExternalKey()));
 
   try {
     fs.chmodSync(fullPath, 0o600);
@@ -434,7 +436,7 @@ export async function verifyRecordingIntegrity(recordingId: number): Promise<{
   }
 
   try {
-    const buffer = fs.readFileSync(row.file_path);
+    const buffer = decryptBufferAesGcm(fs.readFileSync(row.file_path), readExternalKey());
     const actualHash = crypto.createHash('sha256').update(buffer).digest('hex');
     const verified = crypto.timingSafeEqual(Buffer.from(actualHash), Buffer.from(row.checksum_sha256));
 

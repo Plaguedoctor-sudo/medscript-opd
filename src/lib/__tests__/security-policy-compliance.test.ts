@@ -266,7 +266,7 @@ describe('SECURITY.md Policy Compliance & Verification', () => {
           'x-medscript-verified-ip': '127.0.0.1',
         },
       });
-      const resSpoofed = proxy(reqSpoofed);
+      const resSpoofed = await proxy(reqSpoofed);
       // In NextResponse.next({ request: { headers } }), Next.js passes modified headers downstream
       // or strips deleted headers from request header overrides
       expect(resSpoofed.headers.get('x-middleware-request-x-medscript-verified-ip')).toBeNull();
@@ -279,7 +279,7 @@ describe('SECURITY.md Policy Compliance & Verification', () => {
           'x-medscript-gateway-sig': validSig,
         },
       });
-      const resValid = proxy(reqValid);
+      const resValid = await proxy(reqValid);
       expect(resValid.status).toBe(200);
 
       delete process.env.INTERNAL_GATEWAY_SECRET;

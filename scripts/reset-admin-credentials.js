@@ -7,8 +7,7 @@
  * or toggle the browser-based first-time setup wizard.
  *
  * Usage:
- *   node scripts/reset-admin-credentials.js
- *   node scripts/reset-admin-credentials.js --password "Doctor@2026!" --pin "1234"
+ *   node scripts/reset-admin-credentials.js --password "<strong password>" --pin "<strong PIN>"
  *   node scripts/reset-admin-credentials.js --wizard
  *   node scripts/reset-admin-credentials.js --unlock
  */
@@ -52,8 +51,8 @@ const isWizard = args.includes('--wizard');
 const isUnlockOnly = args.includes('--unlock');
 
 let customLoginId = 'nitin';
-let customPassword = 'Doctor@2026!';
-let customPin = '1234';
+let customPassword = '';
+let customPin = '';
 
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--login' && args[i + 1]) customLoginId = args[++i];
@@ -115,7 +114,16 @@ try {
     process.exit(0);
   }
 
-  // 3. Set known credentials for admin_doctor
+  if (!customPassword || !customPin) {
+    console.error('[ERROR] --password and --pin are required for credential reset.');
+    process.exit(1);
+  }
+  if (customPassword.length < 12 || customPin.length < 8 || !/\d/.test(customPin) || !/[a-zA-Z]/.test(customPin)) {
+    console.error('[ERROR] Password must be 12+ characters and PIN must be 8+ characters with letters and numbers.');
+    process.exit(1);
+  }
+
+  // 3. Set operator-supplied credentials for admin_doctor
   const existingAdmin = db.prepare("SELECT id FROM staff_users WHERE role = 'admin_doctor' LIMIT 1").get();
   const passwordHash = hashCredential(customPassword);
   const pinHash = hashCredential(customPin);
@@ -152,10 +160,10 @@ try {
   console.log('');
   console.log(' 🩺 [Option 1: Staff Credential Login]');
   console.log(`    • Login ID / Username : ${customLoginId}`);
-  console.log(`    • Password            : ${customPassword}`);
+  console.log('    • Password            : <operator-supplied - not logged>');
   console.log('');
   console.log(' 🔢 [Option 2: Consultation Desk Quick PIN]');
-  console.log(`    • Desk PIN            : ${customPin}`);
+  console.log('    • Desk PIN            : <operator-supplied - not logged>');
   console.log('');
   console.log(' • Consultation Desk URL  : http://localhost:3000');
   console.log('=================================================================');

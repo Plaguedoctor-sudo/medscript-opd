@@ -77,10 +77,39 @@ export async function printElement(
     return false;
   }
 
-  // Remove any stale print portal
+  // Remove any stale print portal and dynamic @page stylesheet
   const existingPortal = document.getElementById('__medscript_print_portal');
   if (existingPortal && existingPortal.parentNode) {
     existingPortal.parentNode.removeChild(existingPortal);
+  }
+  const existingPageStyle = document.getElementById('__medscript_print_page_style');
+  if (existingPageStyle && existingPageStyle.parentNode) {
+    existingPageStyle.parentNode.removeChild(existingPageStyle);
+  }
+
+  // Inject dynamic @page size/margin overrides when requested (guarded for minimal test DOM mocks)
+  let dynamicPageStyle: HTMLStyleElement | null = null;
+  if (
+    document.head &&
+    typeof document.head.appendChild === 'function' &&
+    (options.pageSize || options.orientation || options.margin || options.extraCss)
+  ) {
+    const styleEl = document.createElement('style') as HTMLStyleElement;
+    if (styleEl && typeof styleEl === 'object') {
+      styleEl.id = '__medscript_print_page_style';
+      const pageDeclarations: string[] = [];
+      if (options.pageSize || options.orientation) {
+        pageDeclarations.push(`size: ${options.pageSize || 'A4'} ${options.orientation || 'portrait'};`);
+      }
+      if (options.margin) {
+        pageDeclarations.push(`margin: ${options.margin};`);
+      }
+      styleEl.textContent = `@media print { ${
+        pageDeclarations.length > 0 ? `@page { ${pageDeclarations.join(' ')} }` : ''
+      } ${options.extraCss || ''} }`;
+      document.head.appendChild(styleEl);
+      dynamicPageStyle = styleEl;
+    }
   }
 
   // Create deep clone of target element
@@ -122,6 +151,9 @@ export async function printElement(
     document.body.classList.remove('medscript-printing-mode');
     if (portal.parentNode) {
       portal.parentNode.removeChild(portal);
+    }
+    if (dynamicPageStyle && dynamicPageStyle.parentNode) {
+      dynamicPageStyle.parentNode.removeChild(dynamicPageStyle);
     }
     document.title = originalTitle;
     options.onAfterPrint?.();

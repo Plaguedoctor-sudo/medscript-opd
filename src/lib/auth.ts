@@ -12,9 +12,15 @@ import { redirect } from 'next/navigation';
 import crypto from 'crypto';
 
 import { SafeStaffUser } from '@/types';
+import { getClientIp } from './rate-limiter';
+import { verifyTotpToken, verifyAndConsumeBackupCode } from './totp';
+import { readExternalKey } from './external-kms';
 
 export const SESSION_COOKIE_NAME = 'medscript_session';
-const SESSION_DURATION_MS = 12 * 60 * 60 * 1000; // 12 hours max shift lifetime
+const configuredSessionMs = Number(process.env.SESSION_DURATION_MS);
+export const SESSION_DURATION_MS = Number.isFinite(configuredSessionMs) && configuredSessionMs > 0
+  ? Math.min(12 * 60 * 60 * 1000, configuredSessionMs)
+  : 8 * 60 * 60 * 1000;
 
 export type UserRole =
   | 'admin_doctor'
@@ -85,13 +91,12 @@ export function isValidUserRole(role: string): role is UserRole {
 let cachedSessionSecret: string | null = null;
 
 /**
- * Retrieves the cryptographic session secret.
- * Priority:
- * 1. Environment variable `SESSION_SECRET` (if configured by administrator).
- * 2. Database-persisted 256-bit high-entropy dynamic secret.
- * 3. Auto-generated on first startup and persisted into `clinic_settings`.
- * Never falls back to a static hardcoded string in open-source production.
- */
+  * Retrieves the cryptographic master secret from an external root of trust.
+  * Priority:
+  * 1. Administrator-provided SESSION_SECRET environment variable.
+  * 2. External KMS device (or MEDSCRIPT_KMS_KEY for CI/staging).
+  * The secret is never stored in the application database.
+  */
 export function getSessionSecret(): string {
   if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16) {
     return process.env.SESSION_SECRET.trim();
@@ -100,27 +105,9 @@ export function getSessionSecret(): string {
     return cachedSessionSecret;
   }
 
-  try {
-    const row = sqlite
-      .prepare('SELECT session_secret FROM clinic_settings WHERE id = 1')
-      .get() as { session_secret?: string | null } | undefined;
-
-    if (row && row.session_secret && row.session_secret.length >= 32) {
-      cachedSessionSecret = row.session_secret;
-      return cachedSessionSecret;
-    }
-
-    // Generate high-entropy 256-bit cryptographically secure key
-    const generated = crypto.randomBytes(32).toString('hex');
-    sqlite.prepare('UPDATE clinic_settings SET session_secret = ? WHERE id = 1').run(generated);
-    cachedSessionSecret = generated;
-    return cachedSessionSecret;
-  } catch {
-    if (!cachedSessionSecret) {
-      cachedSessionSecret = crypto.randomBytes(32).toString('hex');
-    }
-    return cachedSessionSecret;
-  }
+  const externalKey = readExternalKey();
+  cachedSessionSecret = externalKey;
+  return externalKey;
 }
 
 /**
@@ -203,23 +190,7 @@ export function verifyPinHash(inputPin: string, storedHash: string): boolean {
     return false;
   }
 
-  // Backward compatibility: verify legacy HMAC hash using known salt candidates
-  const candidates = [
-    'medscript-opd-secure-pin-salt-2026',
-    getSessionSecret(),
-    process.env.SESSION_SECRET || '',
-  ].filter(Boolean);
-
-  for (const candidateSecret of candidates) {
-    const legacyHmac = crypto
-      .createHmac('sha256', candidateSecret)
-      .update(`medscript:${clean}`)
-      .digest('hex');
-    if (safeCompare(legacyHmac, storedHash)) {
-      return true;
-    }
-  }
-
+  // Legacy HMAC PIN hashes are no longer accepted. All credentials must be scrypt:v1.
   return false;
 }
 
@@ -293,6 +264,98 @@ export interface ParsedSessionToken {
   userId?: number;
 }
 
+function isSchemaMigrationError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return msg.includes('no such column') || msg.includes('no such table');
+}
+
+function isTokenGloballyRevoked(timestamp: number): boolean {
+  try {
+    const row = sqlite
+      .prepare('SELECT session_revoked_before FROM clinic_settings WHERE id = 1')
+      .get() as { session_revoked_before?: number | null } | undefined;
+    return Boolean(row?.session_revoked_before && timestamp < row.session_revoked_before);
+  } catch (err) {
+    // Allow standalone schema tests before migration, fail closed on unexpected DB errors
+    return !isSchemaMigrationError(err);
+  }
+}
+
+function validateStaffSessionStatus(
+  userId: number,
+  timestamp: number,
+  fallbackRole: UserRole
+): { allowed: boolean; effectiveRole: UserRole } {
+  let effectiveRole: UserRole = fallbackRole;
+  if (isNaN(userId) || userId <= 0) {
+    return { allowed: true, effectiveRole };
+  }
+  try {
+    const staff = sqlite
+      .prepare('SELECT role, is_active, password_updated_at, sessions_revoked_before FROM staff_users WHERE id = ?')
+      .get(userId) as
+      | {
+          role?: string;
+          is_active?: number;
+          password_updated_at?: number | null;
+          sessions_revoked_before?: number | null;
+        }
+      | undefined;
+    if (!staff || !Boolean(staff.is_active)) {
+      return { allowed: false, effectiveRole: 'receptionist' };
+    }
+    if (staff.password_updated_at && timestamp < staff.password_updated_at) {
+      return { allowed: false, effectiveRole: 'receptionist' };
+    }
+    if (staff.sessions_revoked_before && timestamp < staff.sessions_revoked_before) {
+      return { allowed: false, effectiveRole: 'receptionist' };
+    }
+    if (staff.role && isValidUserRole(staff.role)) {
+      effectiveRole = staff.role as UserRole;
+    }
+    return { allowed: true, effectiveRole };
+  } catch (err) {
+    if (isSchemaMigrationError(err)) {
+      return { allowed: true, effectiveRole };
+    }
+    return { allowed: false, effectiveRole: 'receptionist' };
+  }
+}
+
+function finalizeSessionActivity(token: string, parsed: ParsedSessionToken): ParsedSessionToken {
+  if (!parsed.valid) return parsed;
+  try {
+    const settings = sqlite
+      .prepare('SELECT auto_lock_minutes FROM clinic_settings WHERE id = 1')
+      .get() as { auto_lock_minutes?: number | null } | undefined;
+    const minutes = settings?.auto_lock_minutes ?? 15;
+    if (!minutes || minutes <= 0) return parsed;
+
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const row = sqlite
+      .prepare('SELECT last_activity FROM session_activity WHERE token_hash = ?')
+      .get(tokenHash) as { last_activity: number } | undefined;
+    const now = Date.now();
+    if (row && now - row.last_activity > minutes * 60 * 1000) {
+      sqlite.prepare('DELETE FROM session_activity WHERE token_hash = ?').run(tokenHash);
+      return { valid: false, role: 'receptionist' };
+    }
+
+    sqlite
+      .prepare(`
+        INSERT INTO session_activity (token_hash, user_id, last_activity)
+        VALUES (?, ?, ?)
+        ON CONFLICT(token_hash) DO UPDATE SET user_id = excluded.user_id, last_activity = excluded.last_activity
+      `)
+      .run(tokenHash, parsed.userId ?? null, now);
+  } catch (err) {
+    if (!isSchemaMigrationError(err)) {
+      return { valid: false, role: 'receptionist' };
+    }
+  }
+  return parsed;
+}
+
 /**
  * Parses and verifies the authenticity and revocation status of a session token
  */
@@ -304,7 +367,10 @@ export function parseSessionToken(token: string | undefined | null, clientIp?: s
   // Subnet-Bound Format (MITRE T1550.004): timestamp.role.userId.subnet.signature
   if (parts.length === 5) {
     const [timestampStr, roleStr, userIdStr, subnetStr, signature] = parts;
-    const role: UserRole = isValidUserRole(roleStr) ? roleStr : 'doctor';
+    if (!isValidUserRole(roleStr)) {
+      return { valid: false, role: 'receptionist' };
+    }
+    const role: UserRole = roleStr;
     const expectedSignature = crypto
       .createHmac('sha256', secret)
       .update(`session:${timestampStr}:${roleStr}:${userIdStr}:${subnetStr}`)
@@ -321,53 +387,34 @@ export function parseSessionToken(token: string | undefined | null, clientIp?: s
     const age = Date.now() - timestamp;
     if (age < 0 || age > SESSION_DURATION_MS) return { valid: false, role: 'receptionist' };
 
-    // Verify subnet match if clientIp is provided
-    if (clientIp) {
-      const currentSubnet = computeSubnetFingerprint(clientIp);
-      if (subnetStr !== 'loopback' && currentSubnet !== 'loopback' && subnetStr !== currentSubnet) {
-        return { valid: false, role: 'receptionist' };
-      }
+    // Strict subnet binding: loopback tokens are no longer universally replayable.
+    if (clientIp && subnetStr !== computeSubnetFingerprint(clientIp)) {
+      return { valid: false, role: 'receptionist' };
     }
 
-    // Check server-side global revocation timestamp
-    try {
-      const row = sqlite
-        .prepare('SELECT session_revoked_before FROM clinic_settings WHERE id = 1')
-        .get() as { session_revoked_before?: number | null } | undefined;
-      if (row && row.session_revoked_before && timestamp < row.session_revoked_before) {
-        return { valid: false, role: 'receptionist' };
-      }
-    } catch {}
-
-    // Verify staff account is active, credentials not revoked, and per-user session not revoked
-    let effectiveRole: UserRole = role;
-    if (!isNaN(userId) && userId > 0) {
-      try {
-        const staff = sqlite
-          .prepare('SELECT role, is_active, password_updated_at, sessions_revoked_before FROM staff_users WHERE id = ?')
-          .get(userId) as { role?: string; is_active?: number; password_updated_at?: number | null; sessions_revoked_before?: number | null } | undefined;
-        if (!staff || !Boolean(staff.is_active)) {
-          return { valid: false, role: 'receptionist' };
-        }
-        if (staff.password_updated_at && timestamp < staff.password_updated_at) {
-          return { valid: false, role: 'receptionist' };
-        }
-        if (staff.sessions_revoked_before && timestamp < staff.sessions_revoked_before) {
-          return { valid: false, role: 'receptionist' };
-        }
-        if (staff.role && isValidUserRole(staff.role)) {
-          effectiveRole = staff.role as UserRole;
-        }
-      } catch {}
+    if (isTokenGloballyRevoked(timestamp)) {
+      return { valid: false, role: 'receptionist' };
     }
 
-    return { valid: true, role: effectiveRole, userId: isNaN(userId) || userId === 0 ? undefined : userId };
+    const staffStatus = validateStaffSessionStatus(userId, timestamp, role);
+    if (!staffStatus.allowed) {
+      return { valid: false, role: 'receptionist' };
+    }
+
+    return finalizeSessionActivity(token, {
+      valid: true,
+      role: staffStatus.effectiveRole,
+      userId: isNaN(userId) || userId === 0 ? undefined : userId,
+    });
   }
 
   // Modern Format: timestamp.role.userId.signature
   if (parts.length === 4) {
     const [timestampStr, roleStr, userIdStr, signature] = parts;
-    const role: UserRole = isValidUserRole(roleStr) ? roleStr : 'doctor';
+    if (!isValidUserRole(roleStr)) {
+      return { valid: false, role: 'receptionist' };
+    }
+    const role: UserRole = roleStr;
     const expectedSignature = crypto
       .createHmac('sha256', secret)
       .update(`session:${timestampStr}:${roleStr}:${userIdStr}`)
@@ -384,52 +431,29 @@ export function parseSessionToken(token: string | undefined | null, clientIp?: s
     const age = Date.now() - timestamp;
     if (age < 0 || age > SESSION_DURATION_MS) return { valid: false, role: 'receptionist' };
 
-    // Check server-side revocation timestamp
-    try {
-      const row = sqlite
-        .prepare('SELECT session_revoked_before FROM clinic_settings WHERE id = 1')
-        .get() as { session_revoked_before?: number | null } | undefined;
-      if (row && row.session_revoked_before && timestamp < row.session_revoked_before) {
-        return { valid: false, role: 'receptionist' };
-      }
-    } catch {
-      // Ignore if column not present yet
+    if (isTokenGloballyRevoked(timestamp)) {
+      return { valid: false, role: 'receptionist' };
     }
 
-    // Verify staff account is still active and credentials have not been revoked
-    let effectiveRole: UserRole = role;
-    if (!isNaN(userId) && userId > 0) {
-      try {
-        const staff = sqlite
-          .prepare('SELECT role, is_active, password_updated_at, sessions_revoked_before FROM staff_users WHERE id = ?')
-          .get(userId) as { role?: string; is_active?: number; password_updated_at?: number | null; sessions_revoked_before?: number | null } | undefined;
-        if (!staff || !Boolean(staff.is_active)) {
-          // Deactivated or deleted staff member: reject session immediately
-          return { valid: false, role: 'receptionist' };
-        }
-        if (staff.password_updated_at && timestamp < staff.password_updated_at) {
-          // Password or privileges updated after this token was issued: reject session
-          return { valid: false, role: 'receptionist' };
-        }
-        if (staff.sessions_revoked_before && timestamp < staff.sessions_revoked_before) {
-          // Target user sessions revoked (MITRE T1078.004)
-          return { valid: false, role: 'receptionist' };
-        }
-        if (staff.role && isValidUserRole(staff.role)) {
-          effectiveRole = staff.role as UserRole;
-        }
-      } catch {
-        // Fall back to token values if table schema doesn't match
-      }
+    const staffStatus = validateStaffSessionStatus(userId, timestamp, role);
+    if (!staffStatus.allowed) {
+      return { valid: false, role: 'receptionist' };
     }
 
-    return { valid: true, role: effectiveRole, userId: isNaN(userId) || userId === 0 ? undefined : userId };
+    return finalizeSessionActivity(token, {
+      valid: true,
+      role: staffStatus.effectiveRole,
+      userId: isNaN(userId) || userId === 0 ? undefined : userId,
+    });
   }
 
   // Format: timestamp.role.signature
   if (parts.length === 3) {
     const [timestampStr, roleStr, signature] = parts;
-    const role: UserRole = isValidUserRole(roleStr) ? roleStr : 'doctor';
+    if (!isValidUserRole(roleStr)) {
+      return { valid: false, role: 'receptionist' };
+    }
+    const role: UserRole = roleStr;
     const expectedSignature = crypto
       .createHmac('sha256', secret)
       .update(`session:${timestampStr}:${role}`)
@@ -445,19 +469,11 @@ export function parseSessionToken(token: string | undefined | null, clientIp?: s
     const age = Date.now() - timestamp;
     if (age < 0 || age > SESSION_DURATION_MS) return { valid: false, role: 'receptionist' };
 
-    // Check server-side revocation timestamp
-    try {
-      const row = sqlite
-        .prepare('SELECT session_revoked_before FROM clinic_settings WHERE id = 1')
-        .get() as { session_revoked_before?: number | null } | undefined;
-      if (row && row.session_revoked_before && timestamp < row.session_revoked_before) {
-        return { valid: false, role: 'receptionist' };
-      }
-    } catch {
-      // Ignore if column not present yet
+    if (isTokenGloballyRevoked(timestamp)) {
+      return { valid: false, role: 'receptionist' };
     }
 
-    return { valid: true, role };
+    return finalizeSessionActivity(token, { valid: true, role });
   }
 
   // Legacy format: timestamp.signature (default to doctor)
@@ -478,26 +494,21 @@ export function parseSessionToken(token: string | undefined | null, clientIp?: s
     const age = Date.now() - timestamp;
     if (age < 0 || age > SESSION_DURATION_MS) return { valid: false, role: 'receptionist' };
 
-    // Check server-side revocation timestamp
-    try {
-      const row = sqlite
-        .prepare('SELECT session_revoked_before FROM clinic_settings WHERE id = 1')
-        .get() as { session_revoked_before?: number | null } | undefined;
-      if (row && row.session_revoked_before && timestamp < row.session_revoked_before) {
-        return { valid: false, role: 'receptionist' };
-      }
-    } catch {
-      // Ignore if column not present yet
+    if (isTokenGloballyRevoked(timestamp)) {
+      return { valid: false, role: 'receptionist' };
     }
 
-    return { valid: true, role: 'doctor' };
+    return finalizeSessionActivity(token, { valid: true, role: 'doctor' });
   }
 
   return { valid: false, role: 'receptionist' };
 }
 
-export function verifySessionToken(token: string | undefined | null): boolean {
-  return parseSessionToken(token).valid;
+export function verifySessionToken(
+  token: string | undefined | null,
+  clientIp?: string
+): boolean {
+  return parseSessionToken(token, clientIp).valid;
 }
 
 export async function getSecurityConfig(): Promise<{
@@ -532,11 +543,23 @@ export async function getSecurityConfig(): Promise<{
     const doctorPinStatus = getRolePinStatus('admin_doctor');
     const staffPinStatus = getRolePinStatus('receptionist');
 
+    // Eliminating the factory default PIN ('1234') leaves pinHash NULL; if active staff
+    // accounts have credentials configured, security must stay active rather than failing open.
+    let hasProvisionedStaffCredentials = false;
+    try {
+      const credRow = sqlite
+        .prepare('SELECT 1 FROM staff_users WHERE is_active = 1 AND password_hash IS NOT NULL LIMIT 1')
+        .get();
+      hasProvisionedStaffCredentials = Boolean(credRow);
+    } catch {}
+
     return {
-      securityEnabled: Boolean(settings?.securityEnabled && settings?.pinHash),
+      securityEnabled: Boolean(
+        settings?.securityEnabled && (settings?.pinHash || hasProvisionedStaffCredentials)
+      ),
       pinConfigured: Boolean(settings?.pinHash),
       staffPinConfigured: Boolean(settings?.staffPinHash),
-      rbacEnabled: Boolean(settings?.rbacEnabled && settings?.staffPinHash),
+      rbacEnabled: Boolean(settings?.rbacEnabled && (settings?.staffPinHash || hasProvisionedStaffCredentials)),
       mfaEnabled: Boolean(settings?.mfaEnabled && settings?.mfaSecret),
       pinExpired,
       daysSincePinUpdate,
@@ -577,7 +600,8 @@ export async function getSecurityConfig(): Promise<{
 export async function getCurrentUser(): Promise<SafeStaffUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  const parsed = parseSessionToken(token);
+  const clientIp = await getClientIp();
+  const parsed = parseSessionToken(token, clientIp);
 
   if (!parsed.valid) {
     const { securityEnabled } = await getSecurityConfig();
@@ -681,7 +705,8 @@ async function isLocalHostRequest(): Promise<boolean> {
 export async function getCurrentUserRole(): Promise<UserRole> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  const parsed = parseSessionToken(token);
+  const clientIp = await getClientIp();
+  const parsed = parseSessionToken(token, clientIp);
   if (parsed.valid) {
     return parsed.role;
   }
@@ -699,7 +724,8 @@ export async function getCurrentUserRole(): Promise<UserRole> {
 export async function requireAuth(redirectPath = '/'): Promise<void> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (verifySessionToken(token)) {
+  const clientIp = await getClientIp();
+  if (verifySessionToken(token, clientIp)) {
     return;
   }
 
@@ -741,7 +767,8 @@ export async function requireRole(allowedRoles: UserRole[] = ['doctor', 'admin_d
 export async function isAuthenticated(): Promise<boolean> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (verifySessionToken(token)) return true;
+  const clientIp = await getClientIp();
+  if (verifySessionToken(token, clientIp)) return true;
 
   const { securityEnabled } = await getSecurityConfig();
   // Convenience bypass is strictly isolated to the physical desktop loopback session.
@@ -751,6 +778,32 @@ export async function isAuthenticated(): Promise<boolean> {
   }
 
   return false;
+}
+
+/**
+ * Step-up authentication for high-consequence settings, exports and restore operations.
+ */
+export async function requireStepUpAuth(mfaCode?: string): Promise<void> {
+  const settings = await db.query.clinicSettings.findFirst({
+    where: eq(clinicSettings.id, 1),
+  });
+  if (!settings?.mfaEnabled || !settings.mfaSecret) return;
+
+  const cleanCode = (mfaCode || '').trim();
+  if (!cleanCode) throw new Error('STEP_UP_MFA_REQUIRED');
+
+  let valid = /^\d{6}$/.test(cleanCode) && verifyTotpToken(cleanCode, settings.mfaSecret);
+  if (!valid && settings.mfaBackupCodes) {
+    const result = verifyAndConsumeBackupCode(cleanCode, settings.mfaBackupCodes);
+    if (result.valid) {
+      valid = true;
+      await db
+        .update(clinicSettings)
+        .set({ mfaBackupCodes: result.remainingHashedCodesJson })
+        .where(eq(clinicSettings.id, 1));
+    }
+  }
+  if (!valid) throw new Error('STEP_UP_MFA_INVALID');
 }
 
 // Role Authority Helpers

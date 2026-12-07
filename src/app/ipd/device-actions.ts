@@ -618,40 +618,10 @@ export async function getPatientLiveDeviceTelemetryAction(admissionId: number) {
  * Ticks the simulation engine: generates a synchronized telemetry update
  * for all active devices according to the requested clinical scenario.
  */
-export async function simulateTelemetryTickAction(
-  scenario: 'STABLE' | 'SEPSIS' | 'ARDS' | 'ARRHYTHMIA' = 'STABLE'
-) {
-  await requirePermission('device:telemetry');
-
-  const devices = await db.select().from(medicalDevices);
-
-  for (const dev of devices) {
-    if (dev.status === 'OFFLINE' || dev.status === 'MAINTENANCE') continue;
-
-    const latest = sqlite
-      .prepare(`
-        SELECT * FROM device_telemetry_records
-        WHERE device_id = ?
-        ORDER BY recorded_at DESC
-        LIMIT 1
-      `)
-      .get(dev.deviceId) as any;
-
-    const tickData = generateRealisticTelemetryTick(dev.deviceType, latest || {}, scenario);
-
-    await ingestDeviceTelemetryAction({
-      deviceId: dev.deviceId,
-      ...tickData,
-    });
-  }
-
-  revalidatePath('/ipd/monitoring');
-  return { success: true };
+export async function simulateTelemetryTickAction(_scenario?: string): Promise<never> {
+  throw new Error('TELEMETRY_SIMULATION_DISABLED: use signed device telemetry ingestion.');
 }
 
-/**
- * Seeds pre-configured hospital ICU and IPD devices if none exist.
- */
 export async function seedDemoIcuDevicesAction() {
   await requirePermission('device:view');
   const existingCount = sqlite.prepare('SELECT COUNT(*) as count FROM medical_devices').get() as { count: number };
