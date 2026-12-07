@@ -22,13 +22,28 @@ if (!fs.existsSync(anchorPath)) {
 const anchor = JSON.parse(fs.readFileSync(anchorPath, 'utf8'));
 
 const db = new Database(dbPath, { readonly: true, fileMustExist: true });
-const secret = (process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16)
+const explicitAuditKey = process.env.AUDIT_HMAC_KEY && process.env.AUDIT_HMAC_KEY.trim().length >= 16
+  ? process.env.AUDIT_HMAC_KEY.trim()
+  : null;
+
+const rootSecret = (process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16)
   ? process.env.SESSION_SECRET.trim()
   : readKmsKey();
-if (!secret || secret.length < 16) {
+
+if (!explicitAuditKey && (!rootSecret || rootSecret.length < 16)) {
   console.error('No usable external KMS secret found.');
   process.exit(1);
 }
+
+const secret = explicitAuditKey || Buffer.from(
+  crypto.hkdfSync(
+    'sha256',
+    Buffer.from(rootSecret, 'utf8'),
+    Buffer.from('medscript-audit-hmac-salt-v1', 'utf8'),
+    Buffer.from('medscript-opd:domain:audit-integrity:v1', 'utf8'),
+    32
+  )
+).toString('hex');
 
 const rows = db.prepare(
   'SELECT id, timestamp, action, actor_role, details, ip_address, status FROM audit_logs ORDER BY id ASC'

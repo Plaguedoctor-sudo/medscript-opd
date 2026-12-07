@@ -3,7 +3,8 @@
 import { db, sqlite } from '@/db';
 import { medicalCertificates, patients, clinicSettings } from '@/db/schema';
 import { eq, desc } from 'drizzle-orm';
-import { requirePermission, isDoctor, getCurrentUser, getSessionSecret } from '@/lib/auth';
+import { requirePermission, isDoctor, getCurrentUser } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { logAuditEvent } from '@/lib/audit';
 import { MedicalCertificate, MedicalCertificateType } from '@/types';
 import { revalidatePath } from 'next/cache';
@@ -192,7 +193,7 @@ export async function verifyCertificateDigitalSealAction(
 
     const sealData = `${cert.certificateNo || (cert as { certificate_no?: string }).certificate_no}:${patientId}:${cert.type}:${doctorRegNo}:${diagnosis}:${issuedAt}`;
     const expectedHash = crypto
-      .createHmac('sha256', getSessionSecret())
+      .createHmac('sha256', getClinicalSealKey())
       .update(sealData)
       .digest('hex');
 
@@ -288,7 +289,7 @@ export async function issueMedicalCertificateAction(params: {
     const issuedAt = Date.now();
     const sealData = `${certificateNo}:${params.patientId}:${params.type}:${doctorRegNo}:${params.diagnosis || ''}:${issuedAt}`;
     const digitalSealHash = crypto
-      .createHmac('sha256', getSessionSecret())
+      .createHmac('sha256', getClinicalSealKey())
       .update(sealData)
       .digest('hex');
 

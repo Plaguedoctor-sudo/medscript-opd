@@ -43,6 +43,9 @@ function resolveDevice(): string {
 }
 
 export function readPhiKey(): string {
+  if (process.env.ENCRYPTION_MASTER_KEY && process.env.ENCRYPTION_MASTER_KEY.trim().length >= 16) {
+    return process.env.ENCRYPTION_MASTER_KEY.trim();
+  }
   if (process.env.MEDSCRIPT_PHI_KEY && process.env.MEDSCRIPT_PHI_KEY.trim().length >= 16) {
     return process.env.MEDSCRIPT_PHI_KEY.trim();
   }
@@ -65,6 +68,7 @@ export function readPhiKeyVersion(version: string): string {
 
   const suffix = versionEnvSuffix(version);
   const value =
+    process.env[`ENCRYPTION_MASTER_KEY_${suffix}`]?.trim() ||
     process.env[`MEDSCRIPT_PHI_KEY_${suffix}`]?.trim() ||
     process.env[`DATA_ENCRYPTION_KEY_${suffix}`]?.trim();
   if (!value || value.length < 32 || !isHexKey(value)) {

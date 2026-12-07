@@ -5,8 +5,14 @@ import { readExternalKey } from '../src/lib/external-kms';
 import { signCustodyRecord, verifyCustodyRecord } from '../src/lib/key-custody';
 import { currentPhiKeyVersion } from '../src/lib/phi-kms';
 
-const documentPath = path.resolve(process.cwd(), 'security/KEY-CUSTODY.md');
-const signaturePath = path.resolve(process.cwd(), 'security/KEY-CUSTODY.sig');
+const documentPath = path.resolve(
+  process.cwd(),
+  process.env.MEDSCRIPT_KEY_CUSTODY_DOC?.trim() || 'security/KEY-CUSTODY.md'
+);
+const signaturePath = path.resolve(
+  process.cwd(),
+  process.env.MEDSCRIPT_KEY_CUSTODY_SIG?.trim() || 'security/KEY-CUSTODY.sig'
+);
 const content = fs.readFileSync(documentPath, 'utf8');
 const key = readExternalKey();
 

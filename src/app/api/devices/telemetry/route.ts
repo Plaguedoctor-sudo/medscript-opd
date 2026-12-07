@@ -7,7 +7,8 @@ import {
   ingestDeviceTelemetryAction,
 } from '@/app/ipd/device-actions';
 import { parseHl7Pcd01Telemetry } from '@/lib/device-telemetry-engine';
-import { getSessionSecret, parseSessionToken, SESSION_COOKIE_NAME, canDo, safeCompare } from '@/lib/auth';
+import { parseSessionToken, SESSION_COOKIE_NAME, canDo, safeCompare } from '@/lib/auth';
+import { getDeviceIngestSecret } from '@/lib/key-domains';
 import { logAuditEvent } from '@/lib/audit';
 import { getClientIp } from '@/lib/rate-limiter';
 import { verifyDeviceSignature } from '@/lib/device-auth';
@@ -36,9 +37,7 @@ export async function POST(req: NextRequest) {
     const bearerSecret = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const candidateSecret = (headerSecret || bearerSecret).trim();
 
-    const expectedGlobalSecret =
-      process.env.DEVICE_INGEST_SECRET ||
-      crypto.createHmac('sha256', getSessionSecret()).update('medscript-device-ingest-v1').digest('hex');
+    const expectedGlobalSecret = getDeviceIngestSecret();
     const hasGlobalSecretAuth = candidateSecret ? safeCompare(candidateSecret, expectedGlobalSecret) : false;
 
     // Enforce Zero-Trust Pre-Parse Authentication before buffering/parsing body

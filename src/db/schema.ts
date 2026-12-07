@@ -345,6 +345,9 @@ export const staffUsers = sqliteTable("staff_users", {
   qualifications: text("qualifications"), // e.g. "MBBS, MD", "B.Sc Nursing", "DMLT"
   regNumber: text("reg_number"), // License / Council Reg No.
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  mfaEnabled: integer("mfa_enabled", { mode: "boolean" }).$defaultFn(() => false),
+  mfaSecret: text("mfa_secret"), // Per-user encrypted TOTP Secret
+  mfaBackupCodes: text("mfa_backup_codes"), // Per-user JSON array of scrypt-hashed recovery codes
   lastLoginAt: integer("last_login_at", { mode: "timestamp" }),
   passwordUpdatedAt: integer("password_updated_at", { mode: "timestamp" }),
   sessionsRevokedBefore: integer("sessions_revoked_before", { mode: "timestamp" }),

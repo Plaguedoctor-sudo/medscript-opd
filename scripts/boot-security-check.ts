@@ -36,6 +36,11 @@ const forbiddenSecrets = new Set([
 ]);
 const configuredSecrets: Record<string, string | undefined> = {
   SESSION_SECRET: process.env.SESSION_SECRET,
+  ENCRYPTION_MASTER_KEY: process.env.ENCRYPTION_MASTER_KEY,
+  CLINICAL_SEAL_KEY: process.env.CLINICAL_SEAL_KEY,
+  AUDIT_HMAC_KEY: process.env.AUDIT_HMAC_KEY,
+  BACKUP_ENCRYPTION_KEY: process.env.BACKUP_ENCRYPTION_KEY,
+  DEVICE_INGEST_SECRET: process.env.DEVICE_INGEST_SECRET,
   INTERNAL_GATEWAY_SECRET: process.env.INTERNAL_GATEWAY_SECRET,
   PRESCRIPTION_SECRET: process.env.PRESCRIPTION_SECRET,
   MEDSCRIPT_LAN_CLUSTER_SECRET: process.env.MEDSCRIPT_LAN_CLUSTER_SECRET,
@@ -69,6 +74,12 @@ if (keyVersion !== BASELINE_PHI_KEY_VERSION && baselineKey === phiKey) {
 
 if (sessionKey === phiKey) {
   console.error('BOOT CHECK FAILED: PHI key must differ from the session master key.');
+  process.exit(1);
+}
+
+const explicitClinicalSeal = process.env.CLINICAL_SEAL_KEY?.trim();
+if (explicitClinicalSeal && explicitClinicalSeal === sessionKey) {
+  console.error('BOOT CHECK FAILED: CLINICAL_SEAL_KEY must differ from the session master key.');
   process.exit(1);
 }
 

@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { EcgRecord, XrayRecord } from '@/types';
 
 /**
@@ -19,7 +19,7 @@ export function computeEcgSeal(record: {
   urgentFinding: boolean | number;
   reportingDoctor: string;
 }): string {
-  const secret = getSessionSecret();
+  const secret = getClinicalSealKey();
   const dateStr =
     record.testDate instanceof Date
       ? record.testDate.toISOString().slice(0, 10)
@@ -85,7 +85,7 @@ export function computeXraySeal(record: {
   urgentFinding: boolean | number;
   reportingDoctor: string;
 }): string {
-  const secret = getSessionSecret();
+  const secret = getClinicalSealKey();
   const dateStr =
     record.studyDate instanceof Date
       ? record.studyDate.toISOString().slice(0, 10)
