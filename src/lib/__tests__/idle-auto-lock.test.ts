@@ -8,7 +8,7 @@ const createdHashes: string[] = [];
 describe('server-side idle auto-lock', () => {
   afterEach(() => {
     for (const hash of createdHashes) {
-      sqlite.prepare('DELETE FROM session_activity WHERE token_hash = ?').run(hash);
+      sqlite.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hash);
     }
     createdHashes.length = 0;
   });
@@ -22,7 +22,7 @@ describe('server-side idle auto-lock', () => {
     expect(parseSessionToken(token, '192.168.1.10').valid).toBe(true);
 
     sqlite
-      .prepare('UPDATE session_activity SET last_activity = ? WHERE token_hash = ?')
+      .prepare('UPDATE sessions SET last_used_at = ? WHERE token_hash = ?')
       .run(Date.now() - 16 * 60 * 1000, hash);
 
     expect(parseSessionToken(token, '192.168.1.10').valid).toBe(false);
