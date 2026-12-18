@@ -99,7 +99,7 @@ export const clinicSettings = sqliteTable("clinic_settings", {
   mfaBackupCodes: text("mfa_backup_codes"), // JSON array of scrypt-hashed single-use recovery codes
   pinUpdatedAt: integer("pin_updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
   rotationDays: integer("rotation_days").default(90), // 60 or 90 days mandatory password rotation
-  minPinLength: integer("min_pin_length").default(4), // Minimum length requirement (4-12)
+  minPinLength: integer("min_pin_length").default(6), // Minimum length requirement (6-12)
   enforceComplexity: integer("enforce_complexity", { mode: "boolean" }).$defaultFn(() => false),
   sessionSecret: text("session_secret"), // Cryptographically generated dynamic session secret
   lockdownActive: integer("lockdown_active", { mode: "boolean" }).$defaultFn(() => false),
@@ -231,6 +231,21 @@ export const breakGlassLimits = sqliteTable("break_glass_limits", {
   ip: text("ip").primaryKey(),
   uses: integer("uses").notNull().default(0),
   firstUse: integer("first_use").notNull(),
+});
+
+// Per-token session records enabling individual revocation (P0-C).
+// Every issued session token is persisted here so it can be revoked
+// without invalidating every other active session for the same user.
+export const sessions = sqliteTable("sessions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  tokenHash: text("token_hash").notNull().unique(),
+  userId: integer("user_id"),
+  userRole: text("user_role").notNull(),
+  ipAddress: text("ip_address"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  revokedAt: integer("revoked_at", { mode: "timestamp" }),
+  lastUsedAt: integer("last_used_at", { mode: "timestamp" }),
 });
 
 export const ipdAdmissions = sqliteTable("ipd_admissions", {
