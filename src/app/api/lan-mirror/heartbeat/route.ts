@@ -8,9 +8,6 @@ import {
 } from '@/lib/lan-mirroring';
 import { isLanMirroringEnabled } from '@/lib/feature-gates';
 import { validatePeerEndpointUrl } from '@/lib/lan-mirroring';
-import type { SecurePayload, parseHandshakeMessage, HandshakeMessageType } from '@/lib/secure-channel';
-import type { DeviceIdentity } from '@/lib/secure-channel/device-identity';
-
 export async function GET(request: Request) {
   return handleHeartbeat(request);
 }
