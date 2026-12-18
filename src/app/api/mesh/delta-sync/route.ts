@@ -11,8 +11,16 @@ import {
   getLocalNodeIdentity,
 } from '@/lib/mesh-replication';
 import { logAuditEvent } from '@/lib/audit';
+import { isMeshReplicationEnabled } from '@/lib/feature-gates';
 
 export async function POST(req: NextRequest) {
+  if (!isMeshReplicationEnabled()) {
+    return NextResponse.json(
+      { error: 'Multi-branch mesh replication module is disabled by default.' },
+      { status: 403 }
+    );
+  }
+
   try {
     const rawBody = await req.text();
     const token = req.headers.get(MESH_TOKEN_HEADER);
