@@ -37,7 +37,7 @@ export async function GET(request: Request) {
         [HA_SIGNATURE_HEADER]: pkg.signature,
         'x-medscript-ha-hash': pkg.sha256,
         'x-medscript-ha-timestamp': String(pkg.timestamp),
-        'x-medscript-ha-seq': pkg.seq,
+        'x-medscript-ha-seq': String(pkg.seq),
       },
     });
   } catch (err: unknown) {

@@ -12,10 +12,16 @@ function tokenHash(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-function sessionRow(hash: string) {
+interface SessionRow {
+  user_id: number;
+  user_role: string;
+  revoked_at: number | null;
+}
+
+function sessionRow(hash: string): SessionRow | undefined {
   return sqlite
     .prepare('SELECT id, token_hash, user_id, user_role, revoked_at, expires_at FROM sessions WHERE token_hash = ?')
-    .get(hash);
+    .get(hash) as SessionRow | undefined;
 }
 
 describe('P0-C: Sessions table + per-token revocation', () => {

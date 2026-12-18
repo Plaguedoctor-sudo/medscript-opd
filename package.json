@@ -1,6 +1,9 @@
 {
   "name": "medscript-opd",
   "version": "1.2.0",
+  "engines": {
+    "node": "22.24.0"
+  },
   "description": "Offline-First Outpatient Prescription & Electronic Medical Records (EMR) System",
   "private": true,
   "license": "UNLICENSED",
@@ -117,7 +120,7 @@
     "code:unlock": "sudo bash scripts/unlock-local-development.sh",
     "export:ai": "node scripts/generate-consolidated-codebase.js",
     "audit:ci": "npm audit --audit-level=high --omit=dev",
-    "sbom": "npx --yes @cyclonedx/cyclonedx-npm --output-file bom.json",
+    "sbom": "npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --output-file bom.json",
     "postinstall": "node scripts/ensure-runtime-symlinks.js"
   },
   "dependencies": {

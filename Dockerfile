@@ -1,5 +1,5 @@
 # MedScript OPD - Production Container
-FROM node:20-alpine AS builder
+FROM node:22.24.0-alpine AS builder
 
 WORKDIR /app
 
@@ -13,7 +13,7 @@ COPY . .
 RUN npm run build
 
 # Runner stage
-FROM node:20-alpine AS runner
+FROM node:22.24.0-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -38,4 +38,4 @@ ENV DATABASE_PATH=/app/data/sqlite.db
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "if [ ! -f $DATABASE_PATH ]; then node scripts/seed.js; fi && npm run start -- -H 0.0.0.0 -p 3000"]
+CMD ["sh", "-c", "if [ ! -f $DATABASE_PATH ]; then node scripts/seed.js; fi && npx --no-install tsx scripts/boot-security-check.ts && npm run start"]

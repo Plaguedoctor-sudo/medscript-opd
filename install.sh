@@ -24,23 +24,23 @@ if command -v node &>/dev/null; then
     SYSTEM_NODE_VER=$(node -v | sed 's/v//' | cut -d. -f1)
 fi
 
-# If node is missing or below v20, try to provision portable Node.js 20 LTS
-if [ -z "$SYSTEM_NODE_VER" ] || [ "$SYSTEM_NODE_VER" -lt 20 ]; then
+# If node is missing or below v22, try to provision the pinned portable Node.js 22.24.0 runtime
+if [ -z "$SYSTEM_NODE_VER" ] || [ "$SYSTEM_NODE_VER" -lt 22 ]; then
     if [ ! -x "$DIR/runtime/node/bin/node" ]; then
-        echo "⬇️  Local Node.js 20+ runtime not found. Fetching portable Node 20 LTS..."
+        echo "⬇️  Local Node.js 22+ runtime not found. Fetching portable Node 22.24.0..."
         ARCH="$(uname -m)"
         NODE_TAR=""
         if [ "$ARCH" = "x86_64" ]; then
-            NODE_TAR="node-v20.18.0-linux-x64.tar.xz"
+            NODE_TAR="node-v22.24.0-linux-x64.tar.xz"
         elif [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then
-            NODE_TAR="node-v20.18.0-linux-arm64.tar.xz"
+            NODE_TAR="node-v22.24.0-linux-arm64.tar.xz"
         fi
 
         if [ -n "$NODE_TAR" ] && command -v curl &>/dev/null && command -v tar &>/dev/null; then
             mkdir -p "$DIR/runtime/node"
-            if curl -fsSL "https://nodejs.org/dist/v20.18.0/${NODE_TAR}" | tar -xJ --strip-components=1 -C "$DIR/runtime/node" 2>/dev/null; then
+            if curl -fsSL "https://nodejs.org/dist/v22.24.0/${NODE_TAR}" | tar -xJ --strip-components=1 -C "$DIR/runtime/node" 2>/dev/null; then
                 export PATH="$DIR/runtime/node/bin:$PATH"
-                echo "✓ Portable Node.js v20.18.0 installed into $DIR/runtime/node"
+                echo "✓ Portable Node.js v22.24.0 installed into $DIR/runtime/node"
             else
                 echo "⚠️  Failed to download portable Node.js. Falling back to system Node.js ($SYSTEM_NODE_VER)."
             fi
@@ -49,7 +49,7 @@ if [ -z "$SYSTEM_NODE_VER" ] || [ "$SYSTEM_NODE_VER" -lt 20 ]; then
 fi
 
 if ! command -v node &>/dev/null || ! command -v npm &>/dev/null; then
-    echo "[ERROR] Node.js (version 20+ recommended) is required."
+    echo "[ERROR] Node.js 22.24.0 is required (see .nvmrc)."
     echo "Please install Node.js: sudo apt install nodejs npm (or visit https://nodejs.org)"
     exit 1
 fi

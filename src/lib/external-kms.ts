@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { execFileSync } from 'child_process';
+import { readHostBoundKey } from './host-bound-keys';
 
 const DEVICE_PATH = process.env.MEDSCRIPT_KMS_DEVICE_PATH || '/sdcard/MedScriptKeys/master.key';
 
@@ -17,11 +18,20 @@ function validateDevicePath(): void {
   }
 }
 
-export function resolveKmsDeviceSerial(): string {
+export function findKmsDeviceSerial(): string | null {
   if (process.env.MEDSCRIPT_KMS_DEVICE) return process.env.MEDSCRIPT_KMS_DEVICE.trim();
-  const output = execFileSync('adb', ['devices'], { encoding: 'utf8', timeout: 5000 });
+  let output: string;
+  try {
+    output = execFileSync('adb', ['devices'], { encoding: 'utf8', timeout: 5000 });
+  } catch {
+    return null;
+  }
   const line = output.split('\n').find((entry) => /\tdevice\b/.test(entry));
-  const serial = line?.split('\t')[0]?.trim();
+  return line?.split('\t')[0]?.trim() || null;
+}
+
+export function resolveKmsDeviceSerial(): string {
+  const serial = findKmsDeviceSerial();
   if (!serial) throw new Error('EXTERNAL_KMS_DEVICE_UNAVAILABLE');
   return serial;
 }
@@ -31,14 +41,20 @@ export function readExternalKey(): string {
     return process.env.MEDSCRIPT_KMS_KEY.trim();
   }
 
-  validateDevicePath();
-  const serial = resolveKmsDeviceSerial();
-  const value = execFileSync('adb', ['-s', serial, 'shell', 'cat', DEVICE_PATH], {
-    encoding: 'utf8',
-    timeout: 5000,
-  }).trim();
-  if (!isHexKey(value)) throw new Error('EXTERNAL_KMS_KEY_INVALID');
-  return value;
+  const serial = findKmsDeviceSerial();
+  if (serial) {
+    validateDevicePath();
+    const value = execFileSync('adb', ['-s', serial, 'shell', 'cat', DEVICE_PATH], {
+      encoding: 'utf8',
+      timeout: 5000,
+    }).trim();
+    if (!isHexKey(value)) throw new Error('EXTERNAL_KMS_KEY_INVALID');
+    return value;
+  }
+
+  const hostBoundKey = readHostBoundKey('session');
+  if (hostBoundKey) return hostBoundKey;
+  throw new Error('EXTERNAL_KMS_DEVICE_UNAVAILABLE');
 }
 
 export function writeExternalKey(key: string): void {
