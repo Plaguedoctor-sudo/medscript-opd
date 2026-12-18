@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { execFileSync } from 'child_process';
+import { readHostBoundKey } from './host-bound-keys';
 
 const PHI_KEY_PATH = process.env.MEDSCRIPT_PHI_KEY_DEVICE_PATH || '/sdcard/MedScriptKeys/phi.key';
 
@@ -33,11 +34,20 @@ function validatePath(): void {
   }
 }
 
-function resolveDevice(): string {
+function findDevice(): string | null {
   if (process.env.MEDSCRIPT_KMS_DEVICE) return process.env.MEDSCRIPT_KMS_DEVICE.trim();
-  const output = execFileSync('adb', ['devices'], { encoding: 'utf8', timeout: 5000 });
+  let output: string;
+  try {
+    output = execFileSync('adb', ['devices'], { encoding: 'utf8', timeout: 5000 });
+  } catch {
+    return null;
+  }
   const line = output.split('\n').find((entry) => /\tdevice\b/.test(entry));
-  const serial = line?.split('\t')[0]?.trim();
+  return line?.split('\t')[0]?.trim() || null;
+}
+
+function resolveDevice(): string {
+  const serial = findDevice();
   if (!serial) throw new Error('EXTERNAL_PHI_KEY_DEVICE_UNAVAILABLE');
   return serial;
 }
@@ -52,14 +62,21 @@ export function readPhiKey(): string {
   if (process.env.DATA_ENCRYPTION_KEY && process.env.DATA_ENCRYPTION_KEY.trim().length >= 16) {
     return process.env.DATA_ENCRYPTION_KEY.trim();
   }
-  validatePath();
-  const serial = resolveDevice();
-  const value = execFileSync('adb', ['-s', serial, 'shell', 'cat', PHI_KEY_PATH], {
-    encoding: 'utf8',
-    timeout: 5000,
-  }).trim();
-  if (!isHexKey(value)) throw new Error('EXTERNAL_PHI_KEY_INVALID');
-  return value;
+
+  const serial = findDevice();
+  if (serial) {
+    validatePath();
+    const value = execFileSync('adb', ['-s', serial, 'shell', 'cat', PHI_KEY_PATH], {
+      encoding: 'utf8',
+      timeout: 5000,
+    }).trim();
+    if (!isHexKey(value)) throw new Error('EXTERNAL_PHI_KEY_INVALID');
+    return value;
+  }
+
+  const hostBoundKey = readHostBoundKey('phi');
+  if (hostBoundKey) return hostBoundKey;
+  throw new Error('EXTERNAL_PHI_KEY_DEVICE_UNAVAILABLE');
 }
 
 export function readPhiKeyVersion(version: string): string {
