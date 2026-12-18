@@ -5,15 +5,17 @@ import path from 'path';
 describe('Localhost Connectivity & Runtime Reproducibility Suite', () => {
   const projectRoot = path.resolve(__dirname, '..', '..', '..');
 
-  it('ensures node_modules/.bin symlinks point to bundled Node 20 LTS runtime', () => {
-    const runtimeNode = path.join(projectRoot, 'runtime', 'node', 'bin', 'node');
-    const symlinkNode = path.join(projectRoot, 'node_modules', '.bin', 'node');
+  it('pins the Node runtime used for installs and builds', () => {
+    const nvmrc = fs.readFileSync(path.join(projectRoot, '.nvmrc'), 'utf8').trim();
+    const packageJson = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8')) as {
+      engines?: { node?: string };
+    };
 
-    expect(fs.existsSync(runtimeNode)).toBe(true);
-    expect(fs.existsSync(symlinkNode)).toBe(true);
+    expect(nvmrc).toBe('22.24.0');
+    expect(packageJson.engines?.node).toBe(nvmrc);
 
-    const stat = fs.lstatSync(symlinkNode);
-    expect(stat.isSymbolicLink() || stat.isFile()).toBe(true);
+    const vitestBin = path.join(projectRoot, 'node_modules', '.bin', 'vitest');
+    expect(fs.existsSync(vitestBin)).toBe(true);
   });
 
   it('ensures server.js contains automated Node LTS re-exec handler', () => {
