@@ -80,6 +80,7 @@
     "package:deb": "bash scripts/build-deb.sh",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "pretest": "node scripts/prepare-test-env.js",
     "test": "vitest run",
     "test:e2e": "node scripts/run-e2e.js",
     "integrity:check": "npx tsx scripts/verify-fleet-integrity.js",
