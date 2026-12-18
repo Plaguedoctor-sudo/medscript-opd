@@ -8,6 +8,10 @@ services:
     volumes:
       - ./data:/app/data
       - ./backups:/app/backups
+      - ./security/sealed-keys:/etc/medscript/sealed-keys:ro
+      - /etc/machine-id:/etc/machine-id:ro
     environment:
       - NODE_ENV=production
       - PORT=3000
+      - MEDSCRIPT_HOST_BOUND_KEYS=true
+      - PHI_PER_RECORD_DEK=true
