@@ -42,6 +42,7 @@ security/local-kms.env
 security/gateway-secret
 security/doctor-keys/
 security/sealed-keys/
+security/escrow/
 
 # vercel
 .vercel
