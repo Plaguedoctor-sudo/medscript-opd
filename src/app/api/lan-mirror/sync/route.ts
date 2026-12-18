@@ -12,9 +12,6 @@ import {
 } from '@/lib/lan-mirroring';
 import { isLanMirroringEnabled } from '@/lib/feature-gates';
 import { validatePeerEndpointUrl } from '@/lib/lan-mirroring';
-import type { SecurePayload, encryptMessage, decryptMessage } from '@/lib/secure-channel';
-import type { DeviceIdentity } from '@/lib/secure-channel/device-identity';
-
 export async function GET(request: Request) {
   const config = getLanMirrorConfig();
   const incomingToken = request.headers.get(HA_TOKEN_HEADER);
