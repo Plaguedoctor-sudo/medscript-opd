@@ -107,8 +107,8 @@ function restore(): void {
       throw new Error(`Escrow bundle contains invalid ${kind} key material`);
     }
     for (const [file, value] of [
-      [hostBoundKeyPath(kind), key],
-      [hostBoundBindingPath(kind), binding],
+      [path.join(target, `${kind}.key`), key],
+      [path.join(target, `${kind}.key.binding`), binding],
     ] as const) {
       if (fs.existsSync(file) && !force) {
         throw new Error(`Refusing to overwrite ${file}. Pass --force to replace it.`);
