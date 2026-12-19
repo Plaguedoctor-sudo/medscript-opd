@@ -14,6 +14,17 @@ Set `MEDSCRIPT_HOST_BOUND_KEYS=true` to enable this source. The application uses
 
 Paths can be overridden with `MEDSCRIPT_HOST_BOUND_KEY_DIR` and `MEDSCRIPT_HOST_ID_PATH`; both must be absolute. Key and binding files must be regular files with no group or world permissions.
 
+## Importing keys already in service
+
+If the appliance already uses `security/local-kms.env`, import those keys instead of generating new ones so existing ciphertext and seals stay decryptable:
+
+```bash
+sudo env MEDSCRIPT_HOST_BOUND_KEY_DIR=/etc/medscript/sealed-keys \
+  ./node_modules/.bin/tsx scripts/import-local-keys-to-host-bound.ts
+```
+
+The importer validates both keys, writes owner-only key and binding files, and refuses to overwrite existing material unless `--force` is passed.
+
 ## Rebinding after a legitimate hardware change
 
 When the appliance is repaired or replaced, keep the existing key files and rebind their signatures to the new host identifier:
