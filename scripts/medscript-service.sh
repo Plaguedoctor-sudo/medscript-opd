@@ -10,9 +10,15 @@ PID_FILE="$DIR/.medscript-service.pid"
 LOG_FILE="$DIR/medscript.log"
 URL="http://localhost:3000"
 
-# 1. Use bundled portable Node runtime if present
-if [ -x "$DIR/runtime/node/bin/node" ]; then
-    export PATH="$DIR/runtime/node/bin:$PATH"
+# 1. Select the pinned Node runtime from .nvmrc
+PINNED_NODE="$(tr -d '[:space:]' < "$DIR/.nvmrc" 2>/dev/null || true)"
+PINNED_NODE_BIN="$HOME/.volta/tools/image/node/${PINNED_NODE}/bin/node"
+if [ -n "$PINNED_NODE" ] && [ -x "$PINNED_NODE_BIN" ]; then
+    export PATH="$(dirname "$PINNED_NODE_BIN"):$PATH"
+elif [ -x "$DIR/runtime/node/bin/node" ] && [ -n "$PINNED_NODE" ]; then
+    if "$DIR/runtime/node/bin/node" -v | grep -q "v${PINNED_NODE}"; then
+        export PATH="$DIR/runtime/node/bin:$PATH"
+    fi
 fi
 
 NODE_BIN="$(command -v node || echo "")"
@@ -78,13 +84,13 @@ start_foreground() {
     load_local_kms_keys
 
     # Export the full runtime environment BEFORE the fail-closed boot check.
-    export NODE_ENV=production
+    export NODE_ENV="${NODE_ENV:-development}"
     export PORT=3000
     export HOSTNAME=0.0.0.0
     export PHI_PER_RECORD_DEK=true
 
     # Fail closed if external KMS/PHI keys are unavailable or invalid
-    npx --no-install tsx scripts/boot-security-check.ts
+    "$DIR/node_modules/.bin/tsx" scripts/boot-security-check.ts
 
     # Prevent unbounded log growth from previous restarts
     if [ -f "$LOG_FILE" ] && [ "$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)" -gt 5242880 ]; then
@@ -139,13 +145,13 @@ start_service() {
             cd "$DIR"
             ensure_local_kms_keys
             load_local_kms_keys
-            export NODE_ENV=production
+            export NODE_ENV="${NODE_ENV:-development}"
             export PORT=3000
             export HOSTNAME=0.0.0.0
             export PHI_PER_RECORD_DEK=true
 
             # Fail closed if external KMS/PHI keys are unavailable or invalid
-            if ! npx --no-install tsx scripts/boot-security-check.ts; then
+            if ! "$DIR/node_modules/.bin/tsx" scripts/boot-security-check.ts; then
                 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Boot security check failed; refusing to start server." >> "$LOG_FILE"
                 exit 1
             fi
