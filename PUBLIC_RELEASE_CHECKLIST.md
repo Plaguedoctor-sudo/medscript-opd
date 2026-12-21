@@ -49,11 +49,14 @@ Required actions:
 
 - [x] Add a gitleaks workflow that scans **new commits only** on PRs/pushes, so the
       historical PEM keys don't block CI until the history is scrubbed.
-- [ ] After making the repo public, enable GitHub **code scanning** (free for public
-      repos) and remove `if: false` from `.github/workflows/codeql.yml`.
-- [ ] Enable GitHub **secret scanning** and **push protection** (free for public repos).
-- [ ] Enable Dependabot alerts and security updates (already configured).
-- [ ] Require passing CI checks in branch protection before merging.
+- [x] Repository made public.
+- [x] Enabled GitHub **code scanning** (free for public repos) and removed the
+      `if: false` guard from `.github/workflows/codeql.yml`. GitHub had auto-enabled
+      its "default setup" on visibility change; that was switched to `not-configured`
+      because it conflicts with this advanced workflow.
+- [x] Enabled GitHub **secret scanning** and **push protection** (free for public repos).
+- [x] Dependabot alerts and security updates enabled.
+- [ ] Require passing CI checks in branch protection before merging (optional).
 
 ## 5. Final verification before going public
 
