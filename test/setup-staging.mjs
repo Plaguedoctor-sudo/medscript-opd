@@ -1,5 +1,6 @@
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import Database from 'better-sqlite3';
 
@@ -39,6 +40,33 @@ try {
   ]) {
     ensureColumn(db, 'clinic_settings', column, definition);
   }
+  // Mirrors src/lib/auth-core/pin-crypto.ts:hashPin. Kept inline so this setup
+  // file does not import the app database module a second time.
+  function hashPin(pin) {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const derived = crypto.scryptSync(pin.trim(), salt, 32, {
+      N: 16384,
+      r: 8,
+      p: 1,
+      maxmem: 32 * 1024 * 1024,
+    });
+    return `scrypt:v1:${salt}:${derived.toString('hex')}`;
+  }
+
+  // A fresh seed has no staff accounts, but session/login/MFA tests operate on
+  // a known admin_doctor and a second doctor approver.
+  for (const account of [
+    { id: 10048, loginId: 'nitin', name: 'Dr. Nitin Sonare', role: 'admin_doctor', password: 'Doctor@2026!' },
+    { id: 10049, loginId: 'approver', name: 'Dr. Test Approver', role: 'doctor', password: 'Approver@123!' },
+  ]) {
+    if (!db.prepare('SELECT id FROM staff_users WHERE login_id = ? OR id = ?').get(account.loginId, account.id)) {
+      db.prepare(`
+        INSERT INTO staff_users (id, login_id, password_hash, name, role, is_active, password_updated_at, created_at)
+        VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+      `).run(account.id, account.loginId, hashPin(account.password), account.name, account.role, 1, Date.now());
+    }
+  }
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS sessions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
