@@ -1,5 +1,9 @@
 'use server'
 
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { execSync } from 'child_process';
 import { db } from "@/db";
 import { clinicSettings, patients, prescriptions } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -158,7 +162,7 @@ export async function saveSettings(formData: FormData): Promise<SafeClinicSettin
 }
 
 export async function seedDemoData(): Promise<void> {
-  await requireRole(['admin_doctor'], '/settings');
+  const role = await requireRole(['admin_doctor'], '/settings');
   const clinicData = {
     doctorName: "Dr. Rajesh Sharma",
     qualifications: "MBBS, MD (General Medicine)",
@@ -591,4 +595,110 @@ export async function triggerGoogleDriveBackupNowAction(): Promise<GoogleDriveBa
   revalidatePath("/settings");
   return result;
 }
+
+export interface SslCertificateInfo {
+  exists: boolean;
+  subject: string;
+  issuer: string;
+  validFrom: string;
+  validTo: string;
+  subjectAltNames: string[];
+  serverFingerprintSha256: string;
+  caFingerprintSha256: string;
+  hasRootCa: boolean;
+}
+
+export async function getSslCertificateInfoAction(): Promise<SslCertificateInfo> {
+  await requireRole(['doctor', 'admin_doctor'], '/settings');
+  const certPath = path.join(process.cwd(), 'certificates', 'localhost.pem');
+  const caPath = path.join(process.cwd(), 'certificates', 'MedScript-Clinic-Root-CA.crt');
+
+  const defaultInfo: SslCertificateInfo = {
+    exists: false,
+    subject: 'None',
+    issuer: 'None',
+    validFrom: '',
+    validTo: '',
+    subjectAltNames: [],
+    serverFingerprintSha256: '',
+    caFingerprintSha256: '',
+    hasRootCa: false,
+  };
+
+  try {
+    if (!fs.existsSync(certPath)) {
+      return defaultInfo;
+    }
+
+    const certBuf = fs.readFileSync(certPath);
+    const x509 = new crypto.X509Certificate(certBuf);
+    const serverSha256 = crypto.createHash('sha256').update(certBuf).digest('hex');
+
+    let caSha256 = '';
+    let hasCa = false;
+    if (fs.existsSync(caPath)) {
+      hasCa = true;
+      caSha256 = crypto.createHash('sha256').update(fs.readFileSync(caPath)).digest('hex');
+    }
+
+    const sans = x509.subjectAltName
+      ? x509.subjectAltName.split(',').map((s) => s.trim())
+      : [];
+
+    return {
+      exists: true,
+      subject: x509.subject,
+      issuer: x509.issuer,
+      validFrom: x509.validFrom,
+      validTo: x509.validTo,
+      subjectAltNames: sans,
+      serverFingerprintSha256: serverSha256,
+      caFingerprintSha256: caSha256,
+      hasRootCa: hasCa,
+    };
+  } catch (err) {
+    console.error('[SSL] Failed to parse SSL certificate info:', err);
+    return defaultInfo;
+  }
+}
+
+export async function regenerateSslCertificatesAction(): Promise<{ success: boolean; error?: string }> {
+  const role = await requireRole(['admin_doctor'], '/settings');
+  const scriptPath = path.join(process.cwd(), 'scripts', 'generate-ssl.sh');
+
+  try {
+    if (!fs.existsSync(scriptPath)) {
+      throw new Error('generate-ssl.sh script not found on server.');
+    }
+
+    execSync(`bash "${scriptPath}"`, { stdio: 'pipe' });
+
+    // Verify Root CA exists and copy to public
+    const certDir = path.join(process.cwd(), 'certificates');
+    const publicDir = path.join(process.cwd(), 'public');
+    const caCert = path.join(certDir, 'MedScript-Clinic-Root-CA.crt');
+    const pubCaCert = path.join(publicDir, 'MedScript-Clinic-Root-CA.crt');
+
+    if (fs.existsSync(caCert)) {
+      fs.mkdirSync(publicDir, { recursive: true });
+      fs.copyFileSync(caCert, pubCaCert);
+      fs.chmodSync(pubCaCert, 0o644);
+    }
+
+    await logAuditEvent({
+      action: 'SYSTEM_CONFIG_UPDATED',
+      actorRole: role.toUpperCase() as any,
+      details: 'Clinic SSL Certificates regenerated with updated network SAN addresses',
+      status: 'SUCCESS',
+    });
+
+    revalidatePath('/settings');
+    return { success: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error('[SSL] Regenerate certificate error:', msg);
+    return { success: false, error: msg };
+  }
+}
+
 

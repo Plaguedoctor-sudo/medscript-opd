@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { sqlite } from '@/db';
-import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { ScheduleH1Record } from '@/types';
 
 // The 46 official Schedule H1 drugs under Drugs and Cosmetics Rules (3rd Amendment, 2013)
@@ -38,7 +38,7 @@ export function computeScheduleH1Seal(record: {
   quantityDispensed: number;
   dispensedByPharmacist: string;
 }): string {
-  const secret = getSessionSecret();
+  const secret = getClinicalSealKey();
   const canonical = [
     record.dispenseDate.toISOString().slice(0, 10),
     record.patientName.trim(),

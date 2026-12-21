@@ -1,9 +1,12 @@
 'use server'
 
-import { db } from "@/db";
+import { db, sqlite } from "@/db";
+import { assertNoRealPatientsInDecoy } from "@/lib/decoy-isolation";
 import { prescriptions, patients } from "@/db/schema";
 import { desc, eq, and, gte, lte } from "drizzle-orm";
 import { ConsultationExportItem, PatientExportItem, DiagnosisSummaryItem, MedicationSummaryItem } from "@/lib/csv-export";
+import { createExportWatermark } from "@/lib/export-watermark";
+import { readExternalKey } from "@/lib/external-kms";
 import { generateDecoyPatients, generateDecoyConsultations } from "@/lib/decoy-engine";
 import { requireAuth, requireRole } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
@@ -12,6 +15,11 @@ export interface ReportFilterOptions {
   range: "today" | "week" | "month" | "year" | "all" | "custom";
   startDate?: string;
   endDate?: string;
+}
+
+export async function createReportWatermark(caseId: string, userId: string, ipAddress: string) {
+  await requireRole(['admin_doctor', 'doctor'], '/reports');
+  return createExportWatermark({ userId, ipAddress, caseId }, readExternalKey());
 }
 
 export interface ReportsDataResult {
@@ -57,6 +65,7 @@ export async function getReportsData(filter: ReportFilterOptions = { range: "mon
   const settings = await db.query.clinicSettings.findFirst();
   if (settings?.deceptionModeActive) {
     const decoyPatients = generateDecoyPatients(30);
+    assertNoRealPatientsInDecoy(sqlite, decoyPatients);
     const decoyConsultations = generateDecoyConsultations(30);
     await logAuditEvent({
       action: 'DECEPTION_DATA_SERVED',

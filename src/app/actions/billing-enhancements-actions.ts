@@ -17,6 +17,11 @@ export async function generateCounterUpiQrAction(data: {
 }): Promise<{ success: boolean; upiDetails?: UpiPaymentDetails; error?: string }> {
   await requirePermission('billing:view');
 
+  const amount = Number(data.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { success: false, error: 'Valid positive payment amount is required to generate dynamic UPI QR.' };
+  }
+
   try {
     const settings = sqlite
       .prepare('SELECT clinic_name FROM clinic_settings WHERE id = 1')

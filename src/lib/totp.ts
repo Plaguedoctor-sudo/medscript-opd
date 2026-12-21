@@ -132,15 +132,18 @@ export function getOtpAuthUrl({
 }
 
 /**
- * Generates 5 single-use emergency backup recovery scratch codes (e.g. "8A3F-9K2D")
+ * Generates single-use emergency backup recovery scratch codes with 80-bit entropy (SEC-07).
+ * Formatted into distinct alphanumeric segments: "XXXX-XXXX-XXXX-XXXX-XXXX".
+ * Protected by memory-hard scrypt KDF with per-code cryptographic salt.
  */
 export function generateEmergencyBackupCodes(count = 5): { rawCodes: string[]; hashedCodes: string[] } {
   const rawCodes: string[] = [];
   const hashedCodes: string[] = [];
 
   for (let i = 0; i < count; i++) {
-    const bytes = crypto.randomBytes(4).toString('hex').toUpperCase();
-    const formatted = `${bytes.slice(0, 4)}-${bytes.slice(4, 8)}`;
+    // 10 bytes = 80 bits of cryptographic entropy
+    const bytes = crypto.randomBytes(10).toString('hex').toUpperCase();
+    const formatted = `${bytes.slice(0, 4)}-${bytes.slice(4, 8)}-${bytes.slice(8, 12)}-${bytes.slice(12, 16)}-${bytes.slice(16, 20)}`;
     rawCodes.push(formatted);
     hashedCodes.push(hashBackupCode(formatted));
   }
@@ -149,15 +152,61 @@ export function generateEmergencyBackupCodes(count = 5): { rawCodes: string[]; h
 }
 
 /**
- * Hashes a backup code with SHA-256 for secure database storage
+ * Hashes a backup recovery code using memory-hard scrypt KDF (N=16384, r=8, p=1).
+ * Output format: `scrypt:v1:<saltHex>:<hashHex>`
  */
 export function hashBackupCode(code: string): string {
   const clean = code.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-  return crypto.createHash('sha256').update(`medscript:backup:${clean}`).digest('hex');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(`medscript:backup:${clean}`, salt, 32, {
+    N: 16384,
+    r: 8,
+    p: 1,
+    maxmem: 32 * 1024 * 1024,
+  });
+  return `scrypt:v1:${salt}:${derived.toString('hex')}`;
 }
 
 /**
- * Verifies and consumes a backup code from stored hashed codes
+ * Constant-time verification of an emergency backup code against a stored hash.
+ * Supports modern scrypt KDF with transparent fallback for legacy SHA-256 hashes.
+ */
+export function verifyBackupCodeAgainstHash(inputCode: string, storedHash: string): boolean {
+  if (!inputCode || !storedHash) return false;
+  const clean = inputCode.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+
+  // Modern scrypt format
+  if (storedHash.startsWith('scrypt:v1:')) {
+    const parts = storedHash.split(':');
+    if (parts.length === 4) {
+      const salt = parts[2];
+      const expectedHex = parts[3];
+      const derived = crypto.scryptSync(`medscript:backup:${clean}`, salt, 32, {
+        N: 16384,
+        r: 8,
+        p: 1,
+        maxmem: 32 * 1024 * 1024,
+      });
+      const derivedBuf = Buffer.from(derived.toString('hex'), 'utf8');
+      const expBuf = Buffer.from(expectedHex, 'utf8');
+      return derivedBuf.length === expBuf.length && crypto.timingSafeEqual(derivedBuf, expBuf);
+    }
+    return false;
+  }
+
+  // Legacy SHA-256 backward-compatibility fallback
+  try {
+    const legacyHash = crypto.createHash('sha256').update(`medscript:backup:${clean}`).digest('hex');
+    const legacyBuf = Buffer.from(legacyHash, 'utf8');
+    const storedBuf = Buffer.from(storedHash, 'utf8');
+    return storedBuf.length === legacyBuf.length && crypto.timingSafeEqual(storedBuf, legacyBuf);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Verifies and consumes a single-use backup code from stored hashed codes.
  */
 export function verifyAndConsumeBackupCode(
   inputCode: string,
@@ -173,13 +222,7 @@ export function verifyAndConsumeBackupCode(
       return { valid: false, remainingHashedCodesJson: '[]' };
     }
 
-    const inputHash = hashBackupCode(inputCode);
-    const inputBuf = Buffer.from(inputHash, 'utf8');
-
-    const index = hashes.findIndex((h) => {
-      const hBuf = Buffer.from(h, 'utf8');
-      return hBuf.length === inputBuf.length && crypto.timingSafeEqual(hBuf, inputBuf);
-    });
+    const index = hashes.findIndex((h) => verifyBackupCodeAgainstHash(inputCode, h));
 
     if (index !== -1) {
       // Consume the code

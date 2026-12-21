@@ -59,6 +59,17 @@ if [ -d "certificates" ]; then
   cp -r certificates/* "$APPLIANCE_DIR/certificates/" 2>/dev/null || true
 fi
 
+# Mandatory: Overwrite standalone server.js with MedScript hardened military defense gateway
+cp "$ROOT_DIR/server.js" "$APPLIANCE_DIR/server.js"
+mkdir -p "$APPLIANCE_DIR/scripts"
+cp "$ROOT_DIR/scripts/generate-ssl.sh" "$APPLIANCE_DIR/scripts/" 2>/dev/null || true
+
+# Include CycloneDX v1.6 SBOM in compliance with EO 14028 / NIST SSDF
+if [ -f "$ROOT_DIR/bom.json" ]; then
+  cp "$ROOT_DIR/bom.json" "$APPLIANCE_DIR/bom.json"
+  cp "$ROOT_DIR/bom.json" "$DIST_DIR/medscript-opd-appliance-v${VERSION}-bom.json"
+fi
+
 # Remove any stray source or development files from payload
 find "$APPLIANCE_DIR" -type f -name "*.ts" -delete
 find "$APPLIANCE_DIR" -type f -name "*.tsx" -delete
@@ -198,7 +209,7 @@ echo ""
 echo "================================================================="
 echo "✅ MedScript OPD Secure Appliance successfully installed and locked!"
 echo "   • Service Status:  systemctl status medscript.service"
-echo "   • Live UI URL:     http://localhost:3000"
+echo "   • Live UI URL:     https://localhost:3000"
 echo "   • App Directory:   $APP_DIR (Locked with chattr +i)"
 echo "   • Data Directory:  $DATA_DIR (Restricted POSIX 0700)"
 echo "   • Source Code:     0% (Zero TypeScript files or git history)"

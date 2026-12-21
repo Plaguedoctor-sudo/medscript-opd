@@ -3,7 +3,8 @@
 import { db, sqlite } from '@/db';
 import { medicalCertificates, patients, clinicSettings } from '@/db/schema';
 import { eq, desc } from 'drizzle-orm';
-import { requirePermission, isDoctor, getCurrentUser, getSessionSecret } from '@/lib/auth';
+import { requirePermission, isDoctor, getCurrentUser } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { logAuditEvent } from '@/lib/audit';
 import { MedicalCertificate, MedicalCertificateType } from '@/types';
 import { revalidatePath } from 'next/cache';
@@ -20,6 +21,223 @@ export async function getMedicalCertificatesAction(patientId: number): Promise<M
   return rows as MedicalCertificate[];
 }
 
+export async function getCertificateByIdAction(
+  certificateId: number
+): Promise<{ success: boolean; certificate?: MedicalCertificate; error?: string }> {
+  await requirePermission('certificate:issue');
+  try {
+    const cert = sqlite
+      .prepare('SELECT * FROM medical_certificates WHERE id = ?')
+      .get(certificateId) as MedicalCertificate | undefined;
+
+    if (!cert) {
+      return { success: false, error: 'Certificate record not found.' };
+    }
+    return { success: true, certificate: cert };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to retrieve certificate';
+    return { success: false, error: msg };
+  }
+}
+
+export async function getCertificateByAnyIdAction(
+  idOrNo: string | number
+): Promise<{
+  success: boolean;
+  certificate?: MedicalCertificate;
+  patient?: any;
+  settings?: any;
+  error?: string;
+}> {
+  await requirePermission('patient:view');
+  try {
+    const isNum = !isNaN(Number(idOrNo));
+    const certRow = sqlite
+      .prepare('SELECT * FROM medical_certificates WHERE id = ? OR certificate_no = ?')
+      .get(isNum ? Number(idOrNo) : -1, String(idOrNo)) as any | undefined;
+
+    if (!certRow) {
+      return { success: false, error: 'Certificate record not found.' };
+    }
+
+    const cert: MedicalCertificate = {
+      ...certRow,
+      certificateNo: certRow.certificate_no,
+      patientId: certRow.patient_id,
+      doctorId: certRow.doctor_id,
+      doctorName: certRow.doctor_name,
+      doctorRegNo: certRow.doctor_reg_no,
+      startDate: certRow.start_date,
+      endDate: certRow.end_date,
+      restDays: certRow.rest_days,
+      referralHospital: certRow.referral_hospital,
+      referralSpecialist: certRow.referral_specialist,
+      treatmentDetails: certRow.treatment_details,
+      identificationMarks: certRow.identification_marks,
+      fitnessStatus: certRow.fitness_status,
+      vaccineDetails: certRow.vaccine_details,
+      disabilityPercentage: certRow.disability_percentage,
+      causeOfDeathPrimary: certRow.cause_of_death_primary,
+      causeOfDeathSecondary: certRow.cause_of_death_secondary,
+      dateTimeOfEvent: certRow.date_time_of_event,
+      extraData: certRow.extra_data,
+      issuedAt: certRow.issued_at,
+      digitalSealHash: certRow.digital_seal_hash,
+    };
+
+    const patient = sqlite
+      .prepare('SELECT id, reg_no, name, age, gender, phone, allergies, blood_group, created_at FROM patients WHERE id = ?')
+      .get(cert.patientId);
+    const settings = sqlite
+      .prepare('SELECT id, doctor_name, qualifications, reg_number, clinic_name, address, contact, logo_url FROM clinic_settings LIMIT 1')
+      .get();
+
+    return { success: true, certificate: cert, patient, settings };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to retrieve certificate';
+    return { success: false, error: msg };
+  }
+}
+
+export async function getAllCertificatesAction(
+  searchQuery?: string
+): Promise<{ certificates: (MedicalCertificate & { patientName?: string; patientAge?: number; patientGender?: string })[] }> {
+  await requirePermission('patient:view');
+  try {
+    let sql = `
+      SELECT mc.*, p.name as patient_name, p.age as patient_age, p.gender as patient_gender
+      FROM medical_certificates mc
+      LEFT JOIN patients p ON p.id = mc.patient_id
+    `;
+    const params: any[] = [];
+    if (searchQuery && searchQuery.trim()) {
+      const q = `%${searchQuery.trim().toLowerCase()}%`;
+      sql += ` WHERE lower(mc.certificate_no) LIKE ? OR lower(p.name) LIKE ? OR lower(mc.diagnosis) LIKE ? OR lower(mc.type) LIKE ?`;
+      params.push(q, q, q, q);
+    }
+    sql += ` ORDER BY mc.id DESC LIMIT 100`;
+
+    const rows = sqlite.prepare(sql).all(...params) as any[];
+    return {
+      certificates: rows.map((r) => ({
+        ...r,
+        certificateNo: r.certificate_no,
+        patientId: r.patient_id,
+        doctorId: r.doctor_id,
+        doctorName: r.doctor_name,
+        doctorRegNo: r.doctor_reg_no,
+        startDate: r.start_date,
+        endDate: r.end_date,
+        restDays: r.rest_days,
+        referralHospital: r.referral_hospital,
+        referralSpecialist: r.referral_specialist,
+        treatmentDetails: r.treatment_details,
+        identificationMarks: r.identification_marks,
+        fitnessStatus: r.fitness_status,
+        vaccineDetails: r.vaccine_details,
+        disabilityPercentage: r.disability_percentage,
+        causeOfDeathPrimary: r.cause_of_death_primary,
+        causeOfDeathSecondary: r.cause_of_death_secondary,
+        dateTimeOfEvent: r.date_time_of_event,
+        extraData: r.extra_data,
+        issuedAt: r.issued_at,
+        digitalSealHash: r.digital_seal_hash,
+        patientName: r.patient_name,
+        patientAge: r.patient_age,
+        patientGender: r.patient_gender,
+      })),
+    };
+  } catch (err: unknown) {
+    console.error('Failed to load certificates:', err);
+    return { certificates: [] };
+  }
+}
+
+import { getClientIp, checkCertificateVerifyRateLimit, recordCertificateVerifyAttempt } from '@/lib/rate-limiter';
+
+export async function verifyCertificateDigitalSealAction(
+  certificateNo: string
+): Promise<{ success: boolean; isValid?: boolean; certificate?: Partial<MedicalCertificate>; error?: string }> {
+  const clientIp = await getClientIp();
+  const rateLimit = checkCertificateVerifyRateLimit(clientIp);
+  if (!rateLimit.allowed) {
+    return {
+      success: false,
+      error: `Too many verification requests from this network. Please retry in ${rateLimit.retryAfterSeconds} seconds.`,
+    };
+  }
+  recordCertificateVerifyAttempt(clientIp);
+
+  try {
+    const cert = sqlite
+      .prepare('SELECT * FROM medical_certificates WHERE certificate_no = ?')
+      .get(certificateNo) as (MedicalCertificate & { issued_at: number; digital_seal_hash: string; patient_id: number; doctor_reg_no: string; doctor_name: string; certificate_no: string }) | undefined;
+
+    if (!cert) {
+      return { success: false, error: 'Certificate not found in authoritative records.' };
+    }
+
+    if (!cert.digitalSealHash && !cert.digital_seal_hash) {
+      return { success: true, isValid: false, certificate: cert as unknown as MedicalCertificate };
+    }
+
+    const issuedAt = typeof cert.issuedAt === 'number'
+      ? cert.issuedAt
+      : cert.issuedAt instanceof Date
+      ? cert.issuedAt.getTime()
+      : cert.issued_at || 0;
+
+    const doctorRegNo = cert.doctorRegNo || cert.doctor_reg_no || '';
+    const patientId = cert.patientId || cert.patient_id;
+    const diagnosis = cert.diagnosis || '';
+
+    const sealData = `${cert.certificateNo || (cert as { certificate_no?: string }).certificate_no}:${patientId}:${cert.type}:${doctorRegNo}:${diagnosis}:${issuedAt}`;
+    const expectedHash = crypto
+      .createHmac('sha256', getClinicalSealKey())
+      .update(sealData)
+      .digest('hex');
+
+    const givenHash = cert.digitalSealHash || cert.digital_seal_hash;
+    const bufA = Buffer.from(givenHash, 'utf8');
+    const bufB = Buffer.from(expectedHash, 'utf8');
+    const isValid = bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+
+    // Redact sensitive clinical diagnostic fields for unauthenticated/public QR verifiers (CWE-359 Anti-Harvesting)
+    let user: any = null;
+    try {
+      user = await getCurrentUser();
+    } catch {
+      // Non-request context or test environment
+    }
+    const isAuthorizedStaff = user && (isDoctor(user.role) || user.role === 'nurse' || user.role === 'admin_doctor');
+
+    const issuedAtDate = cert.issuedAt instanceof Date
+      ? cert.issuedAt
+      : new Date(typeof cert.issuedAt === 'number' ? cert.issuedAt : (cert.issued_at || Date.now()));
+
+    const safeCertificate: Partial<MedicalCertificate> = isAuthorizedStaff
+      ? (cert as unknown as MedicalCertificate)
+      : {
+          id: cert.id,
+          certificateNo: cert.certificate_no || cert.certificateNo,
+          type: cert.type,
+          doctorName: cert.doctor_name || cert.doctorName,
+          doctorRegNo: cert.doctor_reg_no || cert.doctorRegNo,
+          issuedAt: issuedAtDate,
+          patientId: 0,
+        };
+
+    return {
+      success: true,
+      isValid,
+      certificate: safeCertificate,
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Seal verification failed';
+    return { success: false, error: msg };
+  }
+}
+
 export async function issueMedicalCertificateAction(params: {
   patientId: number;
   type: MedicalCertificateType;
@@ -29,7 +247,17 @@ export async function issueMedicalCertificateAction(params: {
   restDays?: number;
   referralHospital?: string;
   referralSpecialist?: string;
+  treatmentDetails?: string;
+  identificationMarks?: string;
+  purpose?: string;
+  fitnessStatus?: string;
+  vaccineDetails?: string;
+  disabilityPercentage?: number;
+  causeOfDeathPrimary?: string;
+  causeOfDeathSecondary?: string;
+  dateTimeOfEvent?: string;
   remarks?: string;
+  extraData?: string;
 }): Promise<{ success: boolean; certificate?: MedicalCertificate; error?: string }> {
   await requirePermission('certificate:issue');
   const user = await getCurrentUser();
@@ -51,20 +279,17 @@ export async function issueMedicalCertificateAction(params: {
   const doctorRegNo = user?.regNumber || settings?.regNumber || 'REG-PENDING';
   const doctorId = user?.id || null;
 
-  // Generate Certificate Number: CERT-YYYYMMDD-XXXX
+  // Generate Cryptographically Unguessable Certificate Number: CERT-YYYYMMDD-XXXXXX (CWE-330 / Anti-Enumeration Hardened)
   const today = new Date();
   const yyyymmdd = today.toISOString().split('T')[0].replace(/-/g, '');
-  const countRow = sqlite
-    .prepare('SELECT COUNT(*) as count FROM medical_certificates WHERE certificate_no LIKE ?')
-    .get(`CERT-${yyyymmdd}-%`) as { count: number } | undefined;
-  const seq = (countRow?.count || 0) + 1;
-  const certificateNo = `CERT-${yyyymmdd}-${String(seq).padStart(3, '0')}`;
+  const entropy = crypto.randomBytes(3).toString('hex').toUpperCase();
+  const certificateNo = `CERT-${yyyymmdd}-${entropy}`;
 
   try {
     const issuedAt = Date.now();
     const sealData = `${certificateNo}:${params.patientId}:${params.type}:${doctorRegNo}:${params.diagnosis || ''}:${issuedAt}`;
     const digitalSealHash = crypto
-      .createHmac('sha256', getSessionSecret())
+      .createHmac('sha256', getClinicalSealKey())
       .update(sealData)
       .digest('hex');
 
@@ -72,8 +297,11 @@ export async function issueMedicalCertificateAction(params: {
       .prepare(`
         INSERT INTO medical_certificates (
           certificate_no, patient_id, doctor_id, doctor_name, doctor_reg_no, type,
-          diagnosis, start_date, end_date, rest_days, referral_hospital, referral_specialist, remarks, digital_seal_hash, issued_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          diagnosis, start_date, end_date, rest_days, referral_hospital, referral_specialist,
+          treatment_details, identification_marks, purpose, fitness_status, vaccine_details,
+          disability_percentage, cause_of_death_primary, cause_of_death_secondary,
+          date_time_of_event, remarks, extra_data, digital_seal_hash, issued_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         certificateNo,
@@ -88,7 +316,17 @@ export async function issueMedicalCertificateAction(params: {
         params.restDays || null,
         params.referralHospital?.trim() || null,
         params.referralSpecialist?.trim() || null,
+        params.treatmentDetails?.trim() || null,
+        params.identificationMarks?.trim() || null,
+        params.purpose?.trim() || null,
+        params.fitnessStatus?.trim() || null,
+        params.vaccineDetails?.trim() || null,
+        typeof params.disabilityPercentage === 'number' ? params.disabilityPercentage : null,
+        params.causeOfDeathPrimary?.trim() || null,
+        params.causeOfDeathSecondary?.trim() || null,
+        params.dateTimeOfEvent?.trim() || null,
         params.remarks?.trim() || null,
+        params.extraData?.trim() || null,
         digitalSealHash,
         issuedAt
       );

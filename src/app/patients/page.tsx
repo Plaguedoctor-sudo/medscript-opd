@@ -14,8 +14,10 @@ import { PrivacyShield } from "@/components/PrivacyShield";
 import { UserProfileMenu } from "@/components/UserProfileMenu";
 import { MaskedIdentifier } from "@/components/MaskedIdentifier";
 import { SecurityAlertBell } from "@/components/SecurityAlertBell";
+import { MedScriptSymbol } from "@/components/MedScriptSymbol";
 import { EditPatientModal } from "@/app/patient/[id]/EditPatientModal";
 import { PatientsImportButton } from "@/components/PatientsImportButton";
+import { decryptPhi } from "@/lib/crypto-storage";
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +34,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
   if (/^\d{9,}$/.test(clean)) {
     hyphenated = `${clean.slice(0, 8)}-${clean.slice(8)}`;
   }
+  const digitsOnly = clean.replace(/\D/g, "");
 
   // Fetch patients, optionally filtered by search
   const patientList = await db
@@ -42,6 +45,7 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
         ? or(
             like(patients.name, `%${clean}%`),
             like(patients.phone, `%${clean}%`),
+            digitsOnly.length >= 3 ? like(patients.phone, `%${digitsOnly}%`) : undefined,
             like(patients.abhaId, `%${clean}%`),
             like(patients.regNo, `%${clean}%`),
             like(patients.regNo, `%${hyphenated}%`)
@@ -49,6 +53,13 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
         : undefined
     )
     .orderBy(desc(patients.createdAt));
+
+  const decryptedPatients = patientList.map(p => ({
+    ...p,
+    phone: decryptPhi(p.phone),
+    abhaId: decryptPhi(p.abhaId),
+    abhaAddress: decryptPhi(p.abhaAddress),
+  }));
 
   // Get prescription counts per patient
   const prescriptionCounts = await db
@@ -64,31 +75,30 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
     countMap.set(item.patientId, item.count);
   }
 
-  const typedPatients = patientList as Patient[];
+  const typedPatients = decryptedPatients as Patient[];
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-12">
+    <div className="min-h-screen bg-gradient-to-b from-violet-50/40 via-background to-teal-50/40 pb-12">
       {/* Top Navbar */}
-      <nav className="bg-white border-b shadow-sm sticky top-0 z-10">
+      <nav className="bg-card/95 backdrop-blur-md border-b border-border shadow-2xs sticky top-0 z-10">
+        <div className="h-1 w-full bg-gradient-to-r from-blue-600 via-violet-500 to-emerald-500" />
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <Link href="/">
               <Button variant="ghost" size="icon" title="Dashboard">
                 <ArrowLeft className="w-5 h-5" />
               </Button>
             </Link>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
-                <Users className="text-white w-4 h-4" />
-              </div>
-              <span className="text-xl font-bold text-slate-900 tracking-tight">Patients Directory</span>
+            <div className="flex items-center gap-2.5">
+              <MedScriptSymbol size="sm" variant="vibrant" />
+              <span className="text-xl font-extrabold bg-gradient-to-r from-violet-800 via-blue-700 to-teal-700 bg-clip-text text-transparent tracking-tight whitespace-nowrap">Patients Directory</span>
             </div>
           </div>
           <div className="flex items-center gap-2.5">
             <UserProfileMenu user={currentUser} role={role} securityEnabled={securityEnabled} />
             <PrivacyShield />
             <SecurityAlertBell />
-            <div className="hidden lg:flex items-center gap-2">
+            <div className="hidden 2xl:flex items-center gap-2">
               <Link href="/appointments">
                 <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-slate-600">
                   <CalendarCheck className="w-4 h-4 text-blue-600" /> Queue

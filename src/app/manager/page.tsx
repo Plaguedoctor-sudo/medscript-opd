@@ -10,6 +10,7 @@ import { HospitalManagerPortal } from '@/components/manager/HospitalManagerPorta
 import { UserProfileMenu } from '@/components/UserProfileMenu';
 import { PrivacyShield } from '@/components/PrivacyShield';
 import { SecurityAlertBell } from '@/components/SecurityAlertBell';
+import { MedScriptSymbol } from '@/components/MedScriptSymbol';
 import { Wrench, ChevronLeft, Package, Bed, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -29,22 +30,24 @@ export default async function HospitalManagerPage() {
     ]);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16">
+    <div className="min-h-screen bg-gradient-to-b from-sky-50/70 via-background to-teal-50/40 print:bg-white pb-16">
       {/* Top Navbar */}
-      <nav className="bg-white border-b shadow-xs sticky top-0 z-20 print:hidden">
+      <nav className="bg-white/95 backdrop-blur-md border-b shadow-xs sticky top-0 z-20 print:hidden">
+        <div className="h-1 w-full bg-gradient-to-r from-orange-500 via-amber-500 to-blue-600" />
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-[1600px] h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href="/" className="flex items-center gap-2 text-slate-600 hover:text-slate-900 transition-colors">
               <ChevronLeft className="w-5 h-5" />
             </Link>
-            <Link href="/manager" className="flex items-center gap-2.5">
-              <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-xs">
-                <Wrench className="text-white w-5 h-5" />
+            <Link href="/manager" className="flex items-center gap-2.5 group">
+              <MedScriptSymbol size="sm" variant="warm" />
+              <div className="w-8 h-8 bg-gradient-to-br from-orange-500 to-amber-600 rounded-lg flex items-center justify-center shadow-xs shrink-0">
+                <Wrench className="text-white w-4 h-4" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-lg font-bold text-slate-900 tracking-tight">MedScript Facility & Stores</span>
-                  <span className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-semibold border border-blue-200">
+                  <span className="text-lg font-bold text-slate-900 tracking-tight whitespace-nowrap">MedScript Facility & Stores</span>
+                  <span className="hidden 2xl:inline-flex text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-semibold border border-blue-200">
                     Operations Portal
                   </span>
                 </div>

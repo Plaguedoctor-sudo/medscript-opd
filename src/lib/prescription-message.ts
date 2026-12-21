@@ -32,7 +32,7 @@ export function formatPhoneNumber(rawPhone: string | undefined | null): {
     return { valid: true, cleanDigits: cleanDigits.slice(1), international: `91${cleanDigits.slice(1)}` };
   }
 
-  // Already prefixed with country code (e.g. 919876543210 or 1XXXXXXXXXX)
+  // Already prefixed with country code (e.g. 919876543210 or international MSISDN)
   return { valid: true, cleanDigits, international: cleanDigits };
 }
 

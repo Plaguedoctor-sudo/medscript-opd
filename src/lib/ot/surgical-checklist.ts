@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { sqlite } from '@/db';
-import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { WhoSurgicalChecklist, PacRecord } from '@/types';
 
 /**
@@ -14,7 +14,7 @@ export function computePacSeal(pac: {
   fitnessStatus: string;
   anesthesiologistName: string;
 }): string {
-  const secret = getSessionSecret();
+  const secret = getClinicalSealKey();
   const canonical = [
     pac.admissionId,
     pac.patientId,
@@ -28,9 +28,28 @@ export function computePacSeal(pac: {
 }
 
 /**
+ * Computes deterministic HMAC seal for a WHO Surgical Safety Checklist.
+ */
+export function computeWhoSurgicalSeal(checklist: WhoSurgicalChecklist): string {
+  const secret = getClinicalSealKey();
+  const canonical = [
+    checklist.admissionId,
+    checklist.patientId,
+    checklist.surgeryName.trim(),
+    checklist.operatingSurgeon.trim(),
+    checklist.anesthesiologist.trim(),
+    checklist.signOutCompletedAt?.getTime() || 0,
+    checklist.signOutSignedBy?.trim() || '',
+  ].join('::');
+
+  return crypto.createHmac('sha256', secret).update(canonical).digest('hex');
+}
+
+/**
  * Records a WHO Surgical Safety Checklist into the database.
  */
 export function recordWhoSurgicalChecklist(checklist: WhoSurgicalChecklist): number {
+  const seal = computeWhoSurgicalSeal(checklist);
   const res = sqlite
     .prepare(`
       INSERT INTO who_surgical_checklists (
@@ -46,12 +65,12 @@ export function recordWhoSurgicalChecklist(checklist: WhoSurgicalChecklist): num
         sign_out_nurse_verbally_confirmed, sign_out_instrument_count_correct, sign_out_sponge_needle_count_correct,
         sign_out_specimen_labeled_accurately, sign_out_equipment_issues_addressed,
         sign_out_recovery_plan_surgeon_notes, sign_out_recovery_plan_anesthesia_notes,
-        sign_out_completed_at, sign_out_signed_by, created_at
+        sign_out_completed_at, sign_out_signed_by, created_at, digital_seal
       ) VALUES (
         ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
       )
     `)
     .run(
@@ -68,7 +87,8 @@ export function recordWhoSurgicalChecklist(checklist: WhoSurgicalChecklist): num
       checklist.signOutSpecimenLabeledAccurately ? 1 : 0, checklist.signOutEquipmentIssuesAddressed || null,
       checklist.signOutRecoveryPlanSurgeonNotes || null, checklist.signOutRecoveryPlanAnesthesiaNotes || null,
       checklist.signOutCompletedAt ? checklist.signOutCompletedAt.getTime() : null, checklist.signOutSignedBy || null,
-      Date.now()
+      Date.now(),
+      seal
     );
 
   return Number(res.lastInsertRowid);

@@ -5,20 +5,55 @@
  * Compliant with DoD Zero-Trust, NIST SP 800-53 Rev 5 & FIPS 140-3
  */
 import crypto from 'crypto';
+import fs from 'fs';
 import { db, sqlite } from '@/db';
 import { prescriptions, labReports, emarRecords, ipdHandovers, patients, clinicSettings } from '@/db/schema';
 import { eq } from 'drizzle-orm';
-import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { computeAuditTrailIntegrityHash } from '@/lib/audit';
 import { createSecurityAlert } from '@/lib/security-engine';
-import { verifyPrescriptionIntegrity } from '@/lib/prescription-security';
+import { verifyPrescriptionIntegrity, generatePrescriptionSignature } from '@/lib/prescription-security';
 import { FleetIntegrityReport, FleetIntegrityItem } from '@/types';
 
 function getMilitaryMasterSecret(): string {
+  // 1. Hardware Security Module (HSM) / TPM 2.0 Sealed Key Integration
+  const tpmKeyPath = process.env.TPM_SEALED_KEY_PATH || '/etc/medscript/sealed-keys/military.key';
+  try {
+    if (fs.existsSync(/*turbopackIgnore: true*/ tpmKeyPath)) {
+      const sealedKey = fs.readFileSync(/*turbopackIgnore: true*/ tpmKeyPath, 'utf8').trim();
+      if (sealedKey.length >= 16) {
+        return sealedKey;
+      }
+    }
+  } catch {
+    // Fallback to software environment or session secret
+  }
+
   if (process.env.MILITARY_SECURITY_KEY && process.env.MILITARY_SECURITY_KEY.trim().length >= 16) {
     return process.env.MILITARY_SECURITY_KEY.trim();
   }
-  return getSessionSecret();
+  return getClinicalSealKey();
+}
+
+function normalizeIsoTimestamp(ts?: Date | number | string | null): string {
+  if (!ts) return '';
+  if (ts instanceof Date) {
+    if (ts.getFullYear() > 3000) {
+      return new Date(Math.floor(ts.getTime() / 1000)).toISOString();
+    }
+    return ts.toISOString();
+  }
+  if (typeof ts === 'number') {
+    return new Date(ts).toISOString();
+  }
+  const d = new Date(ts);
+  if (!isNaN(d.getTime())) {
+    if (d.getFullYear() > 3000) {
+      return new Date(Math.floor(d.getTime() / 1000)).toISOString();
+    }
+    return d.toISOString();
+  }
+  return '';
 }
 
 /**
@@ -40,7 +75,7 @@ export function generateLabReportSeal(data: {
     `STATUS:${data.status.trim()}`,
     `TECH:${(data.technicianName || '').trim()}`,
     `RESULTS:${(data.results || '').trim()}`,
-    `TS:${data.reportedAt ? new Date(data.reportedAt).toISOString() : ''}`,
+    `TS:${normalizeIsoTimestamp(data.reportedAt)}`,
   ].join('||');
 
   return crypto
@@ -62,8 +97,11 @@ export function generateEmarDoseSeal(data: {
   prescribedBy?: string | null;
   scheduledTime: Date | number | string;
   administeredAt?: Date | number | string | null;
+  coSignerNurseName?: string | null;
+  wastedQuantity?: number | null;
+  wasteWitnessNurseName?: string | null;
 }): string {
-  const payload = [
+  const parts = [
     `EMAR:${data.id}`,
     `ADM:${data.admissionId}`,
     `MED:${data.medicationName.trim()}`,
@@ -71,9 +109,17 @@ export function generateEmarDoseSeal(data: {
     `STATUS:${data.status.trim()}`,
     `NURSE:${(data.nurseName || '').trim()}`,
     `RX_DOC:${(data.prescribedBy || '').trim()}`,
-    `SCHED:${new Date(data.scheduledTime).toISOString()}`,
-    `GIVEN:${data.administeredAt ? new Date(data.administeredAt).toISOString() : ''}`,
-  ].join('||');
+    `SCHED:${normalizeIsoTimestamp(data.scheduledTime)}`,
+    `GIVEN:${normalizeIsoTimestamp(data.administeredAt)}`,
+  ];
+
+  if (data.coSignerNurseName || data.wastedQuantity || data.wasteWitnessNurseName) {
+    parts.push(`CO_SIGNER:${(data.coSignerNurseName || '').trim()}`);
+    parts.push(`WASTE:${data.wastedQuantity != null ? data.wastedQuantity : ''}`);
+    parts.push(`WITNESS:${(data.wasteWitnessNurseName || '').trim()}`);
+  }
+
+  const payload = parts.join('||');
 
   return crypto
     .createHmac('sha256', getMilitaryMasterSecret())
@@ -278,6 +324,9 @@ export async function runMilitaryFleetIntegritySweep(): Promise<FleetIntegrityRe
         prescribedBy: emarRecords.prescribedBy,
         scheduledTime: emarRecords.scheduledTime,
         administeredAt: emarRecords.administeredAt,
+        coSignerNurseName: emarRecords.coSignerNurseName,
+        wastedQuantity: emarRecords.wastedQuantity,
+        wasteWitnessNurseName: emarRecords.wasteWitnessNurseName,
         digitalSealHash: emarRecords.digitalSealHash,
       })
       .from(emarRecords);
@@ -396,8 +445,7 @@ export async function runMilitaryFleetIntegritySweep(): Promise<FleetIntegrityRe
     let certTampered = 0;
     const certTamperedList: Array<{ id: number; identifier: string; reason: string }> = [];
 
-    const clinicRow = sqlite.prepare('SELECT session_secret FROM clinic_settings WHERE id = 1').get() as { session_secret?: string } | undefined;
-    const certSecret = clinicRow?.session_secret || 'medscript-cert-salt-2026';
+    const certSecret = getClinicalSealKey();
 
     for (const c of certRows) {
       if (!c.digital_seal_hash) {
@@ -465,4 +513,17 @@ export async function runMilitaryFleetIntegritySweep(): Promise<FleetIntegrityRe
     chainRootHash: auditChain.chainHash,
     sections,
   };
+}
+
+/**
+ * Seals all legacy or previously unsealed clinical records (Prescriptions, Lab Reports,
+ * eMAR Doses, and IPD Handovers) with deterministic HMAC-SHA256 digital seals.
+ */
+export async function sealAllUnsealedRecords(): Promise<{
+  sealedLabs: number;
+  sealedEmar: number;
+  sealedHandovers: number;
+  sealedPrescriptions: number;
+}> {
+  throw new Error('RETROACTIVE_SEALING_DISABLED: historical records cannot be resealed after creation.');
 }

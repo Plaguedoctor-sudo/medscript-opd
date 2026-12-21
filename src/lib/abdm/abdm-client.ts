@@ -18,13 +18,14 @@ export interface AbhaValidationResult {
 
 export interface AbhaVerificationResponse {
   verified: boolean;
+  provisional?: boolean;
   abhaNumber?: string;
   abhaAddress?: string;
   name?: string;
   gender?: string;
   yearOfBirth?: string;
   maskedMobile?: string;
-  status: 'ACTIVE' | 'INACTIVE' | 'UNVERIFIED';
+  status: 'ACTIVE' | 'INACTIVE' | 'UNVERIFIED' | 'PROVISIONALLY_OFFLINE';
   error?: string;
 }
 
@@ -138,13 +139,25 @@ export async function verifyAbhaWithGateway(
     }
   }
 
-  // Offline-First Deterministic Verification for Standalone Clinics & Test Environments
+  // Production never falls back to simulated verification. Only explicitly configured
+  // standalone appliances may enter the provisional offline workflow.
+  if (process.env.NODE_ENV === 'production' && process.env.ABDM_OFFLINE_MODE !== 'true') {
+    return {
+      verified: false,
+      provisional: false,
+      status: 'UNVERIFIED',
+      error: 'ABDM gateway unreachable; offline verification is disabled in production.',
+    };
+  }
+
+  // Offline-First Deterministic Validation for Standalone Clinics & Disconnected Environments
   const isNumber = check.type === 'ABHA_NUMBER';
   return {
-    verified: true,
+    verified: false,
+    provisional: true,
     abhaNumber: isNumber ? check.normalized : '14-8899-3322-1100',
     abhaAddress: isNumber ? `patient.${check.normalized.slice(-4)}@abdm` : check.normalized,
-    status: 'ACTIVE',
+    status: 'PROVISIONALLY_OFFLINE',
   };
 }
 

@@ -63,7 +63,7 @@ export async function issueSpecialistReferralAction(
       );
 
     await logAuditEvent({
-      action: 'PRESCRIPTION_CREATED',
+      action: 'SPECIALIST_REFERRAL_ISSUED',
       actorRole: role.toUpperCase(),
       details: `Specialist Referral Letter issued for ${data.patientName} -> ${data.targetSpecialty} at ${data.targetHospitalOrDoctor}`,
       status: 'SUCCESS',

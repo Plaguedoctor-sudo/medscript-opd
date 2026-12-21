@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { patients, prescriptions, ipdAdmissions, labReports } from "@/db/schema";
+import { patients, prescriptions, ipdAdmissions, labReports, medicalCertificates } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,14 +24,20 @@ import {
   Clock,
   CheckCircle2,
   AlertTriangle,
+  Award,
+  Printer,
+  ShieldCheck,
+  FileCheck,
 } from "lucide-react";
-import { Medication, Patient, Prescription, IpdAdmission, LabReport, LabResultParameter } from "@/types";
+import { Medication, Patient, Prescription, IpdAdmission, LabReport, LabResultParameter, MedicalCertificate } from "@/types";
+import { decryptPhi } from "@/lib/crypto-storage";
 import { EditPatientModal } from "./EditPatientModal";
 import { PatientVitalsAnalytics } from "./PatientVitalsAnalytics";
+import { PatientParameterTrends } from "./PatientParameterTrends";
 import { AdmitPatientModal } from "@/app/ipd/AdmitPatientModal";
 import { LabEntryModal } from "@/app/labs/LabEntryModal";
 import { formatDate } from "@/lib/utils";
-import { requirePermission, getSecurityConfig, getCurrentUserRole, getCurrentUser, canDo } from "@/lib/auth";
+import { requirePermission, getSecurityConfig, getCurrentUser, canDo } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { LockDeskButton } from "@/components/LockDeskButton";
 import { PrivacyShield } from "@/components/PrivacyShield";
@@ -40,6 +46,8 @@ import { MaskedIdentifier } from "@/components/MaskedIdentifier";
 import { SecurityAlertBell } from "@/components/SecurityAlertBell";
 import { PatientDocumentsSection } from "@/components/PatientDocumentsSection";
 import { PatientCertificatesButton } from "@/components/PatientCertificatesButton";
+import { PatientDiagnosticsSection } from "@/components/diagnostics/PatientDiagnosticsSection";
+import { getEcgRecordsAction, getXrayRecordsAction } from "@/app/diagnostics/actions";
 
 export const dynamic = 'force-dynamic';
 
@@ -66,7 +74,7 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
     status: 'SUCCESS',
   });
 
-  const [patientPrescriptions, patientAdmissions, patientLabReports] = await Promise.all([
+  const [patientPrescriptions, patientAdmissions, patientLabReports, clinicSettingsData, patientEcgRecords, patientXrayRecords, patientCertificatesData] = await Promise.all([
     db.query.prescriptions.findMany({
       where: eq(prescriptions.patientId, patientId),
       orderBy: [desc(prescriptions.createdAt)],
@@ -79,16 +87,29 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
       where: eq(labReports.patientId, patientId),
       orderBy: [desc(labReports.createdAt)],
     }),
+    db.query.clinicSettings.findFirst(),
+    getEcgRecordsAction({ patientId, limit: 20 }),
+    getXrayRecordsAction({ patientId, limit: 20 }),
+    db.query.medicalCertificates.findMany({
+      where: eq(medicalCertificates.patientId, patientId),
+      orderBy: [desc(medicalCertificates.issuedAt)],
+    }),
   ]);
 
-  const typedPatient = patient as Patient;
+  const typedPatient = {
+    ...patient,
+    phone: decryptPhi(patient.phone),
+    abhaId: decryptPhi(patient.abhaId),
+    abhaAddress: decryptPhi(patient.abhaAddress),
+  } as Patient;
   const typedPrescriptions = patientPrescriptions as Prescription[];
   const typedAdmissions = patientAdmissions as IpdAdmission[];
   const typedLabReports = patientLabReports as LabReport[];
+  const typedCertificates = (patientCertificatesData || []) as MedicalCertificate[];
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-12">
-      <nav className="bg-white border-b shadow-sm sticky top-0 z-10">
+    <div className="min-h-screen bg-background pb-12">
+      <nav className="bg-card border-b border-border shadow-2xs sticky top-0 z-10">
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href="/patients">
@@ -123,7 +144,17 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
                 </Button>
               }
             />
-            <PatientCertificatesButton patient={typedPatient} settings={null} />
+            <PatientCertificatesButton patient={typedPatient} settings={clinicSettingsData} />
+            <Link href={`/letterhead?patientId=${typedPatient.id}`}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 text-xs text-sky-700 border-sky-200 hover:bg-sky-50"
+                title="Print a letterhead with patient biodata and vitals, then type free text"
+              >
+                <Printer className="w-3.5 h-3.5 text-sky-600" /> Letterhead
+              </Button>
+            </Link>
             {(role === 'admin_doctor' || role === 'doctor') && (
               <Link href={`/prescription/new?patientId=${typedPatient.id}`}>
                 <Button size="sm" className="gap-1.5 shadow-xs">
@@ -138,12 +169,12 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
 
       <main className="container mx-auto px-4 py-8 space-y-6 max-w-5xl">
         {/* Patient Info Card */}
-        <Card className="overflow-hidden border-slate-200">
-          <div className="h-2 bg-blue-600" />
+        <Card className="overflow-hidden border-border">
+          <div className="h-1 bg-slate-800" />
           <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 shrink-0">
-                <User className="w-8 h-8" />
+              <div className="w-14 h-14 bg-slate-100 border border-slate-200 rounded-full flex items-center justify-center text-slate-700 shrink-0">
+                <User className="w-7 h-7" />
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -212,6 +243,16 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
             </div>
           </CardHeader>
         </Card>
+
+        {/* Longitudinal Parameter Trends & Timeline (Hb, CBC, Biochemistry, Renal, Liver, Sugars, Vitals) */}
+        <div id="trends">
+          <PatientParameterTrends
+            labReports={typedLabReports}
+            prescriptions={typedPrescriptions}
+            patientName={typedPatient.name}
+            patientGender={typedPatient.gender}
+          />
+        </div>
 
         {/* Longitudinal Vitals & Clinical Analytics */}
         <PatientVitalsAnalytics prescriptions={typedPrescriptions} patientName={typedPatient.name} />
@@ -511,6 +552,96 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
             )}
           </CardContent>
         </Card>
+
+        {/* Medical Certificates Card */}
+        <Card className="border-slate-200">
+          <CardHeader className="flex flex-row items-center justify-between pb-3">
+            <div className="flex items-center gap-2">
+              <Award className="w-5 h-5 text-amber-600" />
+              <CardTitle className="text-lg">
+                Medical Certificates ({typedCertificates.length})
+              </CardTitle>
+            </div>
+            <div className="flex items-center gap-2">
+              <PatientCertificatesButton patient={typedPatient} settings={clinicSettingsData} />
+            </div>
+          </CardHeader>
+          <CardContent>
+            {typedCertificates.length === 0 ? (
+              <div className="text-center py-6 text-slate-500 text-sm">
+                No medical certificates issued for this patient yet.
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Cert #</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Issued Date</TableHead>
+                    <TableHead>Doctor / Reason</TableHead>
+                    <TableHead>Seal Verification</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {typedCertificates.map((cert) => (
+                    <TableRow key={cert.id}>
+                      <TableCell className="font-mono text-xs font-bold text-slate-900">
+                        <Link href={`/certificate/${cert.certificateNo}`} className="text-blue-600 hover:underline inline-flex items-center gap-1">
+                          <FileCheck className="w-3.5 h-3.5" />
+                          {cert.certificateNo}
+                        </Link>
+                      </TableCell>
+                      <TableCell>
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                          {cert.type.replace(/_/g, " ")}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-xs text-slate-700 whitespace-nowrap">
+                        {cert.issuedAt ? formatDate(cert.issuedAt) : "N/A"}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <div className="font-medium text-slate-900">{cert.doctorName}</div>
+                        <div className="text-[11px] text-slate-500 truncate max-w-xs">{cert.diagnosis || cert.remarks || "No clinical remarks"}</div>
+                      </TableCell>
+                      <TableCell>
+                        <span className="text-[10px] inline-flex items-center gap-1 font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                          <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                          SEALED
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Link href={`/certificate/${cert.certificateNo}`}>
+                            <Button variant="outline" size="sm" className="h-7 text-xs gap-1">
+                              <ExternalLink className="w-3 h-3" /> View
+                            </Button>
+                          </Link>
+                          <Link href={`/certificate/${cert.certificateNo}?print=true`}>
+                            <Button variant="default" size="sm" className="h-7 text-xs gap-1 bg-slate-800 hover:bg-slate-900">
+                              <Printer className="w-3 h-3" /> Print
+                            </Button>
+                          </Link>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* ECG & X-Ray Diagnostics Section */}
+        <div className="pt-2">
+          <PatientDiagnosticsSection
+            patient={typedPatient}
+            ecgRecords={patientEcgRecords}
+            xrayRecords={patientXrayRecords}
+            clinicSettings={clinicSettingsData}
+            userRole={role}
+          />
+        </div>
 
         {/* Clinical Documents & Attachments Section */}
         <div className="pt-2">

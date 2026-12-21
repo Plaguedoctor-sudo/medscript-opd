@@ -1,6 +1,6 @@
 'use server';
 
-import { db, sqlite } from '@/db';
+import { db, sqlite, edgeDb } from '@/db';
 import {
   medicalDevices,
   deviceTelemetryRecords,
@@ -11,7 +11,8 @@ import {
 } from '@/db/schema';
 import { eq, desc, and } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { requirePermission, getCurrentUserRole, getCurrentUser } from '@/lib/auth';
+import { requirePermission, getCurrentUserRole, getCurrentUser, canDo, safeCompare } from '@/lib/auth';
+import { getDeviceIngestSecret } from '@/lib/key-domains';
 import { logAuditEvent } from '@/lib/audit';
 import {
   calculateNews2Score,
@@ -20,6 +21,8 @@ import {
   DeviceThresholds,
   DEFAULT_THRESHOLDS,
 } from '@/lib/device-telemetry-engine';
+import { validateDeviceTelemetryKinetic, isStateActorPatient } from '@/lib/state-actor-security';
+import { withBusyRetry } from '@/lib/db-concurrency';
 
 export interface DeviceWithPatientInfo {
   id: number;
@@ -285,6 +288,7 @@ export async function updateDeviceThresholdsAction(deviceId: string, thresholds:
  */
 export async function ingestDeviceTelemetryAction(payload: {
   deviceId: string;
+  deviceSecret?: string;
   heartRate?: number;
   pulseRate?: number;
   spo2?: number;
@@ -307,12 +311,68 @@ export async function ingestDeviceTelemetryAction(payload: {
   infusionStatus?: string;
   rawPayload?: string;
 }) {
+  // Enforce Zero-Trust Pre-Lookup Authentication (CWE-306 / CWE-209 Anti-Enumeration Hardened):
+  let user: any = null;
+  try {
+    user = await getCurrentUser();
+  } catch {
+    // Non-request context
+  }
+  const hasSessionAuth = Boolean(user && canDo(user.role, 'device:telemetry'));
+  const candidateSecret = (payload.deviceSecret || '').trim();
+  const expectedGlobalSecret = getDeviceIngestSecret();
+  const hasGlobalSecretAuth = candidateSecret ? safeCompare(candidateSecret, expectedGlobalSecret) : false;
+
   const dev = await db.query.medicalDevices.findFirst({
     where: eq(medicalDevices.deviceId, payload.deviceId),
   });
 
+  let hasDeviceSpecificAuth = false;
+  if (dev?.config && candidateSecret) {
+    try {
+      const conf = JSON.parse(dev.config);
+      if (conf.deviceSecret && typeof conf.deviceSecret === 'string') {
+        hasDeviceSpecificAuth = safeCompare(candidateSecret, conf.deviceSecret);
+      }
+    } catch {}
+  }
+
+  if (!hasSessionAuth && !hasGlobalSecretAuth && !hasDeviceSpecificAuth) {
+    await logAuditEvent({
+      action: 'SECURITY_ALERT_TRIGGERED',
+      actorRole: 'ANONYMOUS',
+      details: `Direct RPC unauthorized telemetry injection attempt blocked for device ${payload.deviceId}`,
+      status: 'FAILURE',
+    });
+    throw new Error('Unauthorized: Valid clinical session or device pre-shared secret required.');
+  }
+
   if (!dev) {
     throw new Error(`Device ${payload.deviceId} is not registered in the system.`);
+  }
+
+  // Kinetic Sabotage & Physiological Telemetry Validation (IEC 60601-1-8 / State Actor Defense)
+  const previousTele = sqlite
+    .prepare('SELECT heart_rate as heartRate, spo2, systolic_bp as systolicBp, diastolic_bp as diastolicBp FROM device_telemetry_records WHERE device_id = ? ORDER BY id DESC LIMIT 1')
+    .get(payload.deviceId) as any;
+
+  let isStateActorBed = false;
+  if (dev.currentAdmissionId) {
+    const adm = sqlite.prepare('SELECT patient_id FROM ipd_admissions WHERE id = ?').get(dev.currentAdmissionId) as { patient_id: number } | undefined;
+    if (adm) {
+      isStateActorBed = isStateActorPatient(adm.patient_id);
+    }
+  }
+
+  const kineticCheck = validateDeviceTelemetryKinetic(payload, previousTele, isStateActorBed);
+  if (kineticCheck.kineticThreatFlag) {
+    await logAuditEvent({
+      action: 'SECURITY_ALERT_TRIGGERED',
+      actorRole: 'DEVICE',
+      details: `Kinetic Telemetry Sabotage Rejected for Device ${payload.deviceId}: ${kineticCheck.reason}`,
+      status: 'FAILURE',
+    });
+    throw new Error(`Device Telemetry Ingestion Rejected: ${kineticCheck.reason}`);
   }
 
   // Parse thresholds
@@ -348,64 +408,66 @@ export async function ingestDeviceTelemetryAction(payload: {
     alertLevel = 'LOW';
   }
 
-  // Insert Telemetry Record
+  // Insert Telemetry Record into Isolated Edge Compartment (Zero Write Lock Contention with OPD Prescription Desks)
   const now = new Date();
-  await db.insert(deviceTelemetryRecords).values({
-    deviceId: payload.deviceId,
-    admissionId: dev.currentAdmissionId,
-    heartRate: payload.heartRate,
-    pulseRate: payload.pulseRate || payload.heartRate,
-    spo2: payload.spo2,
-    systolicBp: payload.systolicBp,
-    diastolicBp: payload.diastolicBp,
-    meanArterialPressure:
-      payload.meanArterialPressure ||
-      (payload.systolicBp && payload.diastolicBp
-        ? Math.round((payload.systolicBp + 2 * payload.diastolicBp) / 3)
-        : null),
-    respiratoryRate: payload.respiratoryRate,
-    bodyTemperature: payload.bodyTemperature,
-    etco2: payload.etco2,
-    ventilatorMode: payload.ventilatorMode,
-    fio2: payload.fio2,
-    peep: payload.peep,
-    tidalVolume: payload.tidalVolume,
-    peakInspiratoryPressure: payload.peakInspiratoryPressure,
-    minuteVentilation: payload.minuteVentilation,
-    infusionDrug: payload.infusionDrug,
-    infusionRate: payload.infusionRate,
-    infusionDose: payload.infusionDose,
-    totalVolumeInfused: payload.totalVolumeInfused,
-    infusionStatus: payload.infusionStatus,
-    news2Score: news2.score,
-    alertLevel,
-    activeAlerts: JSON.stringify(alarms.map((a) => `${a.title}: ${a.description}`)),
-    rawPayload: payload.rawPayload || null,
-    recordedAt: now,
-  });
-
-  // Update device status and ping
-  await db
-    .update(medicalDevices)
-    .set({
-      lastTelemetryAt: now,
-      status: alarms.length > 0 ? 'ALARM' : 'STREAMING',
-    })
-    .where(eq(medicalDevices.deviceId, payload.deviceId));
-
-  // Record alarms into device_alerts table
-  for (const alarm of alarms) {
-    await db.insert(deviceAlerts).values({
+  await withBusyRetry(async () => {
+    await edgeDb.insert(deviceTelemetryRecords).values({
       deviceId: payload.deviceId,
       admissionId: dev.currentAdmissionId,
-      severity: alarm.severity,
-      category: alarm.category,
-      title: alarm.title,
-      description: alarm.description,
-      isAcknowledged: false,
-      createdAt: now,
+      heartRate: payload.heartRate,
+      pulseRate: payload.pulseRate || payload.heartRate,
+      spo2: payload.spo2,
+      systolicBp: payload.systolicBp,
+      diastolicBp: payload.diastolicBp,
+      meanArterialPressure:
+        payload.meanArterialPressure ||
+        (payload.systolicBp && payload.diastolicBp
+          ? Math.round((payload.systolicBp + 2 * payload.diastolicBp) / 3)
+          : null),
+      respiratoryRate: payload.respiratoryRate,
+      bodyTemperature: payload.bodyTemperature,
+      etco2: payload.etco2,
+      ventilatorMode: payload.ventilatorMode,
+      fio2: payload.fio2,
+      peep: payload.peep,
+      tidalVolume: payload.tidalVolume,
+      peakInspiratoryPressure: payload.peakInspiratoryPressure,
+      minuteVentilation: payload.minuteVentilation,
+      infusionDrug: payload.infusionDrug,
+      infusionRate: payload.infusionRate,
+      infusionDose: payload.infusionDose,
+      totalVolumeInfused: payload.totalVolumeInfused,
+      infusionStatus: payload.infusionStatus,
+      news2Score: news2.score,
+      alertLevel,
+      activeAlerts: JSON.stringify(alarms.map((a) => `${a.title}: ${a.description}`)),
+      rawPayload: payload.rawPayload || null,
+      recordedAt: now,
     });
-  }
+
+    // Update device status and ping in edge compartment
+    await edgeDb
+      .update(medicalDevices)
+      .set({
+        lastTelemetryAt: now,
+        status: alarms.length > 0 ? 'ALARM' : 'STREAMING',
+      })
+      .where(eq(medicalDevices.deviceId, payload.deviceId));
+
+    // Record alarms into edge device_alerts table
+    for (const alarm of alarms) {
+      await edgeDb.insert(deviceAlerts).values({
+        deviceId: payload.deviceId,
+        admissionId: dev.currentAdmissionId,
+        severity: alarm.severity,
+        category: alarm.category,
+        title: alarm.title,
+        description: alarm.description,
+        isAcknowledged: false,
+        createdAt: now,
+      });
+    }
+  });
 
   return { success: true, news2, alerts: alarms, alertLevel };
 }
@@ -557,41 +619,12 @@ export async function getPatientLiveDeviceTelemetryAction(admissionId: number) {
  * Ticks the simulation engine: generates a synchronized telemetry update
  * for all active devices according to the requested clinical scenario.
  */
-export async function simulateTelemetryTickAction(
-  scenario: 'STABLE' | 'SEPSIS' | 'ARDS' | 'ARRHYTHMIA' = 'STABLE'
-) {
-  await requirePermission('device:telemetry');
-
-  const devices = await db.select().from(medicalDevices);
-
-  for (const dev of devices) {
-    if (dev.status === 'OFFLINE' || dev.status === 'MAINTENANCE') continue;
-
-    const latest = sqlite
-      .prepare(`
-        SELECT * FROM device_telemetry_records
-        WHERE device_id = ?
-        ORDER BY recorded_at DESC
-        LIMIT 1
-      `)
-      .get(dev.deviceId) as any;
-
-    const tickData = generateRealisticTelemetryTick(dev.deviceType, latest || {}, scenario);
-
-    await ingestDeviceTelemetryAction({
-      deviceId: dev.deviceId,
-      ...tickData,
-    });
-  }
-
-  revalidatePath('/ipd/monitoring');
-  return { success: true };
+export async function simulateTelemetryTickAction(_scenario?: string): Promise<never> {
+  throw new Error('TELEMETRY_SIMULATION_DISABLED: use signed device telemetry ingestion.');
 }
 
-/**
- * Seeds pre-configured hospital ICU and IPD devices if none exist.
- */
 export async function seedDemoIcuDevicesAction() {
+  await requirePermission('device:view');
   const existingCount = sqlite.prepare('SELECT COUNT(*) as count FROM medical_devices').get() as { count: number };
   if (existingCount && existingCount.count > 0) return;
 
@@ -718,13 +751,15 @@ export async function seedDemoIcuDevicesAction() {
       bodyTemperature: tick.bodyTemperature,
     });
 
-    await db.insert(deviceTelemetryRecords).values({
-      deviceId: d.deviceId,
-      admissionId: d.currentAdmissionId,
-      ...tick,
-      news2Score: news2.score,
-      alertLevel: 'NORMAL',
-      recordedAt: new Date(),
+    await withBusyRetry(async () => {
+      await edgeDb.insert(deviceTelemetryRecords).values({
+        deviceId: d.deviceId,
+        admissionId: d.currentAdmissionId,
+        ...tick,
+        news2Score: news2.score,
+        alertLevel: 'NORMAL',
+        recordedAt: new Date(),
+      });
     });
   }
 }

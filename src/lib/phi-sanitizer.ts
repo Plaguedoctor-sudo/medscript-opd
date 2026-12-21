@@ -113,9 +113,11 @@ export function maskPatientName(name?: string | null): string {
 export function sanitizeClinicalText(input?: string | null): string {
   if (!input) return '';
   return input
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '')
-    .replace(/javascript:[^"']*/gi, '')
+    // Strip whole tags first, including whitespace variants such as </script >.
+    .replace(/<\s*\/?\s*(script|iframe|object|embed|svg|style)\b[^>]*>/gi, '')
+    // Then strip every remaining HTML tag rather than relying on tag-specific filters.
+    .replace(/<[^>]*>/g, '')
+    .replace(/javascript:/gi, '')
     .replace(/on\w+\s*=/gi, '')
     .trim();
 }

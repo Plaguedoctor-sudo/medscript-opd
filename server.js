@@ -10,23 +10,80 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
+
+// Auto-switch to bundled Node 20 LTS if system Node is older (<20.9.0)
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 20 || (major === 20 && minor < 9)) {
+  const localNode = path.join(__dirname, 'runtime', 'node', 'bin', 'node');
+  if (fs.existsSync(localNode)) {
+    const runtimeBin = path.dirname(localNode);
+    const result = spawnSync(localNode, [__filename, ...process.argv.slice(2)], {
+      stdio: 'inherit',
+      env: { ...process.env, PATH: `${runtimeBin}:${process.env.PATH || ''}` },
+    });
+    process.exit(result.status ?? 0);
+  }
+}
+
 const net = require('net');
 const http = require('http');
 const https = require('https');
 const os = require('os');
+const crypto = require('crypto');
 const { execSync } = require('child_process');
 const next = require('next');
+
+// SEC-06: Shared Gateway Secret for HMAC-verified IP headers (CWE-290)
+// Persisted outside SQLite so HMAC-signed IP headers survive service restarts.
+if (!process.env.INTERNAL_GATEWAY_SECRET) {
+  const gatewaySecretPath = path.resolve(
+    process.env.MEDSCRIPT_GATEWAY_SECRET_PATH || path.join(__dirname, 'security/gateway-secret')
+  );
+  if (!gatewaySecretPath.startsWith(path.join(__dirname, 'security') + path.sep)) {
+    console.error('[SECURITY] MEDSCRIPT_GATEWAY_SECRET_PATH must resolve inside the security directory.');
+    process.exit(1);
+  }
+  if (fs.existsSync(gatewaySecretPath)) {
+    process.env.INTERNAL_GATEWAY_SECRET = fs.readFileSync(gatewaySecretPath, 'utf8').trim();
+  } else {
+    process.env.INTERNAL_GATEWAY_SECRET = crypto.randomBytes(32).toString('hex');
+    fs.mkdirSync(path.dirname(gatewaySecretPath), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(gatewaySecretPath, process.env.INTERNAL_GATEWAY_SECRET, { mode: 0o600 });
+  }
+  if (process.env.INTERNAL_GATEWAY_SECRET.length < 32) {
+    console.error('[SECURITY] Persisted gateway secret is missing or too short.');
+    process.exit(1);
+  }
+}
+const GATEWAY_INTERNAL_SECRET = process.env.INTERNAL_GATEWAY_SECRET;
+
+function signGatewayIp(ip) {
+  return crypto.createHmac('sha256', GATEWAY_INTERNAL_SECRET).update(`gateway:${ip}`).digest('hex');
+}
 
 const dev = process.env.NODE_ENV !== 'production';
 const hostname = process.env.HOSTNAME || '0.0.0.0';
 const port = parseInt(process.env.PORT, 10) || 3000;
 
 const CERT_DIR = path.join(__dirname, 'certificates');
-const KEY_FILE = path.join(CERT_DIR, 'localhost-key.pem');
-const CERT_FILE = path.join(CERT_DIR, 'localhost.pem');
+const KEY_FILE = process.env.SSL_KEY_PATH || path.join(CERT_DIR, 'localhost-key.pem');
+const CERT_FILE = process.env.SSL_CERT_PATH || path.join(CERT_DIR, 'localhost.pem');
 
 // 1. Ensure SSL certificates exist; auto-generate if missing
 function ensureCertificates() {
+  const publicDir = path.join(__dirname, 'public');
+  const publicCaFile = path.join(publicDir, 'MedScript-Clinic-Root-CA.crt');
+  const certDirCaFile = path.join(CERT_DIR, 'MedScript-Clinic-Root-CA.crt');
+
+  try {
+    if (fs.existsSync(certDirCaFile) && !fs.existsSync(publicCaFile)) {
+      fs.mkdirSync(publicDir, { recursive: true });
+      fs.copyFileSync(certDirCaFile, publicCaFile);
+      fs.chmodSync(publicCaFile, 0o644);
+    }
+  } catch {}
+
   if (fs.existsSync(KEY_FILE) && fs.existsSync(CERT_FILE)) {
     return;
   }
@@ -72,6 +129,14 @@ const httpsOptions = {
   cert: fs.readFileSync(CERT_FILE),
 };
 
+// Optional mutual TLS: when a client CA is configured, LAN clients must present
+// a certificate signed by that CA before any request reaches the application.
+if (process.env.MEDSCRIPT_CLIENT_CA_PATH) {
+  httpsOptions.ca = fs.readFileSync(process.env.MEDSCRIPT_CLIENT_CA_PATH);
+  httpsOptions.requestCert = true;
+  httpsOptions.rejectUnauthorized = true;
+}
+
 const Database = require('better-sqlite3');
 const dbPath = process.env.DATABASE_PATH || path.resolve(process.cwd(), 'sqlite.db');
 
@@ -81,6 +146,26 @@ function getSentinelDb() {
     try {
       sentinelDb = new Database(dbPath, { readonly: false, timeout: 5000 });
       sentinelDb.pragma('journal_mode = WAL');
+      sentinelDb.pragma('secure_delete = ON');
+
+      // Enforce strict POSIX file permissions (chmod 600 on DB & Edge Compartment, 700 on backups)
+      try {
+        if (fs.existsSync(dbPath)) fs.chmodSync(dbPath, 0o600);
+        if (fs.existsSync(`${dbPath}-wal`)) fs.chmodSync(`${dbPath}-wal`, 0o600);
+        if (fs.existsSync(`${dbPath}-shm`)) fs.chmodSync(`${dbPath}-shm`, 0o600);
+
+        const edgeDbPath = process.env.EDGE_DATABASE_PATH || path.resolve(process.cwd(), 'edge-devices.db');
+        if (fs.existsSync(edgeDbPath)) fs.chmodSync(edgeDbPath, 0o600);
+        if (fs.existsSync(`${edgeDbPath}-wal`)) fs.chmodSync(`${edgeDbPath}-wal`, 0o600);
+        if (fs.existsSync(`${edgeDbPath}-shm`)) fs.chmodSync(`${edgeDbPath}-shm`, 0o600);
+
+        const backupsDir = path.resolve(process.cwd(), 'backups');
+        if (!fs.existsSync(backupsDir)) {
+          fs.mkdirSync(backupsDir, { recursive: true, mode: 0o700 });
+        } else {
+          fs.chmodSync(backupsDir, 0o700);
+        }
+      } catch {}
     } catch (e) {
       console.error('[DEFENSE] Database connection error in Gateway:', e.message);
     }
@@ -88,11 +173,13 @@ function getSentinelDb() {
   return sentinelDb;
 }
 
-// Attack Signatures (SQLi, XSS, Path Traversal, Command Injection)
-const SQLI_REGEX = /(\b(UNION(\s+ALL)?\s+SELECT|SELECT\s+.+\s+FROM|INSERT\s+INTO.+VALUES|DELETE\s+FROM|DROP\s+(TABLE|DATABASE)|ALTER\s+TABLE|WAITFOR\s+DELAY|SLEEP\s*\(|OR\s+['"]?1['"]?\s*=\s*['"]?1|--|\/\*)\b)/i;
-const XSS_REGEX = /(<\s*script\b|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html|<\s*iframe\b|on(error|load|click|mouseover)\s*=)/i;
+// Intrusion Signatures (Path Traversal, System Command Injection, Canary Tripwires)
+// Note: SQLi and XSS protection is authoritatively enforced via Drizzle ORM parameterized queries
+// and React JSX escaping to eliminate ReDoS overhead and eliminate false positives on clinical notes.
 const TRAVERSAL_REGEX = /(\.\.[\/\\]|\/etc\/(passwd|shadow|hosts)|boot\.ini|win\.ini|%2e%2e[\/\\]|\/proc\/self)/i;
 const RCE_REGEX = /(\||;|`|\$\()\s*(cat|ls|whoami|id|curl|wget|nc|sh|bash|powershell|cmd|rm\s+-rf)/i;
+const APT_C2_REGEX = /(\b(\/activity|\/submit\.php\?id=|\/j\.ad|\/pixel|\/ca|\/a|\/dpixel|\/text\/beacon|cs_beacon|stager_payload|meterpreter|\/dev\/tcp\/\d|socat\s+exec:|nc(\.traditional)?\s+-[el]|bash\s+-i\s+>&|mkfifo\s+\/tmp\/)\b)/i;
+const MEMORY_EXTRACTION_REGEX = /(\/proc\/(self|\d+)\/(mem|maps|environ|kcore)|procdump|gcore|mimikatz|lsass(\.dmp)?|\/etc\/ld\.so\.preload)/i;
 const HONEY_PATHS = ['/.env', '/.git', '/wp-admin', '/wp-login.php', '/phpmyadmin', '/.aws', '/config.json', '/actuator', '/admin_debug_override'];
 
 const gatewayPeerMap = new Map();
@@ -100,6 +187,22 @@ const gatewayPeerMap = new Map();
 function getClientIp(req) {
   // 1. Check if the connection arrived via the front-facing TCP gateway multiplexer
   const peerFromGateway = req.socket && req.socket.remotePort ? gatewayPeerMap.get(req.socket.remotePort) : null;
+  const isDirectLoopback = peerFromGateway === '127.0.0.1' || peerFromGateway === '::1';
+
+  // If the TCP connection to gateway came from a trusted local reverse proxy (loopback), extract original client IP
+  if (isDirectLoopback) {
+    const forwarded = req.headers['x-forwarded-for'];
+    if (forwarded) {
+      const ips = forwarded.split(',').map((s) => s.trim().replace(/^::ffff:/, ''));
+      const externalIp = ips.find((ip) => ip && ip !== '127.0.0.1' && ip !== '::1' && ip !== 'localhost');
+      if (externalIp) return externalIp;
+    }
+    const realIp = (req.headers['x-real-ip'] || '').replace(/^::ffff:/, '').trim();
+    if (realIp && realIp !== '127.0.0.1' && realIp !== '::1' && realIp !== 'localhost') {
+      return realIp;
+    }
+  }
+
   if (peerFromGateway) {
     return peerFromGateway;
   }
@@ -150,35 +253,129 @@ function recordQuarantine(ip, reason) {
   }
 }
 
+function handleAttackerTarpit(req, res, logReason) {
+  // Active Defense: Exhaust attacker worker threads/sockets by trickling bytes slowly
+  try {
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Transfer-Encoding': 'chunked',
+      'X-Defense-Intervention': 'ACTIVE-RESOURCE-EXHAUSTION',
+    });
+
+    let counter = 0;
+    const interval = setInterval(() => {
+      counter++;
+      try {
+        if (res.writableEnded || res.destroyed) {
+          clearInterval(interval);
+          return;
+        }
+        // Emit 8 bytes of pseudo-random entropy every 2 seconds
+        res.write(`0x${Math.random().toString(16).slice(2, 10)}\n`);
+        if (counter >= 15) { // 30 seconds hold time before terminating socket
+          clearInterval(interval);
+          res.end();
+        }
+      } catch {
+        clearInterval(interval);
+      }
+    }, 2000);
+
+    req.on('close', () => clearInterval(interval));
+    req.on('error', () => clearInterval(interval));
+  } catch {
+    try {
+      res.destroy();
+    } catch {}
+  }
+}
+
+function handleInfiniteTarTrap(req, res, logReason) {
+  // Active Deception: Streams repetitive deceptive payload to crash hostile scrapers/parsers
+  try {
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Transfer-Encoding': 'chunked',
+      'X-Defense-Intervention': 'ACTIVE-DECEPTION-TRAP',
+    });
+
+    let sent = 0;
+    res.write('{"status":"ok","nodes":[');
+    const interval = setInterval(() => {
+      try {
+        if (res.writableEnded || res.destroyed) {
+          clearInterval(interval);
+          return;
+        }
+        sent++;
+        res.write(`{"index":${sent},"synthetic_digest":"${Math.random().toString(36).repeat(8)}"},`);
+        if (sent >= 25) { // Stream 25 chunks then close
+          clearInterval(interval);
+          res.write('{"status":"complete"}]}');
+          res.end();
+        }
+      } catch {
+        clearInterval(interval);
+      }
+    }, 1000);
+
+    req.on('close', () => clearInterval(interval));
+    req.on('error', () => clearInterval(interval));
+  } catch {
+    try {
+      res.destroy();
+    } catch {}
+  }
+}
+
 function dispatchSecureRequest(req, res, proto) {
   req.headers['x-forwarded-proto'] = proto;
 
-  // 1. Mandatory State-Secret Response Security Headers
-  res.setHeader('X-Classification', 'STATE-SECRET // TOP-SECRET');
-  res.setHeader('X-Defense-Level', 'MILITARY-STIG-VERIFIED');
+  // 1. Mandatory Healthcare Security & PHI Protection Headers (DISHA, ABDM, HIPAA, ISO 27799)
+  res.setHeader('X-Classification', 'RESTRICTED-HEALTHCARE-PHI // DISHA-ABDM-COMPLIANT');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), vr=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  // Strict-Transport-Security (HSTS) Defense (NIST SP 800-52 / OWASP A02:2021):
+  // Development-only loopback disables HSTS to avoid browser lockouts from dynamic dev certificates.
+  // Production enforces 1-year HSTS on every host, including loopback, to neutralize SSL-stripping (CWE-319).
+  if (process.env.NODE_ENV === 'production' || process.env.ENABLE_HSTS === 'true') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  } else {
+    res.setHeader('Strict-Transport-Security', 'max-age=0');
+  }
   res.removeHeader('X-Powered-By');
-  res.setHeader('Server', 'MedScript-State-Defense-Gateway');
+  res.setHeader('Server', 'MedScript-Healthcare-Gateway');
 
   const clientIp = getClientIp(req);
   const cleanIp = clientIp.replace(/^::ffff:/, '');
 
-  // Strip or sanitize user-supplied IP headers to prevent upstream spoofing in Next.js
+  // Strip or sanitize user-supplied IP headers to prevent upstream spoofing in Next.js (CWE-290)
   req.headers['x-real-ip'] = cleanIp;
   req.headers['x-medscript-verified-ip'] = cleanIp;
+  req.headers['x-medscript-gateway-sig'] = signGatewayIp(cleanIp);
 
-  // 2. Check if IP is currently quarantined
+  // Citadel mode: sever non-loopback access while the appliance is isolated.
   if (cleanIp !== '127.0.0.1' && cleanIp !== '::1' && cleanIp !== 'localhost') {
-    if (checkQuarantine(cleanIp)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Access Denied: Host IP has been quarantined by Military Defense Sentinel', code: 'QUARANTINED' }));
-      return;
-    }
+    try {
+      const citadel = getSentinelDb()
+        ?.prepare('SELECT citadel_active FROM clinic_settings WHERE id = 1')
+        .get();
+      if (citadel?.citadel_active) {
+        handleAttackerTarpit(req, res, 'Citadel isolation active');
+        return;
+      }
+    } catch {}
+  }
+
+  // 2. Check if IP is currently quarantined - Active Tarpit Defense
+  // Loopback sources are contained too; quarantine expires after 24h and can be pardoned by an admin.
+  if (checkQuarantine(cleanIp)) {
+    handleAttackerTarpit(req, res, 'Quarantined IP Attempted Connection');
+    return;
   }
 
   // 3. Inspect URL and query string for intrusion vectors
@@ -188,29 +385,82 @@ function dispatchSecureRequest(req, res, proto) {
     decodedUrl = decodeURIComponent(rawUrl);
   } catch {}
 
-  // Check honeypot / canary traps
+  // Check honeypot / canary traps -> Route to Deceptive Infinite Tar Trap
   for (const honey of HONEY_PATHS) {
     if (decodedUrl.startsWith(honey) || decodedUrl.includes(honey)) {
       if (cleanIp !== '127.0.0.1' && cleanIp !== '::1') {
         recordQuarantine(cleanIp, `Honeypot Trap Tripped: Accessed Canary Path "${honey}"`);
       }
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Forbidden: Canary Trap Triggered', code: 'CANARY_TRIP' }));
+      handleInfiniteTarTrap(req, res, `Canary Path "${honey}"`);
       return;
     }
   }
 
-  // Check attack signatures
-  if (SQLI_REGEX.test(decodedUrl) || XSS_REGEX.test(decodedUrl) || TRAVERSAL_REGEX.test(decodedUrl) || RCE_REGEX.test(decodedUrl)) {
+  // Check path traversal & high-confidence reconnaissance paths -> Immediate Tarpit + Quarantine
+  if (
+    TRAVERSAL_REGEX.test(decodedUrl) ||
+    RCE_REGEX.test(decodedUrl) ||
+    APT_C2_REGEX.test(decodedUrl) ||
+    MEMORY_EXTRACTION_REGEX.test(decodedUrl)
+  ) {
     if (cleanIp !== '127.0.0.1' && cleanIp !== '::1') {
-      recordQuarantine(cleanIp, `Heuristic IDS: Malicious Payload Injection Detected in URL "${decodedUrl.slice(0, 50)}"`);
+      recordQuarantine(cleanIp, `Perimeter IDS: Exploit / Traversal Signature Detected in URL "${decodedUrl.slice(0, 50)}"`);
     }
-    res.writeHead(403, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Forbidden: Malicious Cyber Threat Signature Detected', code: 'THREAT_BLOCKED' }));
+    handleAttackerTarpit(req, res, `Perimeter Exploit Payload`);
     return;
   }
 
-  // 4. Pass clean request to Next.js
+  // 4. LAN TLS Enforcement & HTTPS Upgrade:
+  // Loopback (127.0.0.1 / ::1 / localhost) is permitted plain HTTP to allow local terminal/browser workflows without cert roadblocks.
+  // External LAN clients (e.g. tablet, nurse station over Wi-Fi) MUST use TLS to prevent passive network eavesdropping on PHI.
+  // Exception: Allow Root CA certificate download & onboarding paths over plain HTTP.
+  function redirectToHttpsIfNeeded() {
+    const isSslOnboarding =
+      decodedUrl.startsWith('/api/ssl/download-ca') ||
+      decodedUrl.startsWith('/trust') ||
+      decodedUrl.endsWith('.crt') ||
+      decodedUrl.endsWith('.bat') ||
+      decodedUrl.endsWith('.sh') ||
+      decodedUrl.startsWith('/_next/static');
+    if (isSslOnboarding) return false;
+
+    const fallbackLocalIp =
+      req.socket && req.socket.localAddress
+        ? req.socket.localAddress.replace(/^::ffff:/, '')
+        : 'localhost';
+    const fallbackHost = `${fallbackLocalIp.includes(':') ? 'localhost' : fallbackLocalIp}:${port}`;
+    const rawHost = (req.headers.host || '').trim();
+    const hostOnly = rawHost.replace(/:\d+$/, '').toLowerCase();
+    const isAllowedRedirectHost =
+      /^[a-z0-9.\-:\[\]]+$/i.test(rawHost) &&
+      (hostOnly === 'localhost' ||
+        hostOnly === '127.0.0.1' ||
+        hostOnly === '[::1]' ||
+        hostOnly === fallbackLocalIp.toLowerCase() ||
+        hostOnly.endsWith('.local') ||
+        /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d+/.test(hostOnly));
+    const safeHost = isAllowedRedirectHost ? rawHost : fallbackHost;
+    const safePath = '/' + rawUrl.replace(/^\/+/, '');
+    const targetUrl = `https://${safeHost}${safePath}`;
+    res.writeHead(307, {
+      Location: targetUrl,
+      'Content-Type': 'text/plain',
+      Connection: 'close',
+    });
+    res.end(`Redirecting to secure TLS endpoint: ${targetUrl}`);
+    return true;
+  }
+
+  const isLoopback = cleanIp === '127.0.0.1' || cleanIp === '::1' || cleanIp === 'localhost';
+  const isHttpsEnforced = process.env.DISABLE_HTTPS !== 'true';
+
+  if (proto === 'http' && !isLoopback) {
+    if (redirectToHttpsIfNeeded()) return;
+  } else if (proto === 'http' && isHttpsEnforced) {
+    if (redirectToHttpsIfNeeded()) return;
+  }
+
+  // 5. Pass clean request to Next.js
   handle(req, res);
 }
 
@@ -225,11 +475,29 @@ app
     const httpsServer = https.createServer(httpsOptions, (req, res) => {
       dispatchSecureRequest(req, res, 'https');
     });
+    // Slowloris & Slow HTTP Header Starvation Defense (CWE-400 / DISA STIG)
+    httpsServer.requestTimeout = 15000;
+    httpsServer.headersTimeout = 20000;
+    httpsServer.keepAliveTimeout = 5000;
 
-    // Internal HTTP Server (serves plain HTTP clients directly with zero SSL warnings)
+    // Internal HTTP Server: Directly serves plain HTTP requests (no SSL/HSTS roadblocks)
     const httpServer = http.createServer((req, res) => {
       dispatchSecureRequest(req, res, 'http');
     });
+    httpServer.requestTimeout = 15000;
+    httpServer.headersTimeout = 20000;
+    httpServer.keepAliveTimeout = 5000;
+
+    // WebSocket / HMR Upgrade Handler for Next.js
+    const handleUpgrade = typeof app.getUpgradeHandler === 'function' ? app.getUpgradeHandler() : null;
+    if (handleUpgrade) {
+      httpServer.on('upgrade', (req, socket, head) => {
+        handleUpgrade(req, socket, head);
+      });
+      httpsServer.on('upgrade', (req, socket, head) => {
+        handleUpgrade(req, socket, head);
+      });
+    }
 
     // Bind internal listeners to random loopback ports
     httpsServer.listen(0, '127.0.0.1', () => {
@@ -241,6 +509,15 @@ app
         // Front-Facing TCP Multiplexer Gateway on configured port
         const gateway = net.createServer((socket) => {
           const peerAddress = (socket.remoteAddress || '127.0.0.1').replace(/^::ffff:/, '');
+
+          // Slowloris & Idle Socket Starvation Defense (CWE-400):
+          // Enforce a strict 20s handshake / data timeout on inbound TCP sockets
+          socket.setTimeout(20000);
+          socket.on('timeout', () => {
+            try {
+              socket.destroy();
+            } catch {}
+          });
 
           socket.once('data', (chunk) => {
             socket.pause();
@@ -277,7 +554,9 @@ app
           });
         });
 
-        gateway.listen(port, hostname, () => {
+        const bindHost = (!process.env.HOSTNAME || hostname === '0.0.0.0') ? '::' : hostname;
+
+        const onListening = () => {
           const ifaces = os.networkInterfaces();
           const lanIps = [];
           for (const name of Object.keys(ifaces)) {
@@ -290,16 +569,33 @@ app
 
           console.log('');
           console.log('=================================================================');
-          console.log('         MEDSCRIPT OPD - SECURE HTTPS SERVER ACTIVE             ');
+          console.log('       MEDSCRIPT OPD - SOVEREIGN HTTPS-ONLY GATEWAY ACTIVE       ');
           console.log('=================================================================');
-          console.log(` • Secure Consultation Desk:  https://localhost:${port}`);
+          console.log(` • Secure TLS Endpoint:       https://localhost:${port}`);
           lanIps.forEach((ip) => {
-            console.log(` • Multi-Device / Tablet LAN:  https://${ip}:${port}`);
+            console.log(` • Multi-Device / Tablet LAN: https://${ip}:${port}`);
           });
-          console.log(' • Smart Protocol Switcher:   Plain http:// calls auto-redirect to https://');
+          console.log(' • Protocol Security:         HTTPS ONLY (Plain HTTP strictly disabled)');
+          console.log(` • Trust SSL Onboarding Guide: https://localhost:${port}/trust`);
+          console.log(` • Download Root CA (.crt):   https://localhost:${port}/api/ssl/download-ca`);
           console.log('=================================================================');
           console.log('');
+        };
+
+        gateway.once('error', (err) => {
+          if ((err.code === 'EAFNOSUPPORT' || err.code === 'EINVAL')) {
+            console.warn('[HTTPS] IPv6 dual-stack not supported, falling back to 0.0.0.0');
+            gateway.listen(port, '0.0.0.0', onListening);
+          } else {
+            console.error('[HTTPS] Gateway listen error:', err);
+          }
         });
+
+        try {
+          gateway.listen({ port, host: bindHost, ipv6Only: false }, onListening);
+        } catch {
+          gateway.listen(port, '0.0.0.0', onListening);
+        }
 
         // Graceful termination
         const shutdown = () => {

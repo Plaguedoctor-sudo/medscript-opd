@@ -30,6 +30,8 @@ export const patientsRelations = relations(patients, ({ many }) => ({
   consents: many(clinicalConsents),
   documents: many(patientDocuments),
   certificates: many(medicalCertificates),
+  ecgRecords: many(ecgRecords),
+  xrayRecords: many(xrayRecords),
 }));
 
 export const prescriptions = sqliteTable("prescriptions", {
@@ -94,16 +96,17 @@ export const clinicSettings = sqliteTable("clinic_settings", {
   autoLockMinutes: integer("auto_lock_minutes").default(15),
   mfaEnabled: integer("mfa_enabled", { mode: "boolean" }).$defaultFn(() => false),
   mfaSecret: text("mfa_secret"), // Base32 RFC 6238 TOTP Secret
-  mfaBackupCodes: text("mfa_backup_codes"), // JSON array of SHA-256 hashed single-use recovery codes
+  mfaBackupCodes: text("mfa_backup_codes"), // JSON array of scrypt-hashed single-use recovery codes
   pinUpdatedAt: integer("pin_updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
   rotationDays: integer("rotation_days").default(90), // 60 or 90 days mandatory password rotation
-  minPinLength: integer("min_pin_length").default(4), // Minimum length requirement (4-12)
+  minPinLength: integer("min_pin_length").default(6), // Minimum length requirement (6-12)
   enforceComplexity: integer("enforce_complexity", { mode: "boolean" }).$defaultFn(() => false),
   sessionSecret: text("session_secret"), // Cryptographically generated dynamic session secret
   lockdownActive: integer("lockdown_active", { mode: "boolean" }).$defaultFn(() => false),
   lockdownReason: text("lockdown_reason"),
   lockdownTriggeredAt: integer("lockdown_triggered_at", { mode: "timestamp" }),
   deceptionModeActive: integer("deception_mode_active", { mode: "boolean" }).$defaultFn(() => false),
+  deceptionExpiresAt: integer("deception_expires_at"),
   sessionRevokedBefore: integer("session_revoked_before", { mode: "timestamp" }),
   // Google Drive Cloud Backup
   gdriveBackupEnabled: integer("gdrive_backup_enabled", { mode: "boolean" }).$defaultFn(() => false),
@@ -179,6 +182,7 @@ export const securityAlerts = sqliteTable("security_alerts", {
   description: text("description").notNull(),
   ipAddress: text("ip_address"),
   metadata: text("metadata"), // JSON string with incident metrics (e.g. export count, attempted action)
+  dedupKey: text("dedup_key"),
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
   acknowledgedAt: integer("acknowledged_at", { mode: "timestamp" }),
   acknowledgedBy: text("acknowledged_by"),
@@ -227,6 +231,21 @@ export const breakGlassLimits = sqliteTable("break_glass_limits", {
   ip: text("ip").primaryKey(),
   uses: integer("uses").notNull().default(0),
   firstUse: integer("first_use").notNull(),
+});
+
+// Per-token session records enabling individual revocation (P0-C).
+// Every issued session token is persisted here so it can be revoked
+// without invalidating every other active session for the same user.
+export const sessions = sqliteTable("sessions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  tokenHash: text("token_hash").notNull().unique(),
+  userId: integer("user_id"),
+  userRole: text("user_role").notNull(),
+  ipAddress: text("ip_address"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  revokedAt: integer("revoked_at", { mode: "timestamp" }),
+  lastUsedAt: integer("last_used_at", { mode: "timestamp" }),
 });
 
 export const ipdAdmissions = sqliteTable("ipd_admissions", {
@@ -341,6 +360,9 @@ export const staffUsers = sqliteTable("staff_users", {
   qualifications: text("qualifications"), // e.g. "MBBS, MD", "B.Sc Nursing", "DMLT"
   regNumber: text("reg_number"), // License / Council Reg No.
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  mfaEnabled: integer("mfa_enabled", { mode: "boolean" }).$defaultFn(() => false),
+  mfaSecret: text("mfa_secret"), // Per-user encrypted TOTP Secret
+  mfaBackupCodes: text("mfa_backup_codes"), // Per-user JSON array of scrypt-hashed recovery codes
   lastLoginAt: integer("last_login_at", { mode: "timestamp" }),
   passwordUpdatedAt: integer("password_updated_at", { mode: "timestamp" }),
   sessionsRevokedBefore: integer("sessions_revoked_before", { mode: "timestamp" }),
@@ -351,6 +373,7 @@ export const staffUsers = sqliteTable("staff_users", {
 export const pharmacyInventory = sqliteTable("pharmacy_inventory", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   medicineName: text("medicine_name").notNull(),
+  genericName: text("generic_name"),
   brandName: text("brand_name"),
   category: text("category").notNull().default("Tablet"), // Tablet, Capsule, Syrup, Injection, IV Fluid, Ointment, Surgical Consumable
   batchNo: text("batch_no").notNull(),
@@ -362,6 +385,12 @@ export const pharmacyInventory = sqliteTable("pharmacy_inventory", {
   sellingPrice: real("selling_price").notNull().default(0),
   rackLocation: text("rack_location"), // e.g. "Rack A-2"
   supplierName: text("supplier_name"),
+  barcode: text("barcode"),
+  hsnCode: text("hsn_code").default("3004"),
+  scheduleType: text("schedule_type").default("OTC"),
+  dualApprovedBy: text("dual_approved_by"),
+  dualApprovedAt: integer("dual_approved_at", { mode: "timestamp" }),
+  approvalStatus: text("approval_status").default("APPROVED"), // 'APPROVED' | 'PENDING_APPROVAL'
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
@@ -431,6 +460,13 @@ export const emarRecords = sqliteTable("emar_records", {
   nurseName: text("nurse_name"),
   prescribedBy: text("prescribed_by"),
   notes: text("notes"),
+  coSignerNurseId: integer("co_signer_nurse_id"),
+  coSignerNurseName: text("co_signer_nurse_name"),
+  wastedQuantity: real("wasted_quantity").default(0),
+  wasteWitnessNurseId: integer("waste_witness_nurse_id"),
+  wasteWitnessNurseName: text("waste_witness_nurse_name"),
+  isControlledSubstance: integer("is_controlled_substance", { mode: "boolean" }).default(false),
+  dualWitnessVerifiedAt: integer("dual_witness_verified_at", { mode: "timestamp" }),
   digitalSealHash: text("digital_seal_hash"),
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
@@ -583,14 +619,24 @@ export const medicalCertificates = sqliteTable("medical_certificates", {
   doctorId: integer("doctor_id"),
   doctorName: text("doctor_name").notNull(),
   doctorRegNo: text("doctor_reg_no"),
-  type: text("type").notNull().default("FITNESS"), // 'FITNESS' | 'LEAVE' | 'REFERRAL'
+  type: text("type").notNull().default("UNDER_TREATMENT"), // 'UNDER_TREATMENT' | 'FITNESS' | 'LEAVE' | 'REFERRAL' | 'DISABILITY' | 'VACCINATION' | 'CAUSE_OF_DEATH' | 'BIRTH' | 'CONFINEMENT' | 'TRAVEL_FITNESS' | 'EXEMPTION' | 'MENTAL_FITNESS' | 'INJURY_REPORT' | 'AGE_ESTIMATION'
   diagnosis: text("diagnosis"),
   startDate: text("start_date"),
   endDate: text("end_date"),
   restDays: integer("rest_days"),
   referralHospital: text("referral_hospital"),
   referralSpecialist: text("referral_specialist"),
+  treatmentDetails: text("treatment_details"),
+  identificationMarks: text("identification_marks"),
+  purpose: text("purpose"),
+  fitnessStatus: text("fitness_status"),
+  vaccineDetails: text("vaccine_details"),
+  disabilityPercentage: integer("disability_percentage"),
+  causeOfDeathPrimary: text("cause_of_death_primary"),
+  causeOfDeathSecondary: text("cause_of_death_secondary"),
+  dateTimeOfEvent: text("date_time_of_event"),
   remarks: text("remarks"),
+  extraData: text("extra_data"),
   digitalSealHash: text("digital_seal_hash"),
   issuedAt: integer("issued_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
@@ -1201,6 +1247,16 @@ export const hospitalBeds = sqliteTable("hospital_beds", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
 
+export const bed_logs = sqliteTable("bed_logs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  bedId: integer("bed_id").notNull().references(() => hospitalBeds.id),
+  previousStatus: text("previous_status"),
+  newStatus: text("new_status").notNull(),
+  changedBy: text("changed_by").notNull(),
+  reason: text("reason"),
+  timestamp: integer("timestamp", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
 // ==========================================
 // OT Suite WHO Surgical Safety & PAC
 // ==========================================
@@ -1325,5 +1381,259 @@ export const specialistReferralLetters = sqliteTable("specialist_referral_letter
   digitalSeal: text("digital_seal").notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });
+
+// ==========================================
+// Official Hospital Material, Drug, IV & Surgical Requirement Indents
+// ==========================================
+
+export const hospitalMaterialRequisitions = sqliteTable("hospital_material_requisitions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  indentNo: text("indent_no").notNull().unique(), // e.g. "REQ-2026-1048"
+  title: text("title").notNull(),
+  recipientType: text("recipient_type").notNull().default("PHARMACY_AGENCY"), // 'PHARMACY_AGENCY' | 'BULK_SELLER' | 'HOSPITAL_SUPPLY' | 'MANUFACTURER' | 'OTHER'
+  recipientName: text("recipient_name").notNull(),
+  recipientContact: text("recipient_contact"),
+  recipientAddress: text("recipient_address"),
+  category: text("category").notNull().default("ALL"), // 'ALL' | 'DRUGS' | 'IV_FLUIDS' | 'SURGICAL_MATERIALS' | 'MIXED'
+  priority: text("priority").notNull().default("ROUTINE"), // 'ROUTINE' | 'URGENT' | 'CRITICAL_EMERGENCY'
+  department: text("department").notNull().default("CENTRAL_PHARMACY"), // 'CENTRAL_PHARMACY' | 'OPERATION_THEATRE' | 'ICU_EMERGENCY' | 'IPD_WARD' | 'OPD' | 'GENERAL_STORE'
+  itemsJson: text("items_json").notNull(), // JSON string of RequisitionMaterialItem[]
+  totalEstimatedAmount: real("total_estimated_amount").notNull().default(0),
+  requiredByDate: text("required_by_date"), // YYYY-MM-DD
+  status: text("status").notNull().default("DRAFT"), // 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'ISSUED' | 'SENT_TO_SELLER' | 'PARTIALLY_RECEIVED' | 'FULFILLED' | 'CANCELLED'
+  notesAndTerms: text("notes_and_terms"),
+  digitalSealHash: text("digital_seal_hash"),
+  requestedByName: text("requested_by_name").notNull(),
+  requestedByRole: text("requested_by_role").notNull(),
+  approvedByName: text("approved_by_name"),
+  approvedAt: integer("approved_at", { mode: "timestamp" }),
+  issuedAt: integer("issued_at", { mode: "timestamp" }),
+  receivedDate: text("received_date"), // YYYY-MM-DD
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+// ==========================================
+// Hospital Cash & Account Expense Vouchers
+// ==========================================
+
+export const hospitalCashExpenses = sqliteTable("hospital_cash_expenses", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  voucherNo: text("voucher_no").notNull().unique(), // e.g. "EXP-2026-1001"
+  expenseDate: text("expense_date").notNull(), // YYYY-MM-DD
+  category: text("category").notNull(), // 'VENDOR_PAYMENT' | 'MEDICAL_GAS_OXYGEN' | 'EQUIPMENT_REPAIR' | 'HOUSEKEEPING' | 'STAFF_PETTY_CASH' | 'PATIENT_REFUND' | 'OTHER'
+  description: text("description").notNull(),
+  amount: real("amount").notNull(),
+  paymentMethod: text("payment_method").notNull().default("Cash"), // 'Cash' | 'UPI' | 'Bank Transfer'
+  paidTo: text("paid_to").notNull(),
+  approvedBy: text("approved_by").notNull(),
+  receiptRef: text("receipt_ref"),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+// ==========================================
+// Daily Operations, Flow & Financial Audit Daybook Closures
+// ==========================================
+
+export const hospitalDaybookClosures = sqliteTable("hospital_daybook_closures", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  closureDate: text("closure_date").notNull().unique(), // YYYY-MM-DD
+  openingCash: real("opening_cash").notNull().default(0),
+  cashInflow: real("cash_inflow").notNull().default(0),
+  upiInflow: real("upi_inflow").notNull().default(0),
+  cardInflow: real("card_inflow").notNull().default(0),
+  totalRevenue: real("total_revenue").notNull().default(0),
+  totalCogs: real("total_cogs").notNull().default(0),
+  grossTradingGain: real("gross_trading_gain").notNull().default(0),
+  expiredLoss: real("expired_loss").notNull().default(0),
+  damagedLoss: real("damaged_loss").notNull().default(0),
+  totalExpenses: real("total_expenses").notNull().default(0),
+  netDayGain: real("net_day_gain").notNull().default(0),
+  expectedClosingCash: real("expected_closing_cash").notNull().default(0),
+  actualCashCounted: real("actual_cash_counted").notNull().default(0),
+  cashVariance: real("cash_variance").notNull().default(0),
+  itemsInwardedCount: integer("items_inwarded_count").notNull().default(0),
+  itemsDispatchedCount: integer("items_dispatched_count").notNull().default(0),
+  itemsConsumedCount: integer("items_consumed_count").notNull().default(0),
+  itemsWastedCount: integer("items_wasted_count").notNull().default(0),
+  closureStatus: text("closure_status").notNull().default("VERIFIED_CLOSED"),
+  digitalSealHash: text("digital_seal_hash").notNull(),
+  auditedByName: text("audited_by_name").notNull(),
+  auditedByRole: text("audited_by_role").notNull(),
+  notes: text("notes"),
+  closedAt: integer("closed_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+// ==========================================
+// State-Level Enclave Records (SCI / Dignitary Protection)
+// ==========================================
+
+export const stateEnclaveRecords = sqliteTable("state_enclave_records", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  patientId: integer("patient_id")
+    .notNull()
+    .unique()
+    .references(() => patients.id),
+  classification: text("classification").notNull().default("TOP_SECRET"), // 'SECRET' | 'TOP_SECRET'
+  compartmentTag: text("compartment_tag").notNull().default("SCI-ALPHA-STATE-VIP"),
+  aliasCode: text("alias_code").notNull().unique(), // e.g. "ASSET-SOVEREIGN-01"
+  encryptedIdentity: text("encrypted_identity").notNull(), // AES-256-GCM encrypted real name, diplomatic title, VIP notes
+  iv: text("iv").notNull(),
+  authTag: text("auth_tag").notNull(),
+  assignedWard: text("assigned_ward").notNull().default("ICU-Sovereign-Enclave"),
+  assignedBed: text("assigned_bed").notNull().default("Bed-VIP-01"),
+  attendingCmoId: integer("attending_cmo_id").notNull(),
+  attendingCmoName: text("attending_cmo_name").notNull(),
+  securityOfficerName: text("security_officer_name"),
+  deviceLockdownActive: integer("device_lockdown_active", { mode: "boolean" }).$defaultFn(() => true),
+  cctvBlackoutActive: integer("cctv_blackout_active", { mode: "boolean" }).$defaultFn(() => true),
+  tpiMandatoryForMeds: integer("tpi_mandatory_for_meds", { mode: "boolean" }).$defaultFn(() => true),
+  status: text("status").notNull().default("ACTIVE"), // 'ACTIVE' | 'DISCHARGED' | 'TRANSFERRED'
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+export const stateEnclaveRecordsRelations = relations(stateEnclaveRecords, ({ one }) => ({
+  patient: one(patients, {
+    fields: [stateEnclaveRecords.patientId],
+    references: [patients.id],
+  }),
+}));
+
+// ==========================================
+// 12-Lead Electrocardiogram (ECG) Diagnostic Records
+// ==========================================
+
+export const ecgRecords = sqliteTable("ecg_records", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  recordNo: text("record_no").notNull().unique(), // e.g. "ECG-20261021-01"
+  patientId: integer("patient_id")
+    .notNull()
+    .references(() => patients.id),
+  prescriptionId: integer("prescription_id").references(() => prescriptions.id),
+  ipdAdmissionId: integer("ipd_admission_id").references(() => ipdAdmissions.id),
+  testDate: integer("test_date", { mode: "timestamp" }).notNull(),
+  clinicalIndication: text("clinical_indication").notNull(),
+  heartRate: integer("heart_rate").notNull(), // BPM
+  rhythm: text("rhythm").notNull(), // e.g. "Normal Sinus Rhythm", "Sinus Tachycardia", "Atrial Fibrillation"
+  rhythmRegularity: text("rhythm_regularity").notNull().default("REGULAR"), // 'REGULAR' | 'IRREGULAR' | 'REGULARLY_IRREGULAR'
+  prInterval: integer("pr_interval"), // ms (120 - 200 ms)
+  qrsDuration: integer("qrs_duration"), // ms (80 - 120 ms)
+  qtInterval: integer("qt_interval"), // ms
+  qtcInterval: integer("qtc_interval"), // ms (Bazett/Fridericia calculated)
+  pAxis: text("p_axis").default("+60°"),
+  qrsAxis: text("qrs_axis").default("Normal"), // 'Normal' | 'LAD' | 'RAD' | 'Extreme'
+  tAxis: text("t_axis").default("+45°"),
+  stSegment: text("st_segment").default("Normal"), // 'Normal' | 'ST Elevation' | 'ST Depression' | 'Non-specific ST-T changes'
+  stTerritory: text("st_territory"), // 'Anterior (V1-V4)' | 'Inferior (II, III, aVF)' | 'Lateral (I, aVL, V5-V6)' | 'Posterior' | 'Diffuse'
+  tWave: text("t_wave").default("Normal"), // 'Normal' | 'Inverted' | 'Peaked/Hyperacute' | 'Biphasic' | 'Flattened'
+  conduction: text("conduction").default("Normal"), // 'Normal' | 'LBBB' | 'RBBB' | '1st Degree AV Block' | 'Mobitz I' | 'Mobitz II' | '3rd Degree AV Block' | 'WPW'
+  hypertrophy: text("hypertrophy").default("None"), // 'None' | 'LVH (Sokolow-Lyon)' | 'LVH (Cornell)' | 'RVH' | 'Biatrial Enlargement'
+  interpretation: text("interpretation").notNull(),
+  urgentFinding: integer("urgent_finding", { mode: "boolean" }).notNull().default(false),
+  urgentNotes: text("urgent_notes"),
+  tracingImage: text("tracing_image"), // Base64 data URL or null
+  technicianName: text("technician_name"),
+  reportingDoctor: text("reporting_doctor").notNull(),
+  doctorRegNo: text("doctor_reg_no"),
+  status: text("status").notNull().default("COMPLETED"), // 'PENDING' | 'PRELIMINARY' | 'VERIFIED' | 'COMPLETED'
+  digitalSeal: text("digital_seal").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+export const ecgRecordsRelations = relations(ecgRecords, ({ one }) => ({
+  patient: one(patients, {
+    fields: [ecgRecords.patientId],
+    references: [patients.id],
+  }),
+  prescription: one(prescriptions, {
+    fields: [ecgRecords.prescriptionId],
+    references: [prescriptions.id],
+  }),
+  admission: one(ipdAdmissions, {
+    fields: [ecgRecords.ipdAdmissionId],
+    references: [ipdAdmissions.id],
+  }),
+}));
+
+// ==========================================
+// Digital Radiography & X-Ray Examination Records
+// ==========================================
+
+export const xrayRecords = sqliteTable("xray_records", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  studyNo: text("study_no").notNull().unique(), // e.g. "XRAY-20261021-01"
+  patientId: integer("patient_id")
+    .notNull()
+    .references(() => patients.id),
+  prescriptionId: integer("prescription_id").references(() => prescriptions.id),
+  ipdAdmissionId: integer("ipd_admission_id").references(() => ipdAdmissions.id),
+  studyDate: integer("study_date", { mode: "timestamp" }).notNull(),
+  anatomicalRegion: text("anatomical_region").notNull(), // 'Chest' | 'Abdomen (KUB)' | 'Cervical Spine' | 'Lumbar Spine' | 'Pelvis' | 'Knee' | 'Shoulder' | 'Skull/PNS' | 'Extremity'
+  viewPosition: text("view_position").notNull(), // 'PA' | 'AP' | 'Lateral' | 'Oblique' | 'Axial' | 'Erect' | 'Decubitus'
+  clinicalIndication: text("clinical_indication").notNull(),
+  findings: text("findings").notNull(), // Structured radiological findings
+  ctrRatio: text("ctr_ratio"), // e.g. "46% (Normal < 50%)"
+  impression: text("impression").notNull(),
+  recommendations: text("recommendations"),
+  urgentFinding: integer("urgent_finding", { mode: "boolean" }).notNull().default(false),
+  urgentNotes: text("urgent_notes"),
+  xrayImage: text("xray_image"), // Base64 data URL or null
+  radiographerName: text("radiographer_name"),
+  reportingDoctor: text("reporting_doctor").notNull(),
+  doctorRegNo: text("doctor_reg_no"),
+  status: text("status").notNull().default("COMPLETED"), // 'PENDING' | 'PRELIMINARY' | 'VERIFIED' | 'COMPLETED'
+  digitalSeal: text("digital_seal").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
+});
+
+export const xrayRecordsRelations = relations(xrayRecords, ({ one }) => ({
+  patient: one(patients, {
+    fields: [xrayRecords.patientId],
+    references: [patients.id],
+  }),
+  prescription: one(prescriptions, {
+    fields: [xrayRecords.prescriptionId],
+    references: [prescriptions.id],
+  }),
+  admission: one(ipdAdmissions, {
+    fields: [xrayRecords.ipdAdmissionId],
+    references: [ipdAdmissions.id],
+  }),
+}));
+
+export const systemComponents = sqliteTable("system_components", {
+  id: text("id").primaryKey(), // package ID e.g. 'medscript-core'
+  name: text("name").notNull(),
+  packageName: text("package_name").notNull(),
+  category: text("category").notNull(), // CORE, DATABASE, SECURITY, CLINICAL, HARDWARE, RUNTIME, UI
+  installedVersion: text("installed_version").notNull(),
+  availableVersion: text("available_version").notNull(),
+  status: text("status").notNull().default("UP_TO_DATE"), // UP_TO_DATE, UPDATE_AVAILABLE, SECURITY_PATCH, CRITICAL_UPDATE
+  description: text("description").notNull(),
+  changelog: text("changelog"), // JSON array of changelog strings
+  maintainer: text("maintainer").notNull(),
+  sizeBytes: integer("size_bytes").notNull().default(0),
+  lastCheckedAt: integer("last_checked_at", { mode: "timestamp" }).notNull(),
+  lastUpgradedAt: integer("last_upgraded_at", { mode: "timestamp" }),
+  integrityHash: text("integrity_hash").notNull(),
+  requiresRestart: integer("requires_restart", { mode: "boolean" }).notNull().default(false),
+});
+
+export const systemUpgradeLogs = sqliteTable("system_upgrade_logs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  timestamp: integer("timestamp", { mode: "timestamp" }).notNull(),
+  componentId: text("component_id").notNull(),
+  fromVersion: text("from_version").notNull(),
+  toVersion: text("to_version").notNull(),
+  performedBy: text("performed_by").notNull(),
+  backupPath: text("backup_path"),
+  status: text("status").notNull(), // SUCCESS, FAILED, ROLLBACK
+  logOutput: text("log_output"),
+});
+
+
+
 
 

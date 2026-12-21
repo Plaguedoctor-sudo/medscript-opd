@@ -5,7 +5,15 @@ import { patients, appointments, clinicSettings } from '@/db/schema';
 import { eq, like, desc, and } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { logAuditEvent } from '@/lib/audit';
-import { getClientIp, checkKioskLookupRateLimit, recordKioskLookupAttempt } from '@/lib/rate-limiter';
+import { decryptPhi, encryptPhiV2 } from '@/lib/crypto-storage';
+import { maskPhoneNumber } from '@/lib/phi-sanitizer';
+import {
+  getClientIp,
+  checkKioskLookupRateLimit,
+  recordKioskLookupAttempt,
+  checkKioskCheckinRateLimit,
+  recordKioskCheckinAttempt,
+} from '@/lib/rate-limiter';
 
 export interface SelfCheckinInput {
   patientId?: number;
@@ -43,7 +51,8 @@ function maskPatientName(name: string): string {
 
 /**
  * Look up returning patient by 10-digit phone number.
- * Demographics are masked to prevent unauthenticated demographic harvesting (MITRE T1087 / CWE-359).
+ * Demographics are strictly masked to prevent unauthenticated demographic harvesting (MITRE T1087 / CWE-359).
+ * Age, gender, and full phone number are redacted prior to check-in confirmation.
  */
 export async function lookupReturningPatientAction(rawPhone: string): Promise<{
   found: boolean;
@@ -51,8 +60,8 @@ export async function lookupReturningPatientAction(rawPhone: string): Promise<{
   patient?: {
     id: number;
     name: string;
-    age: number;
-    gender: string;
+    age: number | null;
+    gender: string | null;
     phone: string | null;
     regNo: string | null;
     allergies: string | null;
@@ -75,7 +84,7 @@ export async function lookupReturningPatientAction(rawPhone: string): Promise<{
   const last10 = clean.slice(-10);
 
   try {
-    const row = sqlite
+    let row = sqlite
       .prepare(`
         SELECT id, name, age, gender, phone, reg_no as regNo, allergies, blood_group as bloodGroup
         FROM patients
@@ -85,16 +94,45 @@ export async function lookupReturningPatientAction(rawPhone: string): Promise<{
       `)
       .get(`%${last10}`) as any;
 
+    // Support encrypted phone numbers at rest (SEC-03)
+    if (!row) {
+      const encRows = sqlite
+        .prepare(`
+          SELECT id, name, age, gender, phone, reg_no as regNo, allergies, blood_group as bloodGroup
+          FROM patients
+          WHERE phone LIKE 'enc:%'
+          ORDER BY id DESC
+          LIMIT 100
+        `)
+        .all() as any[];
+
+      for (const r of encRows) {
+        if (r.phone) {
+          try {
+            const dec = decryptPhi(r.phone);
+            if (dec && dec.replace(/\D/g, '').endsWith(last10)) {
+              row = r;
+              break;
+            }
+          } catch {}
+        }
+      }
+    }
+
     if (row) {
+      // Redact sensitive demographics (age, gender, clinical details) and mask phone/regNo (CWE-200 / CWE-359)
+      const maskedPhone = row.phone ? maskPhoneNumber(row.phone.startsWith('enc:') ? decryptPhi(row.phone) : row.phone) : null;
+      const maskedRegNo = row.regNo ? row.regNo.replace(/^(PAT-)?(\w{1,3})(\w+)(\w{2})$/, '$1$2***$4') : null;
+
       return {
         found: true,
         patient: {
           id: row.id,
           name: maskPatientName(row.name),
-          age: row.age,
-          gender: row.gender,
-          phone: row.phone,
-          regNo: row.regNo,
+          age: null, // Redacted for public waiting-room kiosk
+          gender: null, // Redacted for public waiting-room kiosk
+          phone: maskedPhone,
+          regNo: maskedRegNo,
           allergies: null, // Redacted for pre-checkin public kiosk display to prevent PHI exposure
           bloodGroup: null, // Redacted for pre-checkin public kiosk display
         },
@@ -111,6 +149,16 @@ export async function lookupReturningPatientAction(rawPhone: string): Promise<{
  * Register or check-in patient and issue today's OPD token
  */
 export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfCheckinResult> {
+  const clientIp = await getClientIp();
+  const rateLimit = checkKioskCheckinRateLimit(clientIp);
+  if (!rateLimit.allowed) {
+    return {
+      success: false,
+      error: `Too many check-in attempts from this terminal. Please wait ${rateLimit.retryAfterSeconds} seconds or speak to the registration desk.`,
+    };
+  }
+  recordKioskCheckinAttempt(clientIp);
+
   try {
     const cleanPhone = (data.phone || '').replace(/\D/g, '').slice(-10);
     if (!cleanPhone || cleanPhone.length < 10) {
@@ -130,6 +178,17 @@ export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfChe
       // Returning patient
       const pat = await db.query.patients.findFirst({ where: eq(patients.id, patientId) });
       if (pat) {
+        // Enforce phone matching to prevent IDOR demographic harvesting (CWE-284 / CWE-359)
+        let patPhone = pat.phone || '';
+        if (patPhone.startsWith('enc:')) {
+          try {
+            patPhone = decryptPhi(patPhone);
+          } catch {}
+        }
+        const patClean = patPhone.replace(/\D/g, '').slice(-10);
+        if (patClean && patClean !== cleanPhone) {
+          return { success: false, error: 'Verification failed: Provided mobile number does not match registered patient record.' };
+        }
         patientName = pat.name;
         regNo = pat.regNo || `PAT-${pat.id}`;
       } else {
@@ -159,7 +218,7 @@ export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfChe
           name: patientName.slice(0, 100),
           age,
           gender,
-          phone: cleanPhone,
+          phone: encryptPhiV2(cleanPhone),
           regNo,
           allergies: data.allergies?.trim().slice(0, 200) || null,
           bloodGroup: data.bloodGroup?.trim().slice(0, 10) || null,
@@ -214,6 +273,10 @@ export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfChe
       `)
       .get(todayDate) as { cnt: number };
 
+    // Allocate assigned doctor if available in staff_users
+    const docUser = sqlite.prepare("SELECT id FROM staff_users WHERE role = 'doctor' LIMIT 1").get() as { id: number } | undefined;
+    const assignedDoctorId = docUser?.id || null;
+
     // Insert into appointments
     sqlite
       .prepare(`
@@ -227,7 +290,7 @@ export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfChe
         todayDate,
         'Walk-in / Kiosk',
         patientId,
-        settings?.id || 1,
+        assignedDoctorId,
         doctorName,
         'OPD_CONSULTATION',
         data.chiefComplaint?.trim().slice(0, 300) || 'Walk-in Consultation',
@@ -242,8 +305,12 @@ export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfChe
       status: 'SUCCESS',
     });
 
-    revalidatePath('/appointments');
-    revalidatePath('/appointments/queue');
+    try {
+      revalidatePath('/appointments');
+      revalidatePath('/appointments/queue');
+    } catch {
+      // Ignore in non-request / test environments
+    }
 
     return {
       success: true,

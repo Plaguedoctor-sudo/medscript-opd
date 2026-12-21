@@ -81,4 +81,3 @@ export async function runSecurityDrillAction(
   revalidatePath('/settings');
   return result;
 }
-

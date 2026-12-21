@@ -108,6 +108,9 @@ export function parseRtspStreamUrl(url: string): {
   }
 }
 
+let activeRtspProbes = 0;
+const MAX_CONCURRENT_RTSP_PROBES = 2;
+
 /**
  * Probes TCP connectivity to an RTSP camera stream endpoint.
  */
@@ -137,6 +140,55 @@ export async function probeRtspStream(streamUrl: string, timeoutMs = 3000): Prom
     };
   }
 
+  // Concurrency Guard (CWE-400 Resource Exhaustion Prevention):
+  // Limit concurrent live socket probes to protect hospital network stack and appliance CPU
+  if (activeRtspProbes >= MAX_CONCURRENT_RTSP_PROBES) {
+    return {
+      valid: false,
+      reachable: false,
+      scheme: parsed.scheme,
+      host: parsed.host,
+      port: parsed.port,
+      sanitizedUrl: parsed.sanitized,
+      error: 'CCTV streaming probe capacity busy. Maximum concurrent probes active; please retry momentarily.',
+    };
+  }
+
+  // SSRF & Port Scanning Protection: Restrict probing to camera media ports & block loopback/cloud metadata
+  const allowedPorts = [554, 322, 8554, 80, 443, 8080];
+  if (!allowedPorts.includes(parsed.port)) {
+    return {
+      valid: false,
+      reachable: false,
+      scheme: parsed.scheme,
+      host: parsed.host,
+      port: parsed.port,
+      sanitizedUrl: parsed.sanitized,
+      error: `Port ${parsed.port} is blocked. Only designated RTSP/HTTP camera streaming ports (${allowedPorts.join(', ')}) are permitted.`,
+    };
+  }
+
+  const normalizedHost = parsed.host.toLowerCase();
+  if (
+    normalizedHost === 'localhost' ||
+    normalizedHost === '127.0.0.1' ||
+    normalizedHost === '::1' ||
+    normalizedHost === '0.0.0.0' ||
+    normalizedHost.startsWith('127.') ||
+    normalizedHost === '169.254.169.254'
+  ) {
+    return {
+      valid: false,
+      reachable: false,
+      scheme: parsed.scheme,
+      host: parsed.host,
+      port: parsed.port,
+      sanitizedUrl: parsed.sanitized,
+      error: 'Loopback and link-local addresses cannot be targeted for remote camera probing (SSRF defense).',
+    };
+  }
+
+  activeRtspProbes++;
   const start = Date.now();
 
   return new Promise<RtspStreamProbeResult>((resolve) => {
@@ -144,6 +196,10 @@ export async function probeRtspStream(streamUrl: string, timeoutMs = 3000): Prom
     let isResolved = false;
 
     const cleanup = () => {
+      if (!isResolved) {
+        isResolved = true;
+        activeRtspProbes = Math.max(0, activeRtspProbes - 1);
+      }
       socket.removeAllListeners();
       socket.destroy();
     };
@@ -151,8 +207,6 @@ export async function probeRtspStream(streamUrl: string, timeoutMs = 3000): Prom
     socket.setTimeout(timeoutMs);
 
     socket.on('connect', () => {
-      if (isResolved) return;
-      isResolved = true;
       const latencyMs = Date.now() - start;
       cleanup();
       resolve({
@@ -167,8 +221,6 @@ export async function probeRtspStream(streamUrl: string, timeoutMs = 3000): Prom
     });
 
     socket.on('timeout', () => {
-      if (isResolved) return;
-      isResolved = true;
       cleanup();
       resolve({
         valid: true,
@@ -182,8 +234,6 @@ export async function probeRtspStream(streamUrl: string, timeoutMs = 3000): Prom
     });
 
     socket.on('error', (err) => {
-      if (isResolved) return;
-      isResolved = true;
       cleanup();
       resolve({
         valid: true,

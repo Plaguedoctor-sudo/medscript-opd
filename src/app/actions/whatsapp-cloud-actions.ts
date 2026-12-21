@@ -1,7 +1,7 @@
 'use server';
 
 import { db } from '@/db';
-import { clinicSettings, prescriptions } from '@/db/schema';
+import { clinicSettings, prescriptions, patients } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { requirePermission, getCurrentUserRole, isDoctor } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
@@ -12,6 +12,10 @@ export interface WhatsAppCloudDispatchResult {
   mode: 'CLOUD_API' | 'WEB_FALLBACK';
   messageId?: string;
   error?: string;
+}
+ 
+export async function validateWhatsAppPhoneNumberId(id?: string | null): Promise<boolean> {
+  return Boolean(id && /^\d{5,30}$/.test(id.trim()));
 }
 
 /**
@@ -26,9 +30,10 @@ export async function dispatchWhatsAppCloudMessageAction(params: {
 }): Promise<WhatsAppCloudDispatchResult> {
   await requirePermission('prescription:view', '/prescription');
 
+  const role = await getCurrentUserRole();
+
   // Prevent Arbitrary Messaging Relay (OWASP / CWE-862):
-  // If attached to a prescription, verify prescription existence.
-  // If unattached, require Doctor or CMO authority to send custom messaging.
+  // Non-doctor staff may only message the registered patient phone tied to an existing prescription.
   if (params.prescriptionId) {
     const rx = await db.query.prescriptions.findFirst({
       where: eq(prescriptions.id, params.prescriptionId),
@@ -40,8 +45,21 @@ export async function dispatchWhatsAppCloudMessageAction(params: {
         error: 'Invalid prescription: Target prescription record was not found.',
       };
     }
+    if (!isDoctor(role)) {
+      const patient = await db.query.patients.findFirst({
+        where: eq(patients.id, rx.patientId),
+      });
+      const targetDigits = params.phone.replace(/\D/g, '').slice(-10);
+      const patientDigits = decryptPhi(patient?.phone || '').replace(/\D/g, '').slice(-10);
+      if (!targetDigits || !patientDigits || targetDigits !== patientDigits) {
+        return {
+          success: false,
+          mode: 'WEB_FALLBACK',
+          error: 'Unauthorized: Non-doctor staff may only message the registered patient phone attached to the prescription.',
+        };
+      }
+    }
   } else {
-    const role = await getCurrentUserRole();
     if (!isDoctor(role)) {
       return {
         success: false,
@@ -53,11 +71,12 @@ export async function dispatchWhatsAppCloudMessageAction(params: {
 
   const settings = await db.query.clinicSettings.findFirst();
 
-  if (!settings?.whatsappPhoneNumberId || !settings?.whatsappCloudToken) {
+  const phoneId = (settings?.whatsappPhoneNumberId || '').trim();
+  if (!phoneId || !/^\d{5,30}$/.test(phoneId) || !settings?.whatsappCloudToken) {
     return {
       success: false,
       mode: 'WEB_FALLBACK',
-      error: 'WhatsApp Cloud API credentials not configured in Clinic Settings.',
+      error: 'WhatsApp Cloud API credentials or valid numeric Phone ID not configured in Clinic Settings.',
     };
   }
 
@@ -65,7 +84,7 @@ export async function dispatchWhatsAppCloudMessageAction(params: {
   const recipient = cleanDigits.length === 10 ? `91${cleanDigits}` : cleanDigits;
 
   try {
-    const url = `https://graph.facebook.com/v18.0/${settings.whatsappPhoneNumberId}/messages`;
+    const url = `https://graph.facebook.com/v18.0/${phoneId}/messages`;
 
     const decryptedToken = decryptPhi(settings.whatsappCloudToken);
     const res = await fetch(url, {

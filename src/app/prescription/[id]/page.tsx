@@ -1,11 +1,12 @@
 import { db } from "@/db";
-import { prescriptions, patients } from "@/db/schema";
+import { prescriptions, patients, staffUsers } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import PrescriptionPreview from "./preview";
-import { ClinicSettings, SafeClinicSettings, Patient, Prescription } from "@/types";
+import { SafeClinicSettings, Patient, Prescription } from "@/types";
 import { requirePermission } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
+import { decryptPhi } from "@/lib/crypto-storage";
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -28,11 +29,26 @@ export default async function PrescriptionPage({
 
   if (!prescription) notFound();
 
+  const decryptedPrescription = {
+    ...prescription,
+    diagnosis: decryptPhi(prescription.diagnosis),
+    medications: decryptPhi(prescription.medications),
+    advice: decryptPhi(prescription.advice),
+    labTests: decryptPhi(prescription.labTests),
+  };
+
   const patient = await db.query.patients.findFirst({
     where: eq(patients.id, prescription.patientId),
   });
 
   if (!patient) notFound();
+
+  const decryptedPatient = {
+    ...patient,
+    phone: decryptPhi(patient.phone),
+    abhaId: decryptPhi(patient.abhaId),
+    abhaAddress: decryptPhi(patient.abhaAddress),
+  };
 
   // Log clinical audit event for record viewing
   await logAuditEvent({
@@ -43,6 +59,19 @@ export default async function PrescriptionPage({
   });
 
   const rawSettings = await db.query.clinicSettings.findFirst();
+
+  // Resolve prescribing staff doctor details when prescription carries a specific doctorId
+  const doctorStaff = prescription.doctorId
+    ? await db.query.staffUsers.findFirst({
+        where: eq(staffUsers.id, prescription.doctorId),
+        columns: {
+          name: true,
+          qualifications: true,
+          regNumber: true,
+          department: true,
+        },
+      })
+    : null;
 
   const defaultSettings: SafeClinicSettings = {
     id: 1,
@@ -65,6 +94,7 @@ export default async function PrescriptionPage({
         address: rawSettings.address,
         contact: rawSettings.contact,
         logoUrl: rawSettings.logoUrl,
+        gstNumber: rawSettings.gstNumber,
         rbacEnabled: rawSettings.rbacEnabled,
         securityEnabled: rawSettings.securityEnabled,
         autoLockMinutes: rawSettings.autoLockMinutes,
@@ -80,11 +110,21 @@ export default async function PrescriptionPage({
       }
     : defaultSettings;
 
+  const attendingDoctor = doctorStaff
+    ? {
+        name: doctorStaff.name,
+        qualifications: doctorStaff.qualifications,
+        regNumber: doctorStaff.regNumber,
+        department: doctorStaff.department,
+      }
+    : undefined;
+
   return (
-    <PrescriptionPreview 
-      prescription={prescription as Prescription} 
-      patient={patient as Patient} 
-      settings={safeSettings} 
+    <PrescriptionPreview
+      prescription={decryptedPrescription as Prescription}
+      patient={decryptedPatient as Patient}
+      settings={safeSettings}
+      attendingDoctor={attendingDoctor}
       isDefaultSettings={!rawSettings}
       userRole={role}
       autoPrint={resolvedSearchParams.print === 'true'}

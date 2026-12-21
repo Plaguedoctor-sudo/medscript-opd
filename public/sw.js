@@ -1,5 +1,5 @@
 // MedScript OPD - Progressive Web App Service Worker
-const CACHE_NAME = 'medscript-v1.1';
+const CACHE_NAME = 'medscript-v1.2';
 const OFFLINE_URL = '/offline.html';
 
 const STATIC_PRECACHE = [
@@ -44,6 +44,17 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   if (url.pathname.startsWith('/_next/webpack-hmr')) return;
 
+  // Never intercept certificate downloads or trust scripts with offline fallback
+  if (
+    url.pathname.endsWith('.crt') ||
+    url.pathname.startsWith('/api/ssl/') ||
+    url.pathname.endsWith('.bat') ||
+    url.pathname === '/trust' ||
+    url.pathname === '/ssl'
+  ) {
+    return;
+  }
+
   // Static assets (CSS, JS, Fonts, SVGs, Images): Stale-While-Revalidate / Cache-First
   if (
     url.pathname.startsWith('/_next/static/') ||
@@ -69,17 +80,27 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Navigation requests: Network-First with Cache / Offline fallback
+  // Use follow redirect mode to prevent opaqueredirect TypeError on server 307 auth redirections
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(async () => {
+      fetch(
+        new Request(request.url, {
+          headers: request.headers,
+          credentials: request.credentials,
+          redirect: 'follow',
+        })
+      ).catch(async () => {
         const cache = await caches.open(CACHE_NAME);
         const cached = await cache.match(request);
         if (cached) return cached;
         const offline = await cache.match(OFFLINE_URL);
-        return offline || new Response('Offline mode. Please reconnect to clinic network.', {
-          status: 503,
-          headers: { 'Content-Type': 'text/plain' },
-        });
+        return (
+          offline ||
+          new Response('Offline mode. Please reconnect to clinic network.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain' },
+          })
+        );
       })
     );
     return;
