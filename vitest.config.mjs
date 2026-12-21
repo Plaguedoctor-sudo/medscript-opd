@@ -7,7 +7,8 @@ export default defineConfig({
     globals: true,
     fileParallelism: false,
     setupFiles: ['./test/setup-staging.mjs'],
-    exclude: [...configDefaults.exclude, '**/.next/**', '**/.staging/**'],
+    // Playwright specs live in test/e2e and are run by `npm run test:e2e`.
+    exclude: [...configDefaults.exclude, '**/.next/**', '**/.staging/**', 'test/e2e/**'],
   },
   resolve: {
     alias: {
