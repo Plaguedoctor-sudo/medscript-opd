@@ -34,6 +34,18 @@ earlier Codacy workflow configuration.
   stale. Current password/PIN verification uses scrypt via `verifyPinHash()` in
   `src/lib/auth-core/pin-crypto.ts`; no weak password hash exists in `auth.ts`.
 
+## Alert dispositions
+
+All 17 remaining security alerts were dismissed in GitHub with the reasons above:
+- 9 `js/insecure-randomness` — false positive
+- 3 `js/incomplete-multi-character-sanitization` + 1 `js/incomplete-url-scheme-check` — false positive
+- 2 `js/client-side-unvalidated-url-redirection` — false positive (stale locations; sinks now validated)
+- 1 `js/polynomial-redos` — false positive (stale location)
+- 1 `js/request-forgery` — won't fix (intended admin-configured camera connection)
+
+Each dismissal carries a short explanation. New alerts from future commits will still
+be reported normally.
+
 ## Current posture
 
 - Snyk SCA: 0 issues. `npm audit`: 0 vulnerabilities.
