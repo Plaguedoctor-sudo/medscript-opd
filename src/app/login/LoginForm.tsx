@@ -44,6 +44,12 @@ interface LoginFormProps {
   initialError?: string;
 }
 
+// Defense in depth: server actions already restrict redirects to local paths,
+// but never send an unvalidated value to the navigation sink.
+function safeRedirectUrl(url?: string | null): string {
+  return url && url.startsWith('/') && !url.startsWith('//') ? url : '/';
+}
+
 export function LoginForm({
   doctorName,
   clinicName,
@@ -157,7 +163,7 @@ export function LoginForm({
         setCredentialMfaCode('');
         setError(res.error || 'Authentication failed. Please check your credentials.');
       } else {
-        window.location.href = res.redirectUrl || '/';
+        window.location.href = safeRedirectUrl(res.redirectUrl);
       }
     });
   };
@@ -180,7 +186,7 @@ export function LoginForm({
         setError(res.error || 'Authentication failed');
         if (!requiresMfa) setPin('');
       } else {
-        window.location.href = res.redirectUrl || '/';
+        window.location.href = safeRedirectUrl(res.redirectUrl);
       }
     });
   };
@@ -207,7 +213,7 @@ export function LoginForm({
       if (!res.success) {
         setError(res.error || 'Failed to initialize administrator account.');
       } else {
-        window.location.href = res.redirectUrl || '/';
+        window.location.href = safeRedirectUrl(res.redirectUrl);
       }
     });
   };
