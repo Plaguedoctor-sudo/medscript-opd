@@ -64,7 +64,7 @@ jobs:
 
       - name: Set up Snyk CLI
         if: steps.check_token.outputs.has_token == 'true'
-        uses: snyk/actions/setup@v0.4.0
+        uses: snyk/actions/setup@v0.5.0
 
       - name: Snyk Code (SAST) Test
         if: steps.check_token.outputs.has_token == 'true'
@@ -76,16 +76,6 @@ jobs:
         run: |
           snyk test --sarif-file-output=snyk-sca.sarif || true
 
-      - name: Upload Snyk Code SARIF to GitHub Code Scanning
-        if: steps.check_token.outputs.has_token == 'true' && hashFiles('snyk-code.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: snyk-code.sarif
-          category: snyk-code
-
-      - name: Upload Snyk SCA SARIF to GitHub Code Scanning
-        if: steps.check_token.outputs.has_token == 'true' && hashFiles('snyk-sca.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: snyk-sca.sarif
-          category: snyk-sca
+      # SARIF uploads to GitHub Code Scanning are intentionally omitted:
+      # this private repository does not have code scanning/GHAS enabled, so
+      # upload-sarif would fail the job. The Snyk scans still run and log results.
