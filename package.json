@@ -121,7 +121,7 @@
     "code:unlock": "sudo bash scripts/unlock-local-development.sh",
     "export:ai": "node scripts/generate-consolidated-codebase.js",
     "audit:ci": "npm audit --audit-level=high --omit=dev",
-    "sbom": "npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --output-file bom.json",
+    "sbom": "npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --ignore-npm-errors --output-file bom.json",
     "postinstall": "node scripts/ensure-runtime-symlinks.js"
   },
   "dependencies": {
