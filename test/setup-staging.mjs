@@ -21,7 +21,24 @@ if (process.env.DATABASE_PATH === path.join(root, 'sqlite.db')) {
 }
 
 const db = new Database(process.env.DATABASE_PATH, { fileMustExist: true });
+
+// A freshly seeded database only carries the legacy clinic_settings columns.
+// Bring the columns this setup relies on up to date before reading them.
+function ensureColumn(database, table, column, definition) {
+  const columns = database.prepare(`PRAGMA table_info(${table})`).all();
+  if (!columns.some((entry) => entry.name === column)) {
+    database.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
+  }
+}
+
 try {
+  for (const [column, definition] of [
+    ['session_secret', 'TEXT'],
+    ['lockdown_active', 'INTEGER DEFAULT 0'],
+    ['deception_mode_active', 'INTEGER DEFAULT 0'],
+  ]) {
+    ensureColumn(db, 'clinic_settings', column, definition);
+  }
   db.exec(`
     CREATE TABLE IF NOT EXISTS sessions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
