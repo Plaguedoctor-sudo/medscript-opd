@@ -52,3 +52,34 @@ Finding IDs (HIGH):
 `3d6e1ece-5ce2-42ee-af61-aef66508bd81`, `02c616ac-8238-4d70-b34b-cf2ce5293f2c`,
 `6093755f-a9c1-4c17-b819-fa31865faf7f`, `486c0727-8dcd-418e-8592-b6338b379111`,
 `8d67be43-9803-45ae-a1ad-9e4b06c11f42`.
+
+## MEDIUM and LOW findings (68 total)
+
+### Genuine issue — fixed
+12 SQL-injection flags in `scripts/integrate-old-patient-data.py` came from `insert_record()`
+interpolating a caller-supplied table name and record keys into the INSERT statement. Even
+though the script is a one-off migration helper, the pattern was unsafe. It now validates
+identifiers against `^[A-Za-z_][A-Za-z0-9_]*$` and restricts tables to an explicit allowlist;
+values remain parameterized. `get_table_columns()` validates its table name too.
+
+### False positives / accepted risk
+- **Prototype pollution (8 MEDIUM)** — `HospitalManagerPortal.tsx` and
+  `PharmacyDispensingStation.tsx`: array copies (`[...items]`) followed by index assignment.
+  No user-controlled prototype keys are merged into objects.
+- **Open redirect (2 MEDIUM)** — `server.js:445` and `PrescriptionDispatchModal.tsx:72`:
+  the redirect host is checked against an explicit allowlist before use.
+- **Cleartext HTTP (2 MEDIUM)** — `server.js:484` and `packages/secure-starter/server.js:225`:
+  these are the reverse-proxy/loopback listener behind the TLS terminator, not client-facing URLs.
+- **DOM XSS (2 MEDIUM)** — `SettingsForm.tsx`: React-escaped JSX values, no `dangerouslySetInnerHTML`.
+- **Resource limits (3 MEDIUM)** — `server.js:331/475/484`: fixed-size request handling in the local service.
+- **Path traversal (12 LOW)** — admin CLI scripts (`escrow-host-bound-keys.ts`,
+  `push-offsite-backup.ts`, `create-evidence-pack.ts`) that take operator-supplied paths;
+  they are root/admin-only maintenance tools, not reachable from the web tier.
+- **Hardcoded test values (24 LOW)** — test fixtures and e2e specs; intentional.
+- **Non-post-quantum crypto / JavaScript enabled (2 LOW)** — `doctor-pki.ts` RSA (required for
+  compatibility) and the Android WebView setting; accepted platform constraints.
+- `military-fips.ts:83` SQL-injection flag is the AES-GCM known-answer-test vector, not SQL.
+
+## Current posture
+- Snyk SCA: 0 issues. GitHub Dependabot alerts: 0. `npm audit`: 0 vulnerabilities.
+- SAST remains informational (`|| true`) until the false positives are ignored in the Snyk UI.

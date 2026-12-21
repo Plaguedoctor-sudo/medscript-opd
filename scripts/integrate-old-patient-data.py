@@ -7,10 +7,26 @@ Compliant with AGENTS.md, NIST SP 800-88, and tamper-evident audit ledger protoc
 """
 
 import os
+import re
 import shutil
 import sqlite3
 import sys
 import time
+
+IDENTIFIER_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+ALLOWED_TABLES = frozenset({
+    'patients', 'ipd_admissions', 'prescriptions', 'appointments',
+    'lab_reports', 'medical_certificates', 'ipd_rounds', 'ipd_discharges',
+    'clinical_consents', 'emar_records', 'ipd_deposits', 'invoices',
+})
+
+
+def safe_identifier(value):
+    """Only allow plain SQL identifiers; never interpolate untrusted text."""
+    if not isinstance(value, str) or not IDENTIFIER_RE.fullmatch(value):
+        raise ValueError(f'Invalid SQL identifier: {value!r}')
+    return value
+
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGET_DB_PATH = os.path.join(PROJECT_ROOT, 'sqlite.db')
@@ -18,16 +34,21 @@ SOURCE_DB_PATH = os.path.join(PROJECT_ROOT, 'backups', 'medscript-backup-2026-11
 BACKUPS_DIR = os.path.join(PROJECT_ROOT, 'backups')
 
 def get_table_columns(conn, table_name):
+    safe_identifier(table_name)
     cur = conn.cursor()
-    cur.execute(f"PRAGMA table_info(\"{table_name}\");")
+    cur.execute(f'PRAGMA table_info("{table_name}");')
     return [col[1] for col in cur.fetchall()]
 
 def insert_record(cur, table_name, record_dict):
-    cols = list(record_dict.keys())
+    if table_name not in ALLOWED_TABLES:
+        raise ValueError(f'Table not allowed for import: {table_name!r}')
+    cols = [safe_identifier(c) for c in record_dict.keys()]
+    if not cols:
+        raise ValueError('Cannot insert a record without columns')
     placeholders = ", ".join(["?"] * len(cols))
-    col_str = ", ".join([f"\"{c}\"" for c in cols])
+    col_str = ", ".join(f'"{c}"' for c in cols)
     values = [record_dict[c] for c in cols]
-    query = f"INSERT INTO \"{table_name}\" ({col_str}) VALUES ({placeholders})"
+    query = f'INSERT INTO "{table_name}" ({col_str}) VALUES ({placeholders})'
     cur.execute(query, values)
 
 def main():
