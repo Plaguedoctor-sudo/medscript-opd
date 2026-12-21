@@ -19,9 +19,10 @@ echo.
 echo =================================================================
 echo  MedScript OPD is accessible to all devices on your Clinic Wi-Fi!
 echo.
-echo  • On this PC:           http://localhost:3000
-echo  • On other devices:     Open your PC's IP address on port 3000
-echo    (Check your IP via 'ipconfig' command, e.g. http://192.168.1.50:3000)
+echo  • On this PC:           https://localhost:3000
+echo  • On other devices:     https://[Your-PC-IP]:3000
+echo  • Trust SSL on Devices: https://localhost:3000/trust
+echo    (Check your IP via 'ipconfig' command, e.g. https://192.168.1.50:3000)
 echo.
 echo  Press Ctrl+C to stop the server.
 echo =================================================================

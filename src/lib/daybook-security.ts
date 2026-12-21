@@ -5,7 +5,7 @@
  */
 
 import crypto from 'crypto';
-import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { HospitalDaybookClosure } from '@/types';
 
 /**
@@ -22,13 +22,21 @@ export function calculateDaybookDigitalSeal(data: {
   auditedByName: string;
   closedAt?: Date | number | string | null;
 }): string {
-  const secret = getSessionSecret();
+  const secret = getClinicalSealKey();
   let dateIso = (data.closureDate || '').slice(0, 10);
   if (data.closedAt) {
     try {
-      dateIso = typeof data.closedAt === 'string'
-        ? data.closedAt.slice(0, 10)
-        : new Date(data.closedAt).toISOString().slice(0, 10);
+      if (data.closedAt instanceof Date) {
+        dateIso = data.closedAt.toISOString().slice(0, 10);
+      } else {
+        const num = Number(data.closedAt);
+        if (Number.isFinite(num) && num > 0) {
+          const ms = num < 10000000000 ? num * 1000 : num;
+          dateIso = new Date(ms).toISOString().slice(0, 10);
+        } else if (typeof data.closedAt === 'string') {
+          dateIso = data.closedAt.slice(0, 10);
+        }
+      }
     } catch {
       dateIso = (data.closureDate || '').slice(0, 10);
     }

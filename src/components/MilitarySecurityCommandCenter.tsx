@@ -34,6 +34,7 @@ import {
   quarantineIpManualAction,
   runSecurityDrillAction,
 } from '@/app/settings/military-actions';
+import { lockLuksVaultAction } from '@/app/actions/security-alert-actions';
 
 function Badge({
   children,
@@ -109,7 +110,7 @@ export function MilitarySecurityCommandCenter({
   // Handle DEFCON Manual Override
   const handleDefconOverride = () => {
     if (!overrideReason.trim()) {
-      toast.error('Reason Required', 'Provide a military justification for changing the defense posture.');
+      toast.error('Reason Required', 'Provide a clinical or operational justification for changing the defense posture.');
       return;
     }
 
@@ -221,6 +222,34 @@ export function MilitarySecurityCommandCenter({
     });
   };
 
+  // One-Click In-App Emergency LUKS Vault Lock
+  const [vaultLocked, setVaultLocked] = useState(false);
+  const handleLockVault = () => {
+    if (
+      !window.confirm(
+        '⚠️ EMERGENCY SEAL: Are you sure you want to lock the LUKS2 hardware encrypted vault? The database will be unmounted and inaccessible until reboot/passphrase entry.'
+      )
+    ) {
+      return;
+    }
+    startTransition(async () => {
+      try {
+        const res = await lockLuksVaultAction();
+        if (res.success) {
+          setVaultLocked(true);
+          toast.success(
+            'Hardware Vault Sealed',
+            'LUKS2 volume closed and unmounted. Storage is now cryptographically locked.'
+          );
+        } else {
+          toast.error('Vault Lock Failed', res.error || 'Check sudo permissions.');
+        }
+      } catch (err: any) {
+        toast.error('Vault Lock Failed', err.message);
+      }
+    });
+  };
+
   // Color mappings for DEFCON levels
   const getDefconColor = (level: DefconLevel) => {
     switch (level) {
@@ -265,10 +294,10 @@ export function MilitarySecurityCommandCenter({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs uppercase tracking-widest font-mono opacity-80">
-                    DoD Cyber Command Threat Matrix
+                    Healthcare Threat &amp; Incident Matrix (ISO 27799 / DISHA)
                   </span>
                   <Badge className={`font-mono text-xs px-2.5 py-0.5 font-bold ${getDefconBadge(defcon.level)}`}>
-                    DEFCON {defcon.level}
+                    SECURITY LEVEL {defcon.level}
                   </Badge>
                 </div>
                 <h2 className="text-2xl font-black tracking-tight text-white mt-0.5">
@@ -337,7 +366,7 @@ export function MilitarySecurityCommandCenter({
           {isAdmin && (
             <div className="mt-6 pt-4 border-t border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
               <span className="font-semibold text-white/90 flex items-center gap-1.5">
-                <Terminal className="w-3.5 h-3.5" /> Manual DEFCON Override (Admin Doctor Authorized)
+                <Terminal className="w-3.5 h-3.5" /> Security Posture Override (Admin Doctor Authorized)
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -345,11 +374,11 @@ export function MilitarySecurityCommandCenter({
                   onChange={(e) => setTargetDefcon(Number(e.target.value) as DefconLevel)}
                   className="bg-black/30 text-white border border-white/20 rounded-md px-2.5 py-1.5 text-xs font-mono focus:outline-hidden"
                 >
-                  <option value={5}>DEFCON 5 (Normal Clinical)</option>
-                  <option value={4}>DEFCON 4 (Guarded Monitoring)</option>
-                  <option value={3}>DEFCON 3 (Elevated Threat)</option>
-                  <option value={2}>DEFCON 2 (High Posture)</option>
-                  <option value={1}>DEFCON 1 (Maximum Lockdown)</option>
+                  <option value={5}>Level 5 (Normal Clinical Operations)</option>
+                  <option value={4}>Level 4 (Guarded / Elevated Auditing)</option>
+                  <option value={3}>Level 3 (Heightened Threat Monitoring)</option>
+                  <option value={2}>Level 2 (Active Incident Response)</option>
+                  <option value={1}>Level 1 (Emergency Protective Lockdown)</option>
                 </select>
                 <Input
                   placeholder="Operational justification..."
@@ -370,6 +399,67 @@ export function MilitarySecurityCommandCenter({
             </div>
           )}
         </div>
+      </Card>
+
+      {/* LUKS2 ENCRYPTED HARDWARE STORAGE VAULT CARD */}
+      <Card className="border border-slate-800 bg-slate-950 text-white shadow-md">
+        <CardHeader className="pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center">
+                <Lock className="w-5 h-5 text-emerald-400" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <CardTitle className="text-base font-bold text-white">
+                    LUKS2 Hardware Storage Vault (AES-512-XTS)
+                  </CardTitle>
+                  <span
+                    className={`px-2 py-0.5 text-[10px] font-mono font-bold rounded-full border ${
+                      vaultLocked
+                        ? 'bg-red-500/10 text-red-400 border-red-500/30'
+                        : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                    }`}
+                  >
+                    {vaultLocked ? 'SEALED & INACCESSIBLE' : 'UNLOCKED & MOUNTED'}
+                  </span>
+                </div>
+                <CardDescription className="text-xs text-slate-400">
+                  Hardware-level full partition encryption protecting database &amp; backups against physical theft
+                </CardDescription>
+              </div>
+            </div>
+
+            {isAdmin && (
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={isPending || vaultLocked}
+                onClick={handleLockVault}
+                className="gap-1.5 text-xs font-bold bg-red-600 hover:bg-red-700 text-white shadow-xs"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                {vaultLocked ? 'Vault Already Sealed' : 'Emergency Seal Vault (1-Click)'}
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-mono">
+            <div className="bg-slate-900/80 p-2.5 rounded-md border border-slate-800">
+              <span className="text-[10px] text-slate-500 block uppercase">Encrypted Block Device</span>
+              <span className="text-slate-200">/dev/mapper/medscript_secure</span>
+            </div>
+            <div className="bg-slate-900/80 p-2.5 rounded-md border border-slate-800">
+              <span className="text-[10px] text-slate-500 block uppercase">Secure Mount Point</span>
+              <span className="text-slate-200">/mnt/medscript-secure</span>
+            </div>
+            <div className="bg-slate-900/80 p-2.5 rounded-md border border-slate-800">
+              <span className="text-[10px] text-slate-500 block uppercase">Cipher Standard</span>
+              <span className="text-emerald-400">AES-XTS 512-bit (Argon2id)</span>
+            </div>
+          </div>
+        </CardContent>
       </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -538,7 +628,7 @@ export function MilitarySecurityCommandCenter({
                 <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto" />
                 <div className="text-xs font-semibold text-slate-700">Perimeter Clear</div>
                 <p className="text-[11px] text-slate-500">
-                  Zero host IP addresses currently flagged or quarantined by the military intrusion sentinel.
+                  Zero host IP addresses currently flagged or quarantined by the healthcare security perimeter sentinel.
                 </p>
               </div>
             )}
@@ -761,3 +851,6 @@ export function MilitarySecurityCommandCenter({
     </div>
   );
 }
+
+export const ClinicalSecurityCommandCenter = MilitarySecurityCommandCenter;
+

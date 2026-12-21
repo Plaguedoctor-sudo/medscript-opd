@@ -10,6 +10,9 @@ import {
   promoteToPrimary,
   getLanMirrorConfig,
   saveLanMirrorConfig,
+  validatePeerEndpointUrl,
+  checkPeerHeartbeat,
+  syncFromPeer,
 } from '@/lib/lan-mirroring';
 import { sqlite } from '@/db';
 
@@ -102,6 +105,9 @@ describe('High Availability & Automated LAN Peer Mirroring', () => {
     });
 
     it('saves and updates LAN Mirror configuration', async () => {
+      const originalAllowPrivate = process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS;
+      process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS = 'true';
+      try {
       await saveLanMirrorConfig({
         role: 'STANDBY_REPLICA',
         nodeName: 'Reception Desk Test Node',
@@ -124,6 +130,81 @@ describe('High Availability & Automated LAN Peer Mirroring', () => {
         peerUrl: '',
         autoFailover: false,
       });
+      } finally {
+        if (originalAllowPrivate === undefined) delete process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS;
+        else process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS = originalAllowPrivate;
+      }
+    });
+  });
+
+  describe('SEC-05: SSRF & Cloud Metadata IP Filtering on LAN Mirroring', () => {
+    it('rejects private and loopback peers by default, allowing explicit LAN opt-in', () => {
+      const original = process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS;
+      try {
+        delete process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS;
+        expect(validatePeerEndpointUrl('http://192.168.1.150:3000').valid).toBe(false);
+        expect(validatePeerEndpointUrl('https://10.0.1.20:8443').valid).toBe(false);
+        expect(validatePeerEndpointUrl('http://127.0.0.1:3000').valid).toBe(false);
+        expect(validatePeerEndpointUrl('https://clinic-tablet.lan:3000').valid).toBe(true);
+
+        process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS = 'true';
+        expect(validatePeerEndpointUrl('http://192.168.1.150:3000').valid).toBe(true);
+        expect(validatePeerEndpointUrl('https://10.0.1.20:8443').valid).toBe(true);
+      } finally {
+        if (original === undefined) delete process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS;
+        else process.env.MEDSCRIPT_ALLOW_PRIVATE_PEERS = original;
+      }
+    });
+
+    it('rejects AWS/GCP/Azure cloud metadata targets', () => {
+      const aws = validatePeerEndpointUrl('http://169.254.169.254/latest/meta-data');
+      expect(aws.valid).toBe(false);
+      expect(aws.error).toContain('prohibited cloud metadata');
+
+      const gcp = validatePeerEndpointUrl('http://metadata.google.internal/computeMetadata/v1');
+      expect(gcp.valid).toBe(false);
+      expect(gcp.error).toContain('prohibited cloud metadata');
+
+      const tailscaleMeta = validatePeerEndpointUrl('http://100.100.100.200');
+      expect(tailscaleMeta.valid).toBe(false);
+      expect(tailscaleMeta.error).toContain('prohibited cloud metadata');
+    });
+
+    it('rejects link-local addresses (169.254.0.0/16 and fe80::)', () => {
+      const linkLocalV4 = validatePeerEndpointUrl('http://169.254.1.2');
+      expect(linkLocalV4.valid).toBe(false);
+      expect(linkLocalV4.error).toContain('link-local');
+
+      const linkLocalV6 = validatePeerEndpointUrl('http://[fe80::1]');
+      expect(linkLocalV6.valid).toBe(false);
+      expect(linkLocalV6.error).toContain('link-local');
+    });
+
+    it('rejects non-HTTP protocols and malformed URLs', () => {
+      expect(validatePeerEndpointUrl('ftp://192.168.1.10').valid).toBe(false);
+      expect(validatePeerEndpointUrl('file:///etc/passwd').valid).toBe(false);
+      expect(validatePeerEndpointUrl('not-a-valid-url').valid).toBe(false);
+      expect(validatePeerEndpointUrl('').valid).toBe(false);
+    });
+
+    it('rejects saveLanMirrorConfig when peerUrl targets cloud metadata', async () => {
+      await expect(
+        saveLanMirrorConfig({
+          peerUrl: 'http://169.254.169.254/latest/meta-data',
+        })
+      ).rejects.toThrow(/cloud metadata/);
+    });
+
+    it('blocks outbound fetch in checkPeerHeartbeat when peerUrl is SSRF target', async () => {
+      const result = await checkPeerHeartbeat('http://169.254.169.254/latest/meta-data', 'test-token');
+      expect(result.reachable).toBe(false);
+      expect(result.error).toContain('cloud metadata');
+    });
+
+    it('blocks outbound fetch in syncFromPeer when peerUrl is SSRF target', async () => {
+      const result = await syncFromPeer('http://metadata.google.internal', 'test-token');
+      expect(result.success).toBe(false);
+      expect(result.message).toContain('cloud metadata');
     });
   });
 });

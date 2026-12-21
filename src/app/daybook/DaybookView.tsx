@@ -178,29 +178,29 @@ export function DaybookView({
   return (
     <div className="container mx-auto p-4 md:p-6 max-w-7xl space-y-6">
       {/* Top Header */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-gradient-to-r from-emerald-900/90 via-teal-900/80 to-slate-900 p-6 rounded-2xl text-white shadow-xl border border-emerald-700/40">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-gradient-to-br from-[#0b3c5d] via-[#0e7490] to-[#0f766e] p-6 rounded-2xl text-white shadow-sm border border-teal-900/40">
         <div>
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-emerald-500/20 rounded-xl border border-emerald-400/30">
-              <Layers className="w-7 h-7 text-emerald-300" />
+            <div className="p-3 bg-white/10 rounded-xl border border-white/15">
+              <Layers className="w-6 h-6 text-slate-200" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
-                  Daily Operations & Audit Daybook
+                <h1 className="text-2xl md:text-3xl font-bold tracking-tight">
+                  Daily Operations &amp; Audit Daybook
                 </h1>
                 {isClosed ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/30 text-emerald-200 border border-emerald-400/50">
-                    <Lock className="w-3.5 h-3.5" /> SEALED & CLOSED
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                    <Lock className="w-3.5 h-3.5" /> SEALED &amp; CLOSED
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/30 text-amber-200 border border-amber-400/50">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30">
                     <Unlock className="w-3.5 h-3.5" /> OPEN (LIVE)
                   </span>
                 )}
               </div>
-              <p className="text-emerald-100/80 text-sm mt-1">
-                Material Flow Ledger • Cost & Gains Accounting • Money Account & Cash Drawer Audit
+              <p className="text-slate-300 text-sm mt-1">
+                Material Flow Ledger • Cost &amp; Gains Accounting • Money Account &amp; Cash Drawer Audit
               </p>
             </div>
           </div>

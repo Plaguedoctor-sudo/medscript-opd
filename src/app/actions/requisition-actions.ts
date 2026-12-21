@@ -196,8 +196,9 @@ export async function getMaterialRequisitions(params?: {
 
 /**
  * Retrieves a single requisition with clinic settings for official letterhead printing.
+ * Accepts either the integer ID or the human-readable indent number (e.g. "REQ-2026-1001").
  */
-export async function getMaterialRequisitionById(id: number): Promise<{
+export async function getMaterialRequisitionById(idOrIndentNo: number | string): Promise<{
   requisition: HospitalMaterialRequisition | null;
   clinicSettings: {
     clinicName: string;
@@ -212,9 +213,12 @@ export async function getMaterialRequisitionById(id: number): Promise<{
   await requirePermission('inventory:view', '/requisitions');
 
   try {
+    const rawVal = typeof idOrIndentNo === 'string' ? idOrIndentNo.trim() : idOrIndentNo;
+    const numId = typeof rawVal === 'number' ? rawVal : (!isNaN(Number(rawVal)) && !String(rawVal).includes('-') ? Number(rawVal) : -1);
+
     const row = sqlite
-      .prepare('SELECT * FROM hospital_material_requisitions WHERE id = ?')
-      .get(id) as any;
+      .prepare('SELECT * FROM hospital_material_requisitions WHERE id = ? OR indent_no = ? COLLATE NOCASE')
+      .get(numId, String(rawVal)) as any;
 
     if (!row) {
       return { requisition: null, clinicSettings: null };
@@ -422,7 +426,9 @@ export async function updateMaterialRequisition(
 ): Promise<{ success: boolean; error?: string }> {
   await requirePermission('inventory:manage', '/requisitions');
   const role = await getCurrentUserRole();
-  const user = await getCurrentUser();
+  if (!isHospitalManager(role) && !isDoctor(role) && !isPharmacist(role)) {
+    return { success: false, error: 'Unauthorized: Manager, Doctor or Pharmacist authorization required.' };
+  }
 
   try {
     const existing = sqlite
@@ -433,8 +439,11 @@ export async function updateMaterialRequisition(
       return { success: false, error: 'Requisition not found.' };
     }
 
-    if (existing.status === 'FULFILLED') {
-      return { success: false, error: 'Fulfilled requisitions cannot be modified.' };
+    if (existing.status !== 'DRAFT' && existing.status !== 'PENDING_APPROVAL') {
+      return {
+        success: false,
+        error: `Requisition in ${existing.status} status cannot be edited. Only DRAFT or PENDING_APPROVAL requisitions can be modified.`,
+      };
     }
 
     const cleanTitle = (data.title || existing.title).trim();
@@ -591,7 +600,40 @@ export async function updateRequisitionStatus(
   const role = await getCurrentUserRole();
   const user = await getCurrentUser();
 
+  if (!isHospitalManager(role) && !isDoctor(role) && !isPharmacist(role)) {
+    return { success: false, error: 'Unauthorized: Manager, Doctor or Pharmacist authorization required.' };
+  }
+
+  const ALLOWED_STATUSES: RequisitionStatus[] = [
+    'DRAFT',
+    'PENDING_APPROVAL',
+    'APPROVED',
+    'ISSUED',
+    'SENT_TO_SELLER',
+    'PARTIALLY_RECEIVED',
+    'FULFILLED',
+    'CANCELLED',
+  ];
+  if (!ALLOWED_STATUSES.includes(status)) {
+    return { success: false, error: 'Invalid requisition status.' };
+  }
+
   try {
+    const existing = sqlite
+      .prepare('SELECT id, indent_no, status FROM hospital_material_requisitions WHERE id = ?')
+      .get(id) as { id: number; indent_no: string; status: string } | undefined;
+
+    if (!existing) {
+      return { success: false, error: 'Requisition not found.' };
+    }
+
+    if (existing.status === 'FULFILLED' && status !== 'FULFILLED') {
+      return {
+        success: false,
+        error: 'Cannot alter status of a fulfilled requisition where inventory has already been inwarded to stock.',
+      };
+    }
+
     const now = Date.now();
     sqlite
       .prepare('UPDATE hospital_material_requisitions SET status = ?, updated_at = ? WHERE id = ?')
@@ -652,126 +694,145 @@ export async function receiveAndInwardRequisitionItems(data: {
       return { success: false, error: 'Requisition not found.' };
     }
 
+    if (req.status === 'CANCELLED') {
+      return { success: false, error: 'Cannot receive items against a cancelled requisition.' };
+    }
+    if (req.status === 'DRAFT') {
+      return { success: false, error: 'Requisition must be approved or issued before receiving deliveries.' };
+    }
+    if (req.status === 'FULFILLED') {
+      return { success: false, error: 'This requisition has already been completely fulfilled.' };
+    }
+
     const todayStr = new Date().toISOString().split('T')[0];
     const now = Date.now();
     let inwardCount = 0;
 
-    // Process each received item
-    for (const item of data.itemsReceived) {
-      if (!item.quantityReceived || item.quantityReceived <= 0) continue;
+    // Execute atomic transaction for inventory mutation & transaction log
+    const inwardTx = sqlite.transaction(() => {
+      // Process each received item
+      for (const item of data.itemsReceived) {
+        const qty = Number(item.quantityReceived);
+        if (!Number.isFinite(qty) || qty <= 0) continue;
 
-      const cleanBatch = (item.batchNo || `BATCH-${Date.now().toString().slice(-6)}`).trim().toUpperCase();
-      const cleanExpiry = (item.expiryDate || '2028-12-31').trim();
-      const cleanCost = Number(item.purchaseCost) || 0;
-      const cleanMrp = Number(item.mrp) || Math.round(cleanCost * 1.35);
-      const cleanSelling = Number(item.sellingPrice) || cleanMrp;
+        const cleanBatch = (item.batchNo || `BATCH-${Date.now().toString().slice(-6)}`).trim().toUpperCase();
+        const cleanExpiry = (item.expiryDate || '2028-12-31').trim();
+        const cleanCost = Math.max(0, Number(item.purchaseCost) || 0);
+        const cleanMrp = Math.max(cleanCost, Number(item.mrp) || Math.round(cleanCost * 1.35));
+        const cleanSelling = Math.max(0, Number(item.sellingPrice) || cleanMrp);
 
-      // Check if medicine with this name and batch already exists in pharmacy_inventory
-      const existingPharmacy = sqlite
-        .prepare('SELECT id, quantity_in_stock FROM pharmacy_inventory WHERE medicine_name LIKE ? AND batch_no = ? LIMIT 1')
-        .get(item.itemName.trim(), cleanBatch) as { id: number; quantity_in_stock: number } | undefined;
+        // Check if medicine with this name and batch already exists in pharmacy_inventory
+        const existingPharmacy = sqlite
+          .prepare('SELECT id, quantity_in_stock FROM pharmacy_inventory WHERE medicine_name LIKE ? AND batch_no = ? LIMIT 1')
+          .get(item.itemName.trim(), cleanBatch) as { id: number; quantity_in_stock: number } | undefined;
 
-      let inventoryId: number;
+        let inventoryId: number;
 
-      if (existingPharmacy) {
-        inventoryId = existingPharmacy.id;
+        if (existingPharmacy) {
+          inventoryId = existingPharmacy.id;
+          sqlite
+            .prepare('UPDATE pharmacy_inventory SET quantity_in_stock = quantity_in_stock + ?, updated_at = ? WHERE id = ?')
+            .run(qty, now, inventoryId);
+        } else {
+          // Map category to pharmacy format
+          let pharmacyCat = 'Tablet';
+          if (item.category === 'IV_FLUID') pharmacyCat = 'IV Fluid';
+          else if (item.category === 'SURGICAL_MATERIAL') pharmacyCat = 'Surgical Consumable';
+          else if (item.itemName.toLowerCase().includes('inj')) pharmacyCat = 'Injection';
+          else if (item.itemName.toLowerCase().includes('syr')) pharmacyCat = 'Syrup';
+          else if (item.itemName.toLowerCase().includes('cap')) pharmacyCat = 'Capsule';
+
+          const insRes = sqlite
+            .prepare(`
+              INSERT INTO pharmacy_inventory (
+                medicine_name, brand_name, category, batch_no, expiry_date,
+                quantity_in_stock, min_threshold, purchase_cost, mrp, selling_price,
+                rack_location, supplier_name, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `)
+            .run(
+              item.itemName.trim(),
+              null,
+              pharmacyCat,
+              cleanBatch,
+              cleanExpiry,
+              qty,
+              20,
+              cleanCost,
+              cleanMrp,
+              cleanSelling,
+              item.rackLocation?.trim() || 'Central Receiving Bay',
+              req.recipient_name,
+              now,
+              now
+            );
+          inventoryId = Number(insRes.lastInsertRowid);
+        }
+
+        // Record inward transaction
         sqlite
-          .prepare('UPDATE pharmacy_inventory SET quantity_in_stock = quantity_in_stock + ?, updated_at = ? WHERE id = ?')
-          .run(item.quantityReceived, now, inventoryId);
-      } else {
-        // Map category to pharmacy format
-        let pharmacyCat = 'Tablet';
-        if (item.category === 'IV_FLUID') pharmacyCat = 'IV Fluid';
-        else if (item.category === 'SURGICAL_MATERIAL') pharmacyCat = 'Surgical Consumable';
-        else if (item.itemName.toLowerCase().includes('inj')) pharmacyCat = 'Injection';
-        else if (item.itemName.toLowerCase().includes('syr')) pharmacyCat = 'Syrup';
-        else if (item.itemName.toLowerCase().includes('cap')) pharmacyCat = 'Capsule';
-
-        const insRes = sqlite
           .prepare(`
-            INSERT INTO pharmacy_inventory (
-              medicine_name, brand_name, category, batch_no, expiry_date,
-              quantity_in_stock, min_threshold, purchase_cost, mrp, selling_price,
-              rack_location, supplier_name, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO pharmacy_transactions (
+              inventory_id, type, quantity, remarks, created_at
+            ) VALUES (?, 'INWARD', ?, ?, ?)
           `)
           .run(
-            item.itemName.trim(),
-            null,
-            pharmacyCat,
-            cleanBatch,
-            cleanExpiry,
-            item.quantityReceived,
-            20,
-            cleanCost,
-            cleanMrp,
-            cleanSelling,
-            item.rackLocation?.trim() || 'Central Receiving Bay',
-            req.recipient_name,
-            now,
+            inventoryId,
+            qty,
+            `Inwarded from Requisition #${req.indent_no} (${req.recipient_name}) by ${user?.name || role}`,
             now
           );
-        inventoryId = Number(insRes.lastInsertRowid);
+
+        inwardCount++;
       }
 
-      // Record inward transaction
+      // Update requisition items JSON with received quantities & batch numbers
+      let originalItems: RequisitionMaterialItem[] = [];
+      try {
+        originalItems = JSON.parse(req.items_json || '[]');
+      } catch {
+        originalItems = [];
+      }
+
+      const updatedItems = originalItems.map((orig) => {
+        const matched = data.itemsReceived.find((rx) => rx.itemId === orig.id || rx.itemName.toLowerCase() === orig.name.toLowerCase());
+        if (matched) {
+          const addQty = Number(matched.quantityReceived) || 0;
+          return {
+            ...orig,
+            receivedQuantity: (orig.receivedQuantity || 0) + (addQty > 0 ? addQty : 0),
+            batchNoReceived: matched.batchNo,
+            expiryDateReceived: matched.expiryDate,
+          };
+        }
+        return orig;
+      });
+
+      // Check if fully or partially fulfilled
+      const totalRequired = updatedItems.reduce((s, i) => s + (i.quantityRequired || 0), 0);
+      const totalReceived = updatedItems.reduce((s, i) => s + (i.receivedQuantity || 0), 0);
+      const newStatus: RequisitionStatus = totalReceived >= totalRequired ? 'FULFILLED' : 'PARTIALLY_RECEIVED';
+
       sqlite
         .prepare(`
-          INSERT INTO pharmacy_transactions (
-            inventory_id, type, quantity, remarks, created_at
-          ) VALUES (?, 'INWARD', ?, ?, ?)
+          UPDATE hospital_material_requisitions SET
+            status = ?,
+            received_date = ?,
+            items_json = ?,
+            updated_at = ?
+          WHERE id = ?
         `)
-        .run(
-          inventoryId,
-          item.quantityReceived,
-          `Inwarded from Requisition #${req.indent_no} (${req.recipient_name}) by ${user?.name || role}`,
-          now
-        );
+        .run(newStatus, todayStr, JSON.stringify(updatedItems), now, req.id);
 
-      inwardCount++;
-    }
-
-    // Update requisition items JSON with received quantities & batch numbers
-    let originalItems: RequisitionMaterialItem[] = [];
-    try {
-      originalItems = JSON.parse(req.items_json || '[]');
-    } catch {
-      originalItems = [];
-    }
-
-    const updatedItems = originalItems.map((orig) => {
-      const matched = data.itemsReceived.find((rx) => rx.itemId === orig.id || rx.itemName.toLowerCase() === orig.name.toLowerCase());
-      if (matched) {
-        return {
-          ...orig,
-          receivedQuantity: (orig.receivedQuantity || 0) + matched.quantityReceived,
-          batchNoReceived: matched.batchNo,
-          expiryDateReceived: matched.expiryDate,
-        };
-      }
-      return orig;
+      return newStatus;
     });
 
-    // Check if fully or partially fulfilled
-    const totalRequired = updatedItems.reduce((s, i) => s + (i.quantityRequired || 0), 0);
-    const totalReceived = updatedItems.reduce((s, i) => s + (i.receivedQuantity || 0), 0);
-    const newStatus: RequisitionStatus = totalReceived >= totalRequired ? 'FULFILLED' : 'PARTIALLY_RECEIVED';
-
-    sqlite
-      .prepare(`
-        UPDATE hospital_material_requisitions SET
-          status = ?,
-          received_date = ?,
-          items_json = ?,
-          updated_at = ?
-        WHERE id = ?
-      `)
-      .run(newStatus, todayStr, JSON.stringify(updatedItems), now, req.id);
+    const finalStatus = inwardTx();
 
     await logAuditEvent({
       action: 'MATERIAL_REQUISITION_RECEIVED',
       actorRole: role.toUpperCase(),
-      details: `Received delivery for ${req.indent_no} from ${req.recipient_name}. ${inwardCount} items inwarded to stock. New status: ${newStatus}`,
+      details: `Received delivery for ${req.indent_no} from ${req.recipient_name}. ${inwardCount} items inwarded to stock. New status: ${finalStatus}`,
       status: 'SUCCESS',
     });
 
@@ -895,6 +956,13 @@ export async function deleteMaterialRequisition(id: number): Promise<{ success: 
   await requirePermission('inventory:manage', '/requisitions');
   const role = await getCurrentUserRole();
   const user = await getCurrentUser();
+
+  if (!isHospitalManager(role) && !isDoctor(role)) {
+    return {
+      success: false,
+      error: 'Unauthorized: Hospital Manager or Chief Medical Officer authorization required to delete requisitions.',
+    };
+  }
 
   try {
     const req = sqlite

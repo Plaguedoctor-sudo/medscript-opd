@@ -7,7 +7,9 @@ import {
   updateStaffUser,
   toggleStaffUserStatus,
   deleteStaffUser,
+  elevateToAdminDoctorAction,
 } from '@/app/login/actions';
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -79,7 +81,37 @@ export function StaffManagementSection({
   const [editRegNumber, setEditRegNumber] = useState('');
   const [editNewPassword, setEditNewPassword] = useState('');
 
-  const isAdmin = currentRole === 'admin_doctor' || currentRole === 'doctor';
+  // Admin Doctor Elevation State (for doctor/staff sessions)
+  const [isElevateOpen, setIsElevateOpen] = useState(false);
+  const [elevateCredential, setElevateCredential] = useState('');
+  const [isElevating, startElevateTransition] = useTransition();
+
+  const isAdmin = currentRole === 'admin_doctor';
+
+  const handleElevateSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!elevateCredential.trim()) return;
+
+    startElevateTransition(async () => {
+      const res = await elevateToAdminDoctorAction(elevateCredential);
+      if (res.success) {
+        toast.show({
+          title: 'Authority Granted',
+          description: 'Successfully elevated to Admin Doctor (CMO) session. Staff management unlocked.',
+          type: 'success',
+        });
+        setIsElevateOpen(false);
+        setElevateCredential('');
+        window.location.reload();
+      } else {
+        toast.show({
+          title: 'Elevation Denied',
+          description: res.error || 'Invalid Admin Doctor PIN or Password.',
+          type: 'error',
+        });
+      }
+    });
+  };
 
   const resetNewForm = () => {
     setNewLoginId('');
@@ -282,7 +314,7 @@ export function StaffManagementSection({
           </CardDescription>
         </div>
 
-        {isAdmin && (
+        {isAdmin ? (
           <Dialog open={isAddingOpen} onOpenChange={setIsAddingOpen}>
             <DialogTrigger
               render={
@@ -443,8 +475,48 @@ export function StaffManagementSection({
               </form>
             </DialogContent>
           </Dialog>
+        ) : (
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setIsElevateOpen(true)}
+              className="gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs shadow-xs"
+            >
+              <KeyRound className="w-3.5 h-3.5" /> Unlock Staff Management
+            </Button>
+          </div>
         )}
       </CardHeader>
+
+      {!isAdmin && (
+        <div className="mx-6 mb-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-slate-900">Staff Account Management is in Read-Only Mode</p>
+              <p className="text-slate-600 mt-0.5">
+                Active role: <strong className="text-slate-800">{currentRole}</strong>. Registering new staff, editing accounts, and modifying role authorities requires <strong className="text-slate-800">Admin Doctor (Chief Medical Officer)</strong> authority.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setIsElevateOpen(true)}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs gap-1.5 shadow-2xs"
+            >
+              <KeyRound className="w-3.5 h-3.5" /> Enter Admin PIN / Password
+            </Button>
+            <Link href="/login?switch=true&redirect=/settings">
+              <Button variant="outline" size="sm" className="text-xs text-slate-700 hover:text-slate-900">
+                Switch Login
+              </Button>
+            </Link>
+          </div>
+        </div>
+      )}
 
       <CardContent>
         {/* Staff Table */}
@@ -680,6 +752,55 @@ export function StaffManagementSection({
             </DialogContent>
           </Dialog>
         )}
+
+        {/* Elevate to Admin Doctor Modal */}
+        <Dialog open={isElevateOpen} onOpenChange={setIsElevateOpen}>
+          <DialogContent className="sm:max-w-md">
+            <form onSubmit={handleElevateSubmit}>
+              <DialogHeader>
+                <DialogTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 text-indigo-600" /> Unlock Chief Medical Officer (Admin Doctor) Authority
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-500">
+                  Enter your Doctor Master PIN or Administrator Password to unlock staff account creation, credential modification, and role-based authority assignments.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="py-4 space-y-3">
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">Doctor Master PIN or Admin Password</Label>
+                  <Input
+                    type="password"
+                    value={elevateCredential}
+                    onChange={(e) => setElevateCredential(e.target.value)}
+                    placeholder="Enter Doctor Master PIN or Password"
+                    required
+                    autoFocus
+                    className="h-9 text-xs font-mono"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    Accepts the configured consultation desk Doctor PIN (e.g. 1234) or your administrative staff login password.
+                  </p>
+                </div>
+              </div>
+
+              <DialogFooter>
+                <DialogClose render={<Button type="button" variant="outline" size="sm" />}>
+                  Cancel
+                </DialogClose>
+                <Button
+                  type="submit"
+                  disabled={isElevating}
+                  size="sm"
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5"
+                >
+                  {isElevating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
+                  Authenticate as Admin Doctor
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       </CardContent>
     </Card>
   );

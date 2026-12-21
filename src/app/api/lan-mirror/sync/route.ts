@@ -1,3 +1,6 @@
+import crypto from 'crypto';
+import path from 'path';
+import fs from 'fs';
 import { NextResponse } from 'next/server';
 import {
   getLanMirrorConfig,
@@ -7,7 +10,8 @@ import {
   HA_TOKEN_HEADER,
   HA_SIGNATURE_HEADER,
 } from '@/lib/lan-mirroring';
-
+import { isLanMirroringEnabled } from '@/lib/feature-gates';
+import { validatePeerEndpointUrl } from '@/lib/lan-mirroring';
 export async function GET(request: Request) {
   const config = getLanMirrorConfig();
   const incomingToken = request.headers.get(HA_TOKEN_HEADER);
@@ -30,6 +34,7 @@ export async function GET(request: Request) {
         [HA_SIGNATURE_HEADER]: pkg.signature,
         'x-medscript-ha-hash': pkg.sha256,
         'x-medscript-ha-timestamp': String(pkg.timestamp),
+        'x-medscript-ha-seq': String(pkg.seq),
       },
     });
   } catch (err: unknown) {
@@ -60,6 +65,48 @@ export async function POST(request: Request) {
   try {
     const arrayBuffer = await request.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
+
+    // Verify the HMAC signature using the cluster secret (includes seq in input)
+    // The buffer already has 4-byte seq prepended by createReplicationPackage
+    const expectedSig = crypto.createHmac('sha256', config.clusterSecret).update(buffer).digest('hex');
+    const bufSig = Buffer.from(signature.trim());
+    const bufExpected = Buffer.from(expectedSig);
+    const sigMatch = bufSig.length === bufExpected.length && crypto.timingSafeEqual(bufSig, bufExpected);
+    if (!sigMatch) {
+      return NextResponse.json(
+        { error: 'INVALID_SIGNATURE', message: 'Replication signature verification failed' },
+        { status: 400 }
+      );
+    }
+
+    // Verify sequence number for replay protection
+    const seq = buffer.readUInt32BE(0);
+    const replayWindowPath = path.join(process.cwd(), '.secure-channel', 'replay_window.json');
+    let replayWindow: number[] = [0];
+    try {
+      if (fs.existsSync(replayWindowPath)) {
+        const stored = JSON.parse(fs.readFileSync(replayWindowPath, 'utf8'));
+        replayWindow = stored.slice(-100);
+      }
+    } catch {
+      // 
+    }
+    if (replayWindow.includes(seq)) {
+      return NextResponse.json(
+        { error: 'REPLAY_ATTACK_DETECTED', message: 'Duplicate sequence number detected' },
+        { status: 400 }
+      );
+    }
+    // Add to window and persist
+    replayWindow.push(seq);
+    if (replayWindow.length > 100) {
+      replayWindow = replayWindow.slice(-100);
+    }
+    try {
+      fs.writeFileSync(replayWindowPath, JSON.stringify(replayWindow), { mode: 0o600 });
+    } catch {
+      // Ignore persistence errors
+    }
 
     const verifiedIp = request.headers.get('x-medscript-verified-ip');
     const clientIp = verifiedIp?.trim() || 'LAN_PEER';

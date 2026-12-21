@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { sqlite } from '@/db';
 import { logAuditEvent } from '@/lib/audit';
-import { getSessionSecret } from '@/lib/auth';
+import { getBackupArchiveKey } from '@/lib/key-domains';
 import { decryptPhi, encryptBufferAesGcm } from '@/lib/crypto-storage';
 export { encryptBufferAesGcm };
 
@@ -198,8 +198,7 @@ export async function backupDatabaseToGoogleDrive(options?: {
     const passphrase =
       options?.encryptionPassphrase?.trim() ||
       decryptedSettingsKey.trim() ||
-      settings.sessionSecret ||
-      getSessionSecret();
+      getBackupArchiveKey();
 
     // 4. Encrypt database with AES-256-GCM
     const encryptedBuffer = encryptBufferAesGcm(rawBuffer, passphrase);

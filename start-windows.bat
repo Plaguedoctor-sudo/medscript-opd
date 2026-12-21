@@ -47,17 +47,20 @@ if not exist ".next\" (
 )
 
 :: 5. Open in standalone application window (Edge/Chrome app-mode or default browser)
-start "" cmd /c "timeout /t 2 /nobreak >nul & if exist \"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe\" (start \"\" \"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe\" --app=http://localhost:3000) else if exist \"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe\" (start \"\" \"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe\" --app=http://localhost:3000) else if exist \"%ProgramFiles%\Google\Chrome\Application\chrome.exe\" (start \"\" \"%ProgramFiles%\Google\Chrome\Application\chrome.exe\" --app=http://localhost:3000) else (start http://localhost:3000)"
+start "" cmd /c "timeout /t 2 /nobreak >nul & if exist \"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe\" (start \"\" \"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe\" --app=https://localhost:3000) else if exist \"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe\" (start \"\" \"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe\" --app=https://localhost:3000) else if exist \"%ProgramFiles%\Google\Chrome\Application\chrome.exe\" (start \"\" \"%ProgramFiles%\Google\Chrome\Application\chrome.exe\" --app=https://localhost:3000) else (start https://localhost:3000)"
 
 echo.
 echo =================================================================
-echo  MedScript OPD is LIVE!
-echo  Consultation Desk: http://localhost:3000
+echo  MedScript OPD is LIVE! (HTTPS ONLY)
+echo  Consultation Desk: https://localhost:3000
+echo  Protocol Security: Plain HTTP is disabled for patient PHI protection
 echo  Press Ctrl+C in this window when you wish to stop the server.
 echo =================================================================
 echo.
 
 :: 6. Start the server
+set ENABLE_HTTPS=true
+set FORCE_HTTPS=true
 call npm run start
 
 pause

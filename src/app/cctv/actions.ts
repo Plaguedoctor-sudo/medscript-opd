@@ -1,8 +1,9 @@
 'use server';
 
-import { sqlite } from '@/db';
+import { cctvSqlite as sqlite } from '@/db';
 import { getCurrentUserRole, getCurrentUser, requirePermission } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
+import { getClientIp, checkCctvActionRateLimit, recordCctvActionAttempt } from '@/lib/rate-limiter';
 import { revalidatePath } from 'next/cache';
 import {
   CctvCamera,
@@ -240,6 +241,9 @@ export async function addOrUpdateCamera(
         status: 'SUCCESS',
       });
     } else {
+      if (/^simulated:/i.test(input.streamUrl.trim()) || !input.streamUrl.trim()) {
+        return { success: false, error: 'Simulated or empty camera streams are not permitted.' };
+      }
       const res = sqlite
         .prepare(`
           INSERT INTO hospital_cctv_cameras (
@@ -456,6 +460,17 @@ export async function getRtspBridgeStatusAction() {
  */
 export async function scanOnvifCamerasAction() {
   await requirePermission('cctv:manage', '/cctv');
+  const clientIp = await getClientIp();
+  const rateLimit = checkCctvActionRateLimit(clientIp);
+  if (!rateLimit.allowed) {
+    return {
+      success: false,
+      error: `Too many CCTV scan requests. Please wait ${rateLimit.retryAfterSeconds}s before retrying.`,
+      devices: [],
+    };
+  }
+  recordCctvActionAttempt(clientIp);
+
   const { discoverOnvifCameras } = await import('@/lib/cctv/rtsp-bridge');
   const devices = await discoverOnvifCameras();
   return { success: true, devices };
@@ -466,6 +481,21 @@ export async function scanOnvifCamerasAction() {
  */
 export async function testRtspStreamAction(streamUrl: string) {
   await requirePermission('cctv:manage', '/cctv');
+  const clientIp = await getClientIp();
+  const rateLimit = checkCctvActionRateLimit(clientIp);
+  if (!rateLimit.allowed) {
+    return {
+      valid: false,
+      reachable: false,
+      scheme: 'rtsp',
+      host: '',
+      port: 554,
+      sanitizedUrl: streamUrl,
+      error: `Too many RTSP probe requests. Please wait ${rateLimit.retryAfterSeconds}s before retrying.`,
+    };
+  }
+  recordCctvActionAttempt(clientIp);
+
   const { probeRtspStream } = await import('@/lib/cctv/rtsp-bridge');
   return probeRtspStream(streamUrl);
 }

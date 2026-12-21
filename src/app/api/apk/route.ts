@@ -23,7 +23,6 @@ export async function GET() {
         headers: {
           'Content-Type': 'application/json',
           'Retry-After': String(rateLimit.retryAfterSeconds),
-          'X-Defense-Level': 'MILITARY-STIG-VERIFIED',
         },
       }
     );
@@ -56,7 +55,6 @@ export async function GET() {
       'Cache-Control': 'no-store, must-revalidate',
       'X-Content-SHA256': sha256Digest,
       'X-Content-Type-Options': 'nosniff',
-      'X-Defense-Level': 'MILITARY-STIG-VERIFIED',
     },
   });
 }

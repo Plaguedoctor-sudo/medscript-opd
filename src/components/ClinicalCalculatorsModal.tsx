@@ -104,20 +104,20 @@ export function ClinicalCalculatorsModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="p-4 bg-gradient-to-r from-emerald-600 to-teal-700 text-white flex items-center justify-between">
+        <div className="p-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-white/10 rounded-xl">
-              <Calculator className="w-5 h-5 text-emerald-200" />
+              <Calculator className="w-5 h-5 text-slate-200" />
             </div>
             <div>
-              <h2 className="text-base font-bold tracking-tight">Clinical Dose & Renal Calculators</h2>
-              <p className="text-xs text-emerald-100">Weight-based dosing, BMI staging, and CrCl renal function</p>
+              <h2 className="text-base font-bold tracking-tight">Clinical Dose &amp; Renal Calculators</h2>
+              <p className="text-xs text-slate-300">Weight-based dosing, BMI staging, and CrCl renal function</p>
             </div>
           </div>
           <button
             onClick={onClose}
             type="button"
-            className="p-1 rounded-lg text-emerald-200 hover:text-white hover:bg-white/10 transition-colors"
+            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
