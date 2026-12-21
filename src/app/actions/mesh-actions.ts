@@ -41,23 +41,31 @@ export async function validateMeshEndpointUrlAction(endpointUrl: string): Promis
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return { valid: false, error: 'Mesh endpoint URL must use HTTP or HTTPS protocol.' };
     }
-    const hostname = parsed.hostname.toLowerCase();
-    // Block dangerous cloud metadata, broadcast, and loopback endpoints to prevent SSRF (CWE-918)
+    const rawHost = parsed.hostname.toLowerCase();
+    const hostname = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
+    // Block dangerous cloud metadata, link-local, broadcast, and loopback endpoints to prevent SSRF (CWE-918)
     const blockedHosts = [
       '169.254.169.254', // AWS/GCP/Azure instance metadata
       'metadata.google.internal',
+      'metadata',
       'instance-data',
       '0.0.0.0',
+      '255.255.255.255',
       '127.0.0.1',
       'localhost',
       '::1',
-      '[::1]',
+      '::',
     ];
-    if (blockedHosts.includes(hostname) || hostname.startsWith('127.')) {
-      return { valid: false, error: `Invalid mesh endpoint: prohibited loopback/metadata address '${hostname}'` };
-    }
-    if (hostname.startsWith('fe80:') || hostname === '::') {
-      return { valid: false, error: 'Invalid mesh endpoint: link-local addresses are not permitted.' };
+    if (
+      blockedHosts.includes(hostname) ||
+      hostname.startsWith('127.') ||
+      hostname.startsWith('0.') ||
+      hostname.startsWith('169.254.') ||
+      hostname.includes('::ffff:127.') ||
+      hostname.includes('::ffff:169.254.') ||
+      hostname.startsWith('fe80:')
+    ) {
+      return { valid: false, error: `Invalid mesh endpoint: prohibited loopback/link-local/metadata address '${hostname}'` };
     }
     return { valid: true };
   } catch {

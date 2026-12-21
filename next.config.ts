@@ -26,10 +26,6 @@ const securityHeaders = [
     value: "1; mode=block",
   },
   {
-    key: "Strict-Transport-Security",
-    value: "max-age=63072000; includeSubDomains; preload",
-  },
-  {
     key: "Cross-Origin-Opener-Policy",
     value: "same-origin",
   },
@@ -41,8 +37,8 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value:
       process.env.NODE_ENV === "production"
-        ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';"
-        : "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';",
+        ? "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; worker-src 'self' blob:;"
+        : "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; worker-src 'self' blob:;",
   },
 ];
 
@@ -50,8 +46,94 @@ const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
+  allowedDevOrigins: [
+    "localhost:3000",
+    "127.0.0.1:3000",
+    "localhost",
+    "127.0.0.1",
+  ],
   compiler: {
     removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/certificates",
+        destination: "/certificate",
+      },
+      {
+        source: "/certificates/:id*",
+        destination: "/certificate/:id*",
+      },
+      {
+        source: "/medical-certificate/:id*",
+        destination: "/certificate/:id*",
+      },
+      {
+        source: "/medical-certificates/:id*",
+        destination: "/certificate/:id*",
+      },
+      {
+        source: "/indents",
+        destination: "/requisitions",
+      },
+      {
+        source: "/indents/:id*",
+        destination: "/requisitions/:id*",
+      },
+      {
+        source: "/indent",
+        destination: "/requisitions",
+      },
+      {
+        source: "/indent/:id*",
+        destination: "/requisitions/:id*",
+      },
+      {
+        source: "/requisition",
+        destination: "/requisitions",
+      },
+      {
+        source: "/requisition/:id*",
+        destination: "/requisitions/:id*",
+      },
+      {
+        source: "/consultation",
+        destination: "/prescription/new",
+      },
+      {
+        source: "/consultation/new",
+        destination: "/prescription/new",
+      },
+      {
+        source: "/consultations",
+        destination: "/",
+      },
+      {
+        source: "/consultations/new",
+        destination: "/prescription/new",
+      },
+      {
+        source: "/prescriptions",
+        destination: "/",
+      },
+      {
+        source: "/prescriptions/new",
+        destination: "/prescription/new",
+      },
+      {
+        source: "/new-consultation",
+        destination: "/prescription/new",
+      },
+      {
+        source: "/rx",
+        destination: "/prescription/new",
+      },
+      {
+        source: "/rx/new",
+        destination: "/prescription/new",
+      },
+    ];
   },
   async headers() {
     return [

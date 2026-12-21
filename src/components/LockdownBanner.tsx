@@ -41,6 +41,7 @@ export function LockdownBanner({ initialStatus, userRole = 'doctor' }: LockdownB
   const [status, setStatus] = useState(initialStatus);
   const [isUnlockModalOpen, setIsUnlockModalOpen] = useState(false);
   const [doctorPin, setDoctorPin] = useState('');
+  const [mfaCode, setMfaCode] = useState('');
   const [unlockError, setUnlockError] = useState('');
 
   if (!status.lockdownActive && !status.deceptionModeActive) {
@@ -55,7 +56,7 @@ export function LockdownBanner({ initialStatus, userRole = 'doctor' }: LockdownB
     }
 
     startTransition(async () => {
-      const res = await liftEmergencyLockdownAction(doctorPin.trim());
+      const res = await liftEmergencyLockdownAction(doctorPin.trim(), mfaCode.trim());
       if (res.success) {
         toast.success(
           'System Restored',
@@ -70,6 +71,7 @@ export function LockdownBanner({ initialStatus, userRole = 'doctor' }: LockdownB
         }));
         setIsUnlockModalOpen(false);
         setDoctorPin('');
+        setMfaCode('');
         router.refresh();
       } else {
         setUnlockError(res.error || 'Failed to lift lockdown. Invalid PIN.');
@@ -79,8 +81,17 @@ export function LockdownBanner({ initialStatus, userRole = 'doctor' }: LockdownB
 
   const handleToggleDeception = () => {
     const nextVal = !status.deceptionModeActive;
+    const totpCode = nextVal
+      ? (typeof window !== 'undefined'
+          ? window.prompt('Enter your authenticator MFA code to arm deception mode') || ''
+          : '')
+      : undefined;
+    if (nextVal && !totpCode) {
+      toast.error('MFA code required to arm deception mode.');
+      return;
+    }
     startTransition(async () => {
-      const res = await toggleDeceptionModeAction(nextVal);
+      const res = await toggleDeceptionModeAction(nextVal, totpCode, 15);
       if (res.success) {
         setStatus((prev) => ({ ...prev, deceptionModeActive: nextVal }));
         toast.success(
@@ -178,9 +189,10 @@ export function LockdownBanner({ initialStatus, userRole = 'doctor' }: LockdownB
               </div>
               <button
                 onClick={() => {
-                  setIsUnlockModalOpen(false);
-                  setDoctorPin('');
-                  setUnlockError('');
+                   setIsUnlockModalOpen(false);
+                   setDoctorPin('');
+                   setMfaCode('');
+                   setUnlockError('');
                 }}
                 className="text-slate-400 hover:text-white"
               >
@@ -190,16 +202,16 @@ export function LockdownBanner({ initialStatus, userRole = 'doctor' }: LockdownB
 
             <div className="p-6 space-y-4">
               <p className="text-xs text-slate-600">
-                Enter your Doctor Security PIN to verify your identity and safely terminate the containment lockdown.
+                Enter your Doctor Security PIN or your Doctor Account Password to verify your identity and safely terminate the containment lockdown.
               </p>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Doctor Security PIN</label>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Doctor PIN or Account Password</label>
                 <Input
                   type="password"
                   value={doctorPin}
                   onChange={(e) => setDoctorPin(e.target.value)}
-                  placeholder="Enter 4-12 digit Doctor PIN"
+                  placeholder="Enter Doctor PIN or Password"
                   className="font-mono text-center tracking-widest text-base h-10"
                   autoFocus
                   onKeyDown={(e) => {
@@ -209,9 +221,21 @@ export function LockdownBanner({ initialStatus, userRole = 'doctor' }: LockdownB
                     }
                   }}
                 />
-              </div>
+               </div>
 
-              {unlockError && (
+               <div>
+                 <label className="text-xs font-bold text-slate-700 block mb-1">Authenticator Code (required when MFA is enabled)</label>
+                 <Input
+                   type="text"
+                   inputMode="numeric"
+                   value={mfaCode}
+                   onChange={(e) => setMfaCode(e.target.value)}
+                   placeholder="6-digit code or recovery code"
+                   className="font-mono text-center tracking-widest text-base h-10"
+                 />
+               </div>
+
+               {unlockError && (
                 <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-xs flex items-center gap-2">
                   <AlertOctagon className="w-4 h-4 shrink-0 text-rose-600" />
                   <span>{unlockError}</span>
@@ -223,9 +247,10 @@ export function LockdownBanner({ initialStatus, userRole = 'doctor' }: LockdownB
                   variant="ghost"
                   size="sm"
                   onClick={() => {
-                    setIsUnlockModalOpen(false);
-                    setDoctorPin('');
-                    setUnlockError('');
+                     setIsUnlockModalOpen(false);
+                     setDoctorPin('');
+                     setMfaCode('');
+                     setUnlockError('');
                   }}
                   disabled={isPending}
                 >

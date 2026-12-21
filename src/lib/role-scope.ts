@@ -244,7 +244,13 @@ export type Permission =
   | 'device:telemetry'
   // Hospital CCTV Surveillance & Security Monitoring
   | 'cctv:view'
-  | 'cctv:manage';
+  | 'cctv:manage'
+  // Security Engine (Lockdown, Vaults, Alerts)
+  | 'security:view'
+  | 'security:manage'
+  // ECG & X-Ray Diagnostics (Clinical Imaging & Tracing)
+  | 'diagnostic:view'
+  | 'diagnostic:manage';
 
 /**
  * Declarative permission matrix.
@@ -261,10 +267,12 @@ export const ROLE_PERMISSIONS: Record<Exclude<UserRole, 'admin_doctor'>, Permiss
     'inventory:view', 'inventory:manage',
     'pharmacy:dispense',
     'reports:view', 'reports:idsp',
-    'settings:view_own_pin', 'settings:clinic', 'settings:staff_management',
+    'settings:view_own_pin', 'settings:clinic',
     'certificate:issue', 'document:upload', 'template:manage',
     'device:view', 'device:manage', 'device:telemetry',
     'cctv:view',
+    'diagnostic:view', 'diagnostic:manage',
+    'security:view', 'security:manage',
   ],
   nurse: [
     'prescription:view',
@@ -277,6 +285,7 @@ export const ROLE_PERMISSIONS: Record<Exclude<UserRole, 'admin_doctor'>, Permiss
     'document:upload',
     'device:view', 'device:manage', 'device:telemetry',
     'cctv:view',
+    'diagnostic:view',
   ],
   receptionist: [
     'prescription:view',
@@ -288,6 +297,7 @@ export const ROLE_PERMISSIONS: Record<Exclude<UserRole, 'admin_doctor'>, Permiss
     'settings:view_own_pin',
     'document:upload',
     'cctv:view',
+    'diagnostic:view',
   ],
   lab_technician: [
     'prescription:view',
@@ -295,6 +305,7 @@ export const ROLE_PERMISSIONS: Record<Exclude<UserRole, 'admin_doctor'>, Permiss
     'lab:view', 'lab:order', 'lab:manage',
     'settings:view_own_pin',
     'cctv:view',
+    'diagnostic:view', 'diagnostic:manage',
   ],
   pharmacist: [
     'prescription:view',
@@ -305,6 +316,7 @@ export const ROLE_PERMISSIONS: Record<Exclude<UserRole, 'admin_doctor'>, Permiss
     'pharmacy:dispense',
     'settings:view_own_pin',
     'cctv:view',
+    'diagnostic:view',
   ],
   manager: [
     'inventory:view',
@@ -316,6 +328,7 @@ export const ROLE_PERMISSIONS: Record<Exclude<UserRole, 'admin_doctor'>, Permiss
     'settings:view_own_pin',
     'cctv:view',
     'cctv:manage',
+    'diagnostic:view',
   ],
 };
 

@@ -1,0 +1,16 @@
+[Unit]
+Description=MedScript OPD Unattended Linux Security Update Runner
+Documentation=https://github.com/Plaguedoctor-sudo/medscript-opd
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/medscript-linux-updater security-upgrade
+StandardOutput=journal
+StandardError=journal
+PrivateTmp=true
+ProtectHome=read-only
+NoNewPrivileges=false
+RestrictRealtime=true
+LockPersonality=true

@@ -2,6 +2,8 @@
 const Database = require('better-sqlite3');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
+const { readKmsKey } = require('./kms-key');
 
 const projectRoot = path.resolve(__dirname, '..');
 const dbPath = process.env.DATABASE_PATH || path.join(projectRoot, 'sqlite.db');
@@ -42,16 +44,47 @@ async function performBackup() {
       // Ignore if non-POSIX
     }
 
-    const stats = fs.statSync(targetBackupPath);
+    // Step 73: encrypt every backup by default and shred the plaintext snapshot.
+    const passphrase = process.env.MEDSCRIPT_BACKUP_KEY || readKmsKey();
+    if (!passphrase || passphrase.length < 16) {
+      throw new Error('No external backup encryption key available; refusing to store a plaintext backup.');
+    }
+    const plaintext = fs.readFileSync(targetBackupPath);
+    const salt = crypto.randomBytes(16);
+    const iv = crypto.randomBytes(12);
+    const key = crypto.scryptSync(passphrase, salt, 32, { N: 16384, r: 8, p: 1, maxmem: 32 * 1024 * 1024 });
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+    const encryptedPath = `${targetBackupPath}.enc`;
+    fs.writeFileSync(
+      encryptedPath,
+      Buffer.concat([salt, iv, cipher.getAuthTag(), ciphertext]),
+      { mode: 0o600 }
+    );
+
+    const decrypt = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decrypt.setAuthTag(fs.readFileSync(encryptedPath).subarray(28, 44));
+    const verified = Buffer.concat([
+      decrypt.update(fs.readFileSync(encryptedPath).subarray(44)),
+      decrypt.final(),
+    ]);
+    if (!verified.equals(plaintext)) throw new Error('Backup encryption verification failed');
+
+    fs.writeFileSync(targetBackupPath, crypto.randomBytes(plaintext.length), { mode: 0o600 });
+    fs.writeFileSync(targetBackupPath, Buffer.alloc(plaintext.length), { mode: 0o600 });
+    fs.unlinkSync(targetBackupPath);
+
+    const finalPath = encryptedPath;
+    const stats = fs.statSync(finalPath);
     const sizeKb = (stats.size / 1024).toFixed(1);
     const durationMs = Date.now() - startTime;
 
-    console.log(`✓ Backup successfully created with secure permissions! (${sizeKb} KB in ${durationMs}ms)`);
+    console.log(`✓ Encrypted backup created with secure permissions! (${sizeKb} KB in ${durationMs}ms)`);
 
     // Prune old backups if count > MAX_BACKUPS
     const backupFiles = fs
       .readdirSync(backupsDir)
-      .filter((file) => file.startsWith('medscript-backup-') && file.endsWith('.db'))
+      .filter((file) => file.startsWith('medscript-backup-') && file.endsWith('.db.enc'))
       .map((file) => ({
         name: file,
         fullPath: path.join(backupsDir, file),

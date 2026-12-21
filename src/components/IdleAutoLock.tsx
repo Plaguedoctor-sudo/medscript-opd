@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { lockDeskAction } from '@/app/login/actions';
+import { sanitizeClientSession } from '@/lib/client-security';
 import { Lock, ShieldAlert, Timer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -39,6 +40,7 @@ export function IdleAutoLock({
     if (isLockingRef.current) return;
     isLockingRef.current = true;
     try {
+      await sanitizeClientSession({ clearDrafts: false });
       await lockDeskAction();
     } catch {
       router.push(`/login?redirect=${encodeURIComponent(pathname || '/')}`);

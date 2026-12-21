@@ -3,7 +3,7 @@ import { isAuthenticated, getCurrentUserRole, canDo } from '@/lib/auth';
 import { db } from '@/db';
 import { patients } from '@/db/schema';
 import { eq, like, or } from 'drizzle-orm';
-import { patientToFhir, FhirBundle } from '@/lib/fhir/fhir-converter';
+import { patientToFhir, patientToMinimalFhir, FhirBundle } from '@/lib/fhir/fhir-converter';
 import { logAuditEvent } from '@/lib/audit';
 
 import { getClientIp, checkFhirQueryRateLimit, recordFhirQueryAttempt } from '@/lib/rate-limiter';
@@ -95,29 +95,27 @@ export async function GET(request: Request) {
         rows = await db.select().from(patients).where(eq(patients.id, cleanId)).limit(1);
       }
     } else if (identifierParam) {
+      // Minimum necessary: only MRN lookup is permitted on broad searches.
       rows = await db
         .select()
         .from(patients)
-        .where(
-          or(
-            eq(patients.regNo, identifierParam),
-            eq(patients.abhaId, identifierParam),
-            eq(patients.phone, identifierParam)
-          )
-        )
-        .limit(20);
+        .where(eq(patients.regNo, identifierParam))
+        .limit(5);
     } else if (nameParam) {
       rows = await db
         .select()
         .from(patients)
         .where(like(patients.name, `%${nameParam}%`))
-        .limit(20);
+        .limit(5);
     } else {
-      // Default: recent 20 patients
-      rows = await db.select().from(patients).limit(20);
+      // Default searches return a minimal bundle, never full demographics.
+      rows = await db.select().from(patients).limit(5);
     }
 
-    const fhirPatients = rows.map((p) => patientToFhir(p));
+    const includeFullDemographics = Boolean(idParam);
+    const fhirPatients = rows.map((p) =>
+      includeFullDemographics ? patientToFhir(p) : patientToMinimalFhir(p)
+    );
 
     await logAuditEvent({
       action: 'PATIENT_VIEWED',

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { medicalDevices } from '@/db/schema';
@@ -6,8 +7,11 @@ import {
   ingestDeviceTelemetryAction,
 } from '@/app/ipd/device-actions';
 import { parseHl7Pcd01Telemetry } from '@/lib/device-telemetry-engine';
-import { getSessionSecret, parseSessionToken, SESSION_COOKIE_NAME, canDo, safeCompare } from '@/lib/auth';
+import { parseSessionToken, SESSION_COOKIE_NAME, canDo, safeCompare } from '@/lib/auth';
+import { getDeviceIngestSecret } from '@/lib/key-domains';
 import { logAuditEvent } from '@/lib/audit';
+import { getClientIp } from '@/lib/rate-limiter';
+import { verifyDeviceSignature } from '@/lib/device-auth';
 
 /**
  * Standard Medical Device Telemetry Ingest API Route
@@ -24,7 +28,8 @@ export async function POST(req: NextRequest) {
     // Option A: Active staff session with 'device:telemetry' or 'device:manage'
     // Option B: Valid machine-to-machine Pre-Shared Key via X-Device-Secret or Bearer token
     const sessionCookie = req.cookies.get(SESSION_COOKIE_NAME)?.value;
-    const parsedSession = parseSessionToken(sessionCookie);
+    const clientIp = await getClientIp();
+    const parsedSession = parseSessionToken(sessionCookie, clientIp);
     const hasSessionAuth = parsedSession.valid && canDo(parsedSession.role, 'device:telemetry');
 
     const headerSecret = req.headers.get('x-device-secret') || '';
@@ -32,38 +37,10 @@ export async function POST(req: NextRequest) {
     const bearerSecret = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const candidateSecret = (headerSecret || bearerSecret).trim();
 
-    const expectedGlobalSecret = process.env.DEVICE_INGEST_SECRET || getSessionSecret();
+    const expectedGlobalSecret = getDeviceIngestSecret();
     const hasGlobalSecretAuth = candidateSecret ? safeCompare(candidateSecret, expectedGlobalSecret) : false;
 
-    const contentType = req.headers.get('content-type') || '';
-    const headerDeviceId = req.headers.get('x-device-id');
-
-    let payload: any = {};
-
-    if (contentType.includes('text/plain') || contentType.includes('application/hl7-v2')) {
-      const hl7Text = await req.text();
-      const parsed = parseHl7Pcd01Telemetry(hl7Text);
-      payload = {
-        ...parsed,
-        deviceId: headerDeviceId || 'DEV-HL7-INGEST',
-        rawPayload: hl7Text,
-      };
-    } else {
-      payload = await req.json();
-      if (!payload.deviceId && headerDeviceId) {
-        payload.deviceId = headerDeviceId;
-      }
-    }
-
-    if (!payload.deviceId) {
-      return NextResponse.json(
-        { error: 'Missing deviceId parameter in payload or X-Device-Id header' },
-        { status: 400 }
-      );
-    }
-
-    // Enforce Zero-Trust Pre-Lookup Authentication (CWE-209 / Anti-Enumeration Hardened):
-    // If neither active session nor any candidate secret is provided, reject immediately
+    // Enforce Zero-Trust Pre-Parse Authentication before buffering/parsing body
     if (!hasSessionAuth && !candidateSecret) {
       await logAuditEvent({
         action: 'SECURITY_ALERT_TRIGGERED',
@@ -74,6 +51,56 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: 'Unauthorized: Valid X-Device-Secret, Bearer token, or clinical session required.' },
         { status: 401 }
+      );
+    }
+
+    const contentType = req.headers.get('content-type') || '';
+    const headerDeviceId = req.headers.get('x-device-id');
+
+    let payload: any = {};
+
+    const rawBody = await req.text();
+    if (contentType.includes('text/plain') || contentType.includes('application/hl7-v2')) {
+      const parsed = parseHl7Pcd01Telemetry(rawBody);
+      payload = {
+        ...parsed,
+        deviceId: headerDeviceId || 'DEV-HL7-INGEST',
+        rawPayload: rawBody,
+      };
+    } else {
+      try {
+        payload = JSON.parse(rawBody || '{}');
+      } catch {
+        return NextResponse.json(
+          { error: 'Invalid JSON telemetry payload' },
+          { status: 400 }
+        );
+      }
+      if (!payload.deviceId && headerDeviceId) {
+        payload.deviceId = headerDeviceId;
+      }
+    }
+
+    if (!hasSessionAuth) {
+      const signature = req.headers.get('x-device-signature') || '';
+      if (!verifyDeviceSignature(String(payload.deviceId || ''), rawBody, signature)) {
+        await logAuditEvent({
+          action: 'SECURITY_ALERT_TRIGGERED',
+          actorRole: 'ANONYMOUS',
+          details: `Rejected telemetry submission without a valid signed device identity: ${payload.deviceId || 'unknown'}`,
+          status: 'FAILURE',
+        });
+        return NextResponse.json(
+          { error: 'Unauthorized: signed device identity required.' },
+          { status: 401 }
+        );
+      }
+    }
+
+    if (!payload.deviceId) {
+      return NextResponse.json(
+        { error: 'Missing deviceId parameter in payload or X-Device-Id header' },
+        { status: 400 }
       );
     }
 

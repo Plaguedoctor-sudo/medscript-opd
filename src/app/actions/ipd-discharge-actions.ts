@@ -4,6 +4,7 @@ import { db, sqlite } from '@/db';
 import { ipdDischarges, ipdNursingNotes, ipdAdmissions, patients, clinicSettings } from '@/db/schema';
 import { eq, desc } from 'drizzle-orm';
 import { requirePermission, isDoctor, isNurse } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { logAuditEvent } from '@/lib/audit';
 import { revalidatePath } from 'next/cache';
 import { IpdDischarge, IpdNursingNote, Medication } from '@/types';
@@ -79,9 +80,12 @@ export async function saveIpdDischargeRecord(
       return { success: false, error: 'Hospital course and clinical summary are required.' };
     }
 
-    // Generate cryptographic seal hash for medico-legal verification
+    // Generate cryptographic seal hash for medico-legal verification (HMAC-SHA256 per Protocol 4)
     const sealData = `${data.admissionId}:${data.patientId}:${data.dischargeDate}:${data.finalDiagnosis}:${data.consultantDoctorName}:${Date.now()}`;
-    const digitalSealHash = crypto.createHash('sha256').update(sealData).digest('hex').slice(0, 32).toUpperCase();
+    const digitalSealHash = crypto
+      .createHmac('sha256', getClinicalSealKey())
+      .update(sealData)
+      .digest('hex');
 
     const existing = await db.query.ipdDischarges.findFirst({
       where: eq(ipdDischarges.admissionId, data.admissionId),
@@ -137,6 +141,21 @@ export async function saveIpdDischargeRecord(
         dischargeAdvice: data.followUpInstructions,
       })
       .where(eq(ipdAdmissions.id, data.admissionId));
+
+    // Release bed in hospital_beds and transition to CLEANING for sanitization
+    sqlite
+      .prepare(`
+        UPDATE hospital_beds
+        SET status = 'CLEANING',
+            current_admission_id = NULL,
+            patient_name = NULL,
+            patient_reg_no = NULL,
+            admitted_at = NULL,
+            attending_doctor = NULL,
+            updated_at = ?
+        WHERE current_admission_id = ?
+      `)
+      .run(Date.now(), data.admissionId);
 
     await logAuditEvent({
       action: 'IPD_DISCHARGE_SUMMARY_SAVED',

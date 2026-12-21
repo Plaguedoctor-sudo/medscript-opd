@@ -3,7 +3,9 @@
 import { sqlite } from '@/db';
 import { requirePermission, getCurrentUser } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
+import { encryptPhiV2 } from '@/lib/crypto-storage';
 import { revalidatePath } from 'next/cache';
+import { assertClinicalMutationsAllowed } from '@/lib/lockdown-guard';
 
 export interface RegisterPatientInput {
   name: string;
@@ -29,6 +31,7 @@ export async function registerPatientAction(
   input: RegisterPatientInput
 ): Promise<RegisterPatientResult> {
   const role = await requirePermission('patient:register', '/patients');
+  assertClinicalMutationsAllowed();
   const user = await getCurrentUser();
 
   const { name, age, gender, phone, bloodGroup, allergies, abhaId } = input;
@@ -47,6 +50,9 @@ export async function registerPatientAction(
   const regNo = `${datePrefix}-${nextSeq}`;
 
   try {
+    const encryptedPhone = phone ? encryptPhiV2(phone.trim()) : null;
+    const encryptedAbhaId = abhaId ? encryptPhiV2(abhaId.trim()) : null;
+
     const stmt = sqlite.prepare(
       `INSERT INTO patients (name, age, gender, phone, blood_group, allergies, abha_id, reg_no, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -55,10 +61,10 @@ export async function registerPatientAction(
       name.trim(),
       age,
       gender,
-      phone || null,
+      encryptedPhone,
       bloodGroup || null,
       allergies?.trim() || null,
-      abhaId?.trim() || null,
+      encryptedAbhaId,
       regNo,
       Date.now()
     );

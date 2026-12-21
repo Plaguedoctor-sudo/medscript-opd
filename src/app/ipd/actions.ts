@@ -22,6 +22,7 @@ import { generateEmarDoseSeal, generateHandoverSeal } from "@/lib/military-crypt
 import { sanitizeClinicalText } from "@/lib/phi-sanitizer";
 import { getClientIp } from "@/lib/rate-limiter";
 import { maskStateActorPatient } from "@/lib/state-actor-security";
+import { isControlledSubstance, verifySecondaryStaffPin } from "@/lib/dual-custody";
 import {
   IpdAdmissionWithPatient,
   IpdRound,
@@ -382,8 +383,7 @@ export async function createIpdAdmission(input: CreateIpdAdmissionInput): Promis
   admissionNo?: string;
   error?: string;
 }> {
-  await requirePermission('ipd:view', '/ipd');
-  const role = await getCurrentUserRole();
+  const role = await requirePermission('ipd:admit_discharge', '/ipd');
 
   if (!input.patientId || typeof input.patientId !== 'number' || input.patientId <= 0) {
     return { success: false, error: "Valid Patient ID is required." };
@@ -514,6 +514,12 @@ export async function addIpdRound(
 ): Promise<{ success: boolean; roundId?: number; error?: string }> {
   await requirePermission('ipd:view', `/ipd/${admissionId}`);
   const userRole = await getCurrentUserRole();
+  if (!isDoctor(userRole) && !isNurse(userRole)) {
+    return { success: false, error: 'Unauthorized: Doctor or Nursing authority required to record inpatient progress rounds.' };
+  }
+  if (data.role === 'DOCTOR' && !isDoctor(userRole)) {
+    return { success: false, error: 'Unauthorized: Only physicians may author DOCTOR round notes.' };
+  }
   const settings = await db.query.clinicSettings.findFirst();
 
   if (!data.notes?.trim()) {
@@ -608,12 +614,14 @@ export async function addEmarRecordAction(data: {
       data.prescribedBy?.trim() ||
       (isDoctor(role) ? user?.name || settings?.doctorName || 'Attending Physician' : settings?.doctorName || 'Attending Physician');
 
+    const isControlled = isControlledSubstance(data.medicationName) ? 1 : 0;
+
     const res = sqlite
       .prepare(`
         INSERT INTO emar_records (
           admission_id, medication_name, dosage, route, scheduled_time,
-          status, nurse_name, prescribed_by, notes, created_at
-        ) VALUES (?, ?, ?, ?, ?, 'PENDING', NULL, ?, ?, ?)
+          status, nurse_name, prescribed_by, notes, is_controlled_substance, created_at
+        ) VALUES (?, ?, ?, ?, ?, 'PENDING', NULL, ?, ?, ?, ?)
       `)
       .run(
         data.admissionId,
@@ -623,13 +631,14 @@ export async function addEmarRecordAction(data: {
         data.scheduledTime,
         doctorAuthor,
         data.notes?.trim() || null,
+        isControlled,
         Date.now()
       );
 
     await logAuditEvent({
       action: 'EMAR_DOSE_SCHEDULED',
       actorRole: role.toUpperCase(),
-      details: `Scheduled ${data.medicationName} (${data.dosage}) for Admission #${data.admissionId} (Prescribed by Dr. ${doctorAuthor}) by ${user?.name || role}`,
+      details: `Scheduled ${data.medicationName} (${data.dosage}) for Admission #${data.admissionId} (Prescribed by Dr. ${doctorAuthor}) by ${user?.name || role}${isControlled ? ' [Controlled Substance Marked]' : ''}`,
       status: 'SUCCESS',
     });
 
@@ -646,7 +655,12 @@ export async function updateEmarDoseStatusAction(
   status: EmarStatus,
   admissionId: number,
   notes?: string,
-  nurseName?: string
+  nurseName?: string,
+  dualWitness?: {
+    witnessPin?: string;
+    wastedQuantity?: number;
+    wasteWitnessPin?: string;
+  }
 ): Promise<{ success: boolean; error?: string }> {
   await requirePermission('ipd:view', '/ipd');
   const role = await getCurrentUserRole();
@@ -660,6 +674,61 @@ export async function updateEmarDoseStatusAction(
     const now = Date.now();
     const effectiveNurseName = nurseName?.trim() || user?.name || (role === 'nurse' ? 'Staff Nurse' : 'Attending Staff');
 
+    const doseRow = sqlite
+      .prepare('SELECT id, medication_name, is_controlled_substance FROM emar_records WHERE id = ?')
+      .get(id) as { id: number; medication_name: string; is_controlled_substance?: number } | undefined;
+
+    const isControlled = doseRow ? (doseRow.is_controlled_substance === 1 || isControlledSubstance(doseRow.medication_name)) : false;
+
+    let coSignerNurseId: number | null = null;
+    let coSignerNurseName: string | null = null;
+    const wastedQty = Number(dualWitness?.wastedQuantity) || 0;
+    let wasteWitnessNurseId: number | null = null;
+    let wasteWitnessNurseName: string | null = null;
+    let dualWitnessVerifiedAt: number | null = null;
+
+    // Dual-witness anti-diversion enforcement for controlled substances (Schedule H1 / X / NDPS)
+    if (isControlled && status === 'GIVEN') {
+      if (!dualWitness?.witnessPin?.trim()) {
+        return {
+          success: false,
+          error: `Dual-witness verification required: "${doseRow?.medication_name || 'Controlled medication'}" is a controlled substance. Administration requires secondary authorization PIN from an independent nurse or doctor.`,
+        };
+      }
+
+      const witnessResult = verifySecondaryStaffPin({
+        pin: dualWitness.witnessPin.trim(),
+        allowedRoles: ['doctor', 'admin_doctor', 'nurse', 'manager'],
+        excludedUserId: user?.id,
+      });
+
+      if (!witnessResult.success || !witnessResult.staff) {
+        return {
+          success: false,
+          error: `Dual-witness verification failed: ${witnessResult.error || 'Invalid co-signer nurse or doctor PIN.'}`,
+        };
+      }
+
+      coSignerNurseId = witnessResult.staff.id;
+      coSignerNurseName = `${witnessResult.staff.name} (${witnessResult.staff.role})`;
+      wasteWitnessNurseId = witnessResult.staff.id;
+      wasteWitnessNurseName = coSignerNurseName;
+      dualWitnessVerifiedAt = now;
+
+      // If separate witness PIN for residual narcotic disposal was provided
+      if (wastedQty > 0 && dualWitness.wasteWitnessPin && dualWitness.wasteWitnessPin !== dualWitness.witnessPin) {
+        const wasteResult = verifySecondaryStaffPin({
+          pin: dualWitness.wasteWitnessPin.trim(),
+          allowedRoles: ['doctor', 'admin_doctor', 'nurse', 'manager'],
+          excludedUserId: user?.id,
+        });
+        if (wasteResult.success && wasteResult.staff) {
+          wasteWitnessNurseId = wasteResult.staff.id;
+          wasteWitnessNurseName = `${wasteResult.staff.name} (${wasteResult.staff.role})`;
+        }
+      }
+    }
+
     sqlite
       .prepare(`
         UPDATE emar_records
@@ -667,7 +736,14 @@ export async function updateEmarDoseStatusAction(
           status = ?,
           administered_at = ?,
           nurse_name = ?,
-          notes = CASE WHEN ? IS NOT NULL AND length(?) > 0 THEN ? ELSE notes END
+          notes = CASE WHEN ? IS NOT NULL AND length(?) > 0 THEN ? ELSE notes END,
+          co_signer_nurse_id = COALESCE(?, co_signer_nurse_id),
+          co_signer_nurse_name = COALESCE(?, co_signer_nurse_name),
+          wasted_quantity = CASE WHEN ? > 0 THEN ? ELSE wasted_quantity END,
+          waste_witness_nurse_id = COALESCE(?, waste_witness_nurse_id),
+          waste_witness_nurse_name = COALESCE(?, waste_witness_nurse_name),
+          dual_witness_verified_at = COALESCE(?, dual_witness_verified_at),
+          is_controlled_substance = ?
         WHERE id = ?
       `)
       .run(
@@ -677,12 +753,20 @@ export async function updateEmarDoseStatusAction(
         notes?.trim() || null,
         notes?.trim() || null,
         notes?.trim() || null,
+        coSignerNurseId,
+        coSignerNurseName,
+        wastedQty,
+        wastedQty,
+        wasteWitnessNurseId,
+        wasteWitnessNurseName,
+        dualWitnessVerifiedAt,
+        isControlled ? 1 : 0,
         id
       );
 
-    // Military Cryptographic Sealing of Bedside Dose Administration
+    // Military Cryptographic Sealing of Bedside Dose Administration (includes co-signer & waste witness)
     const updatedDose = sqlite
-      .prepare('SELECT id, admission_id, medication_name, dosage, status, nurse_name, prescribed_by, scheduled_time, administered_at FROM emar_records WHERE id = ?')
+      .prepare('SELECT id, admission_id, medication_name, dosage, status, nurse_name, prescribed_by, scheduled_time, administered_at, co_signer_nurse_name, wasted_quantity, waste_witness_nurse_name FROM emar_records WHERE id = ?')
       .get(id) as {
         id: number;
         admission_id: number;
@@ -693,6 +777,9 @@ export async function updateEmarDoseStatusAction(
         prescribed_by: string | null;
         scheduled_time: number;
         administered_at: number | null;
+        co_signer_nurse_name?: string | null;
+        wasted_quantity?: number | null;
+        waste_witness_nurse_name?: string | null;
       } | undefined;
 
     if (updatedDose) {
@@ -706,6 +793,9 @@ export async function updateEmarDoseStatusAction(
         prescribedBy: updatedDose.prescribed_by,
         scheduledTime: updatedDose.scheduled_time,
         administeredAt: updatedDose.administered_at,
+        coSignerNurseName: updatedDose.co_signer_nurse_name,
+        wastedQuantity: updatedDose.wasted_quantity,
+        wasteWitnessNurseName: updatedDose.waste_witness_nurse_name,
       });
       sqlite.prepare('UPDATE emar_records SET digital_seal_hash = ? WHERE id = ?').run(seal, id);
     }
@@ -713,7 +803,7 @@ export async function updateEmarDoseStatusAction(
     await logAuditEvent({
       action: 'EMAR_DOSE_ADMINISTERED',
       actorRole: role.toUpperCase(),
-      details: `Marked eMAR dose #${id} as ${status} by Nurse ${effectiveNurseName}`,
+      details: `Marked eMAR dose #${id} as ${status} by Nurse ${effectiveNurseName}${coSignerNurseName ? ` (Co-signed by ${coSignerNurseName}${wastedQty > 0 ? `, Wasted: ${wastedQty}` : ''})` : ''}`,
       status: 'SUCCESS',
     });
 
@@ -772,6 +862,9 @@ export async function createClinicalConsentAction(data: {
 }): Promise<{ success: boolean; id?: number; error?: string }> {
   await requirePermission('ipd:view', '/ipd');
   const role = await getCurrentUserRole();
+  if (!isDoctor(role) && !isNurse(role)) {
+    return { success: false, error: 'Unauthorized: Doctor or Nursing authority required to execute clinical consents.' };
+  }
   const user = await getCurrentUser();
 
   try {
@@ -856,8 +949,10 @@ export async function addIpdDepositAction(data: {
   type: 'ADVANCE' | 'TOP_UP' | 'REFUND';
   notes?: string;
 }): Promise<{ success: boolean; receiptNo?: string; error?: string }> {
-  await requirePermission('ipd:view', '/ipd');
-  const role = await getCurrentUserRole();
+  const role = await requirePermission('billing:manage', '/ipd');
+  if (data.type === 'REFUND' && !isDoctor(role)) {
+    return { success: false, error: 'Unauthorized: Only an attending Doctor or CMO can authorize IPD deposit refunds.' };
+  }
   const user = await getCurrentUser();
 
   try {
