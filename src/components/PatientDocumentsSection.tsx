@@ -379,7 +379,7 @@ export function PatientDocumentsSection({ patientId, userRole = 'doctor' }: Pati
                 <iframe
                   src={previewDoc.fileData}
                   title={previewDoc.title}
-                  sandbox="allow-scripts"
+                  sandbox=""
                   className="w-full h-[70vh] rounded border border-slate-300"
                 />
               )}

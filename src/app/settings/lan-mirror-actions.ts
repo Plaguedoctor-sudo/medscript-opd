@@ -8,6 +8,7 @@ import {
   checkPeerHeartbeat,
   syncFromPeer,
   promoteToPrimary,
+  validatePeerEndpointUrl,
   LanMirrorConfig,
   LanMirrorStatus,
 } from '@/lib/lan-mirroring';
@@ -24,6 +25,13 @@ export async function saveLanMirrorConfigAction(
   const role = await requirePermission('settings:clinic', '/settings');
   if (!isDoctor(role)) {
     return { success: false, message: 'Forbidden: Only verified doctors can configure LAN clustering.' };
+  }
+
+  if (input.peerUrl) {
+    const check = validatePeerEndpointUrl(input.peerUrl);
+    if (!check.valid) {
+      return { success: false, message: check.error || 'Invalid peer URL provided.' };
+    }
   }
 
   try {

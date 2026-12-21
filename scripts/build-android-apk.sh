@@ -37,6 +37,17 @@ if [[ "$1" == "--bootstrap" || "$1" == "--install-tools" ]]; then
         echo "📥 Downloading Android Command-Line Tools..."
         mkdir -p "$BOOTSTRAP_SDK_DIR/cmdline-tools"
         curl -sL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$TOOLCHAIN_DIR/cmdline-tools.zip"
+
+        # Verify SHA-256 integrity (Supply chain defense)
+        CMDLINE_SHA256="2d2d50b3249163d7ba52f3e15777749f8452b48db4074282a0a24f545d36069e"
+        ACTUAL_SHA256=$(sha256sum "$TOOLCHAIN_DIR/cmdline-tools.zip" | awk '{print $1}')
+        if [ "$ACTUAL_SHA256" != "$CMDLINE_SHA256" ]; then
+            echo "❌ Cryptographic integrity verification failed for Android SDK Command-Line Tools!"
+            rm -f "$TOOLCHAIN_DIR/cmdline-tools.zip"
+            exit 1
+        fi
+        echo "✓ Android SDK tools SHA-256 verified successfully ($CMDLINE_SHA256)"
+
         unzip -q -o "$TOOLCHAIN_DIR/cmdline-tools.zip" -d "$TOOLCHAIN_DIR"
         rm -rf "$BOOTSTRAP_SDK_DIR/cmdline-tools/latest"
         mv "$TOOLCHAIN_DIR/cmdline-tools" "$BOOTSTRAP_SDK_DIR/cmdline-tools/latest"

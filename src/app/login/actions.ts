@@ -32,11 +32,15 @@ import {
   verifyPinHash,
   createSessionToken,
   SESSION_COOKIE_NAME,
+  SESSION_DURATION_MS,
   getSecurityConfig,
   getCurrentUser,
   getCurrentUserRole,
+  isAuthenticated,
   UserRole,
   isDoctor,
+  getRolePinStatus,
+  requireStepUpAuth,
 } from '@/lib/auth';
 import { SafeStaffUser } from '@/types';
 import {
@@ -50,13 +54,28 @@ import {
 import { logAuditEvent, AuditAction, AuditStatus } from '@/lib/audit';
 import {
   generateBase32Secret,
-  verifyTotpToken,
   getOtpAuthUrl,
   generateEmergencyBackupCodes,
-  verifyAndConsumeBackupCode,
   generateQrCodeDataUrl,
 } from '@/lib/totp';
+import {
+  resolveEffectiveMfa,
+  verifyAndConsumeMfaCode,
+  enablePerUserMfa,
+  disablePerUserMfa,
+  EffectiveMfaState,
+} from '@/lib/user-mfa';
 import { validateCredentialPolicy } from '@/lib/crypto-storage';
+import {
+  createMfaEnrollment,
+  getMfaEnrollment,
+  getMfaEnrollmentSecret,
+  validateEnrollmentBinding,
+  recordEnrollmentFailure,
+  deleteMfaEnrollment,
+  clearEnrollmentsForOwner,
+  hashSessionToken,
+} from '@/lib/mfa-enrollment';
 
 export interface LoginResult {
   success: boolean;
@@ -65,6 +84,99 @@ export interface LoginResult {
   role?: UserRole;
   requiresMfa?: boolean;
   isDefaultPassword?: boolean;
+}
+
+function checkDualRateLimit(clientIp: string, targetKey: string) {
+  const ipStatus = checkPinRateLimit(clientIp);
+  const targetStatus = checkPinRateLimit(targetKey);
+  if (ipStatus.allowed && targetStatus.allowed) return { allowed: true as const };
+  return {
+    allowed: false as const,
+    retryAfterSeconds: Math.max(
+      ipStatus.retryAfterSeconds ?? 0,
+      targetStatus.retryAfterSeconds ?? 0
+    ),
+  };
+}
+
+async function verifyDualRateLimitedMfaChallenge(params: {
+  mfaCode?: string;
+  mfaState: EffectiveMfaState;
+  clientIp: string;
+  accountRateKey: string;
+  contextLabel: string;
+  role: UserRole;
+}): Promise<{ ok: true; usedBackupCode: boolean } | { ok: false; requiresMfa: true; error?: string }> {
+  const [mfaIpKey, mfaUserKey] = [
+    `mfa-login:ip:${params.clientIp}`,
+    `mfa-login:user:${params.accountRateKey}`,
+  ];
+  const mfaRateLimit = checkDualRateLimit(mfaIpKey, mfaUserKey);
+  if (!mfaRateLimit.allowed) {
+    const retrySeconds = mfaRateLimit.retryAfterSeconds ?? 60;
+    await logAuditEvent({
+      action: 'AUTH_LOCKOUT',
+      actorRole: 'DOCTOR',
+      details: `${params.contextLabel} 2FA verification rate limited for ${retrySeconds}s`,
+      status: 'WARNING',
+      ipAddress: params.clientIp,
+    });
+    return {
+      ok: false,
+      requiresMfa: true,
+      error: `Too many incorrect authenticator codes. Please retry in ${retrySeconds} seconds.`,
+    };
+  }
+
+  const trimmedMfa = (params.mfaCode || '').trim();
+  if (!trimmedMfa) {
+    return { ok: false, requiresMfa: true };
+  }
+
+  const { valid: isMfaValid, usedBackupCode } = await verifyAndConsumeMfaCode(
+    trimmedMfa,
+    params.mfaState
+  );
+
+  if (!isMfaValid) {
+    recordDualRateLimitFailure(mfaIpKey, mfaUserKey);
+    await logAuditEvent({
+      action: 'AUTH_LOGIN_FAILURE',
+      actorRole: 'DOCTOR',
+      details: `Failed ${params.contextLabel} 2FA verification (incorrect authenticator or recovery code)`,
+      status: 'FAILURE',
+      ipAddress: params.clientIp,
+    });
+    return {
+      ok: false,
+      requiresMfa: true,
+      error: 'Incorrect 6-digit Authenticator code or recovery code. Please check your app.',
+    };
+  }
+
+  resetDualRateLimit(mfaIpKey, mfaUserKey);
+
+  await logAuditEvent({
+    action: 'MFA_VERIFIED',
+    actorRole: 'DOCTOR',
+    details: usedBackupCode
+      ? `${params.contextLabel} 2FA verified using single-use emergency backup recovery code`
+      : `${params.contextLabel} 2FA verified using TOTP Authenticator code`,
+    status: 'SUCCESS',
+    ipAddress: params.clientIp,
+  });
+
+  return { ok: true, usedBackupCode };
+}
+
+function recordDualRateLimitFailure(clientIp: string, targetKey: string): void {
+  recordFailedPinAttempt(clientIp);
+  recordFailedPinAttempt(targetKey);
+}
+
+function resetDualRateLimit(clientIp: string, targetKey: string): void {
+  resetPinRateLimit(clientIp);
+  resetPinRateLimit(targetKey);
 }
 
 export async function loginWithPin(
@@ -79,18 +191,19 @@ export async function loginWithPin(
     return { success: false, error: 'Please enter your consultation desk PIN.' };
   }
 
-  // 1. Check rate limit
-  const rateLimitStatus = checkPinRateLimit(clientIp);
+  // 1. Check rate limit on both client IP and target credential domain
+  const rateLimitStatus = checkDualRateLimit(clientIp, 'pin:master');
   if (!rateLimitStatus.allowed) {
+    const retrySeconds = rateLimitStatus.retryAfterSeconds ?? 60;
     await logAuditEvent({
       action: 'AUTH_LOCKOUT',
-      details: `Rate limit triggered: IP locked out for ${rateLimitStatus.retryAfterSeconds}s`,
+      details: `Rate limit triggered: IP locked out for ${retrySeconds}s`,
       status: 'WARNING',
       ipAddress: clientIp,
     });
     return {
       success: false,
-      error: `Consultation desk temporarily locked due to repeated incorrect attempts. Please retry in ${rateLimitStatus.retryAfterSeconds} seconds.`,
+      error: `Consultation desk temporarily locked due to repeated incorrect attempts. Please retry in ${retrySeconds} seconds.`,
     };
   }
 
@@ -125,6 +238,7 @@ export async function loginWithPin(
 
   if (!userRole) {
     const failedResult = recordFailedPinAttempt(clientIp);
+    recordFailedPinAttempt('pin:master');
 
     await logAuditEvent({
       action: 'AUTH_LOGIN_FAILURE',
@@ -146,70 +260,70 @@ export async function loginWithPin(
     };
   }
 
-  // 2b. If Doctor and Multi-Factor Authentication (MFA) is enabled, verify 2nd factor
-  if (isDoctor(userRole) && settings.mfaEnabled && settings.mfaSecret) {
-    const trimmedMfa = mfaCode ? mfaCode.trim() : '';
+  // 2a. Verify 24-Hour Role Authorization Policy
+  // For security reasons, desk PIN can only be used if a user with that role has logged in with full credentials within 24 hours
+  const rolePinStatus = getRolePinStatus(userRole);
+  if (!rolePinStatus.isActive) {
+    const roleTitle = isDoctor(userRole) ? 'Doctor' : 'Staff';
+    await logAuditEvent({
+      action: 'AUTH_LOGIN_FAILURE',
+      actorRole: isDoctor(userRole) ? 'DOCTOR' : 'RECEPTIONIST',
+      details: `Desk PIN login rejected: 24-hour authorization window expired for ${roleTitle} role. Full credential authentication required.`,
+      status: 'WARNING',
+      ipAddress: clientIp,
+    });
 
-    if (!trimmedMfa) {
-      // PIN is valid, prompt for Step 2 Authenticator verification
-      return {
-        success: false,
-        requiresMfa: true,
+    return {
+      success: false,
+      error: `Desk PIN access for ${roleTitle} has expired for security reasons (valid for 24 hours after credential login). Please log in with your Staff ID and Password to re-authorize desk PIN access.`,
+    };
+  }
+
+  // 2b. If Doctor and Multi-Factor Authentication (MFA) is enabled, verify 2nd factor with dual rate limiting
+  if (isDoctor(userRole)) {
+    const deskAdminRow = sqlite
+      .prepare("SELECT id FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1 ORDER BY id ASC LIMIT 1")
+      .get() as { id: number } | undefined;
+    const pinMfaState = await resolveEffectiveMfa(deskAdminRow?.id);
+    if (pinMfaState.enabled && pinMfaState.secret) {
+      const mfaOutcome = await verifyDualRateLimitedMfaChallenge({
+        mfaCode,
+        mfaState: pinMfaState,
+        clientIp,
+        accountRateKey: `pin:${userRole}`,
+        contextLabel: 'PIN-login',
         role: userRole,
-      };
-    }
-
-    let isMfaValid = false;
-    let usedBackupCode = false;
-
-    // Check standard 6-digit TOTP code
-    if (trimmedMfa.length === 6 && /^\d{6}$/.test(trimmedMfa)) {
-      isMfaValid = verifyTotpToken(trimmedMfa, settings.mfaSecret);
-    }
-
-    // Check emergency single-use backup recovery code (format: XXXX-XXXX)
-    if (!isMfaValid && settings.mfaBackupCodes) {
-      const backupResult = verifyAndConsumeBackupCode(trimmedMfa, settings.mfaBackupCodes);
-      if (backupResult.valid) {
-        isMfaValid = true;
-        usedBackupCode = true;
-        await db
-          .update(clinicSettings)
-          .set({ mfaBackupCodes: backupResult.remainingHashedCodesJson })
-          .where(eq(clinicSettings.id, 1));
+      });
+      if (!mfaOutcome.ok) {
+        return {
+          success: false,
+          requiresMfa: true,
+          role: userRole,
+          ...(mfaOutcome.error ? { error: mfaOutcome.error } : {}),
+        };
       }
     }
+  }
 
-    if (!isMfaValid) {
-      await logAuditEvent({
-        action: 'AUTH_LOGIN_FAILURE',
-        actorRole: 'DOCTOR',
-        details: 'Failed 2FA / MFA authentication attempt (incorrect code)',
-        status: 'FAILURE',
-        ipAddress: clientIp,
-      });
+  // 3. Reset failed attempts counter on success
+  resetDualRateLimit(clientIp, 'pin:master');
 
-      return {
-        success: false,
-        requiresMfa: true,
-        role: 'doctor',
-        error: 'Incorrect 6-digit Authenticator code or recovery code. Please check your app.',
-      };
+  // User requirement: "remove the default pins after first log in"
+  // If the default PIN '1234' was used, permanently eliminate the default PIN from the database
+  if (trimmedPin === '1234') {
+    if (userRole === 'admin_doctor') {
+      sqlite.prepare('UPDATE clinic_settings SET pin_hash = NULL WHERE id = 1').run();
+    } else if (userRole === 'receptionist') {
+      sqlite.prepare('UPDATE clinic_settings SET staff_pin_hash = NULL WHERE id = 1').run();
     }
-
     await logAuditEvent({
-      action: 'MFA_VERIFIED',
-      actorRole: 'DOCTOR',
-      details: usedBackupCode
-        ? 'Doctor 2FA verified using single-use emergency backup recovery code'
-        : 'Doctor 2FA verified using TOTP Authenticator code',
+      action: 'SECURITY_SETTINGS_UPDATED',
+      actorRole: isDoctor(userRole) ? 'DOCTOR' : 'RECEPTIONIST',
+      details: 'Default consultation desk PIN (1234) permanently eliminated after initial login.',
       status: 'SUCCESS',
       ipAddress: clientIp,
     });
   }
-
-  // 3. Reset failed attempts counter on success
-  resetPinRateLimit(clientIp);
 
   await logAuditEvent({
     action: 'AUTH_LOGIN_SUCCESS',
@@ -222,7 +336,14 @@ export async function loginWithPin(
   });
 
   // 4. Create cryptographically signed role session token and set secure HTTP-only cookie
-  const token = createSessionToken(userRole);
+  let userIdToUse: number | undefined = undefined;
+  if (userRole === 'admin_doctor') {
+    const adminUser = sqlite
+      .prepare("SELECT id FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1 LIMIT 1")
+      .get() as { id: number } | undefined;
+    userIdToUse = adminUser?.id;
+  }
+  const token = createSessionToken(userRole, userIdToUse, clientIp);
   const cookieStore = await cookies();
 
   cookieStore.set(SESSION_COOKIE_NAME, token, {
@@ -230,7 +351,7 @@ export async function loginWithPin(
     secure: await isSecureConnection(),
     sameSite: 'lax',
     path: '/',
-    maxAge: 12 * 60 * 60, // 12 hours clinical shift window
+    maxAge: Math.floor(SESSION_DURATION_MS / 1000), // 12 hours clinical shift window
   });
 
   const destination = targetRedirect && targetRedirect.startsWith('/') && !targetRedirect.startsWith('//')
@@ -259,7 +380,9 @@ export async function lockDeskAction(): Promise<void> {
  */
 export async function breakGlassEmergencyAction(
   reason?: string,
-  emergencyPin?: string
+  emergencyPin?: string,
+  approverCredential?: string,
+  approverMfaCode?: string
 ): Promise<{ success: boolean; redirectUrl?: string; error?: string }> {
   const clientIp = await getClientIp();
   const cleanReason = (reason || '').trim();
@@ -288,6 +411,14 @@ export async function breakGlassEmergencyAction(
     };
   }
 
+  const credentialRateLimit = checkDualRateLimit(clientIp, 'breakglass:approver');
+  if (!credentialRateLimit.allowed) {
+    return {
+      success: false,
+      error: `Too many failed break-glass credential attempts. Retry after ${credentialRateLimit.retryAfterSeconds} seconds.`,
+    };
+  }
+
   // Check clinic security settings
   const settings = await db.query.clinicSettings.findFirst({
     where: eq(clinicSettings.id, 1),
@@ -306,7 +437,7 @@ export async function breakGlassEmergencyAction(
     const isDoctorValid = settings.pinHash ? verifyPinHash(cleanPin, settings.pinHash) : false;
 
     if (!isStaffValid && !isDoctorValid) {
-      recordFailedPinAttempt(clientIp);
+      recordDualRateLimitFailure(clientIp, 'breakglass:approver');
       await logAuditEvent({
         action: 'AUTH_LOGIN_FAILURE',
         actorRole: 'SYSTEM',
@@ -319,19 +450,89 @@ export async function breakGlassEmergencyAction(
         error: 'Invalid emergency PIN. Access denied and unauthorized attempt logged.',
       };
     }
+  } else {
+    // If security is disabled, verify that system has PIN configured; otherwise deny emergency session elevation
+    const cleanPin = (emergencyPin || '').trim();
+    const hasAnyPin = Boolean(settings?.pinHash || settings?.staffPinHash);
+    if (!hasAnyPin) {
+      return {
+        success: false,
+        error: 'Emergency break-glass access is unavailable until system security credentials are configured.',
+      };
+    }
+    const isStaffValid = settings?.staffPinHash ? verifyPinHash(cleanPin, settings.staffPinHash) : false;
+    const isDoctorValid = settings?.pinHash ? verifyPinHash(cleanPin, settings.pinHash) : false;
+    if (!isStaffValid && !isDoctorValid) {
+      recordDualRateLimitFailure(clientIp, 'breakglass:approver');
+      return {
+        success: false,
+        error: 'Emergency break-glass protocol requires a valid Staff or Doctor PIN.',
+      };
+    }
   }
 
+  const approverCredentialClean = (approverCredential || '').trim();
+  const approverMfaClean = (approverMfaCode || '').trim();
+  if (!approverCredentialClean || !approverMfaClean) {
+    return {
+      success: false,
+      error: 'Emergency break-glass requires a second doctor credential and authenticator code.',
+    };
+  }
+
+  const doctorAccounts = sqlite
+    .prepare("SELECT id, password_hash FROM staff_users WHERE LOWER(role) IN ('doctor', 'admin_doctor') AND is_active = 1")
+    .all() as Array<{ id: number; password_hash: string }>;
+  let approverId: number | undefined;
+  for (const account of doctorAccounts) {
+    if (account.password_hash && verifyPinHash(approverCredentialClean, account.password_hash)) {
+      approverId = account.id;
+      break;
+    }
+  }
+  if (!approverId) {
+    recordDualRateLimitFailure(clientIp, 'breakglass:approver');
+    await logAuditEvent({
+      action: 'AUTH_LOGIN_FAILURE',
+      actorRole: 'SYSTEM',
+      details: `Unauthorized break-glass attempt: second doctor credential failed for reason "${cleanReason}"`,
+      status: 'FAILURE',
+      ipAddress: clientIp,
+    });
+    return { success: false, error: 'Second doctor approval credential is invalid.' };
+  }
+
+  const approverMfaState = await resolveEffectiveMfa(approverId);
+  if (approverMfaState.enabled && approverMfaState.secret) {
+    const { valid: approvalMfaValid } = await verifyAndConsumeMfaCode(
+      approverMfaClean,
+      approverMfaState
+    );
+    if (!approvalMfaValid) {
+      recordDualRateLimitFailure(clientIp, 'breakglass:approver');
+      await logAuditEvent({
+        action: 'AUTH_LOGIN_FAILURE',
+        actorRole: 'SYSTEM',
+        details: `Unauthorized break-glass attempt: second-factor verification failed for approver ${approverId}`,
+        status: 'FAILURE',
+        ipAddress: clientIp,
+      });
+      return { success: false, error: 'Second doctor authenticator code is invalid.' };
+    }
+  }
+
+  resetDualRateLimit(clientIp, 'breakglass:approver');
   recordBreakGlassAttempt(clientIp);
 
   await logAuditEvent({
     action: 'AUTH_LOGIN_SUCCESS',
     actorRole: 'SYSTEM',
-    details: `⚠️ EMERGENCY BREAK-GLASS TRIGGERED: Reason: "${cleanReason}". Direct patient history view granted for 30 minutes.`,
+    details: `⚠️ EMERGENCY BREAK-GLASS TRIGGERED: Reason: "${cleanReason}". Second doctor approval by user ${approverId}. Direct patient history view granted for 30 minutes.`,
     status: 'WARNING',
     ipAddress: clientIp,
   });
 
-  const token = createSessionToken('receptionist');
+  const token = createSessionToken('receptionist', undefined, clientIp);
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
@@ -359,19 +560,29 @@ export async function updateSecuritySettings(
   rbacEnabled?: boolean,
   rotationDays?: number,
   minPinLength?: number,
-  enforceComplexity?: boolean
+  enforceComplexity?: boolean,
+  mfaCode?: string
 ): Promise<SecurityUpdateResult> {
-  const { pinConfigured, securityEnabled } = await getSecurityConfig();
   const currentRole = await getCurrentUserRole();
+  const isAuthed = await isAuthenticated();
+  const { pinConfigured } = await getSecurityConfig();
 
-  // If desk security is active or PIN is configured, ONLY an authenticated Doctor can alter security
-  if (pinConfigured || securityEnabled) {
-    if (!isDoctor(currentRole)) {
-      return {
-        success: false,
-        message: 'Unauthorized: Verified Doctor session required to modify consultation desk security.',
-      };
-    }
+  // Security settings require an authenticated Doctor session (on unconfigured local desks,
+  // isAuthenticated() + getCurrentUserRole() enforce loopback-only admin setup).
+  if (!isAuthed || !isDoctor(currentRole)) {
+    return {
+      success: false,
+      message: 'Unauthorized: Verified Doctor session required to modify consultation desk security.',
+    };
+  }
+
+  try {
+    await requireStepUpAuth(mfaCode);
+  } catch {
+    return {
+      success: false,
+      message: 'Step-up MFA verification is required to modify security settings.',
+    };
   }
 
   const validAutoLock = autoLockMinutes !== undefined && [0, 5, 10, 15, 30, 60].includes(autoLockMinutes)
@@ -464,20 +675,28 @@ export async function updateSecuritySettings(
     status: 'SUCCESS',
   });
 
-  // Keep current active session authenticated as doctor
-  if (enabled) {
-    const token = createSessionToken('doctor');
-    const cookieStore = await cookies();
-    cookieStore.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: await isSecureConnection(),
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 12 * 60 * 60,
-    });
-  }
+  // Keep current active session authenticated with appropriate authoritative role
+  const clientIp = await getClientIp();
+  const currentUser = await getCurrentUser();
+  const adminUser = sqlite
+    .prepare("SELECT id FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1 LIMIT 1")
+    .get() as { id: number } | undefined;
+  const effectiveUserId = currentUser?.id || adminUser?.id;
+  const isDocAdmin = currentRole === 'admin_doctor' || currentUser?.role === 'admin_doctor';
+  const roleToKeep: UserRole = isDocAdmin ? 'admin_doctor' : 'doctor';
+  const token = createSessionToken(roleToKeep, effectiveUserId, clientIp);
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: await isSecureConnection(),
+    sameSite: 'lax',
+    path: '/',
+    maxAge: Math.floor(SESSION_DURATION_MS / 1000),
+  });
 
-  revalidatePath('/', 'layout');
+  try {
+    revalidatePath('/', 'layout');
+  } catch {}
   return {
     success: true,
     message: enabled
@@ -487,83 +706,242 @@ export async function updateSecuritySettings(
 }
 
 /**
- * Initializes Two-Factor Authentication setup: generates Base32 secret, OTP URI, QR Code & 5 emergency recovery scratch codes
+ * Stable identity + session fingerprint used to bind a pending enrollment to
+ * the doctor who started it. The secret/recovery codes stay server-side.
+ */
+async function getMfaEnrollmentContext() {
+  const role = await getCurrentUserRole();
+  const currentUser = await getCurrentUser();
+  const cookieStore = await cookies();
+  const sessionToken = cookieStore.get(SESSION_COOKIE_NAME)?.value ?? '';
+  return {
+    role,
+    ownerKey: currentUser?.id ? `user:${currentUser.id}` : `role:${role}`,
+    sessionHash: hashSessionToken(sessionToken),
+  };
+}
+
+/**
+ * Re-authentication for 2FA enrollment changes. A doctor may authorize with
+ * either the consultation-desk PIN or their individual Login ID password —
+ * both are authoritative credentials verified against server-side scrypt hashes.
+ */
+async function verifyDoctorReauthentication(
+  credential: string | undefined | null,
+  pinHash: string | null | undefined
+): Promise<boolean> {
+  const clean = (credential || '').trim();
+  if (!clean) return false;
+
+  if (pinHash && verifyPinHash(clean, pinHash)) return true;
+
+  const currentUser = await getCurrentUser();
+  if (currentUser?.id && isDoctor(currentUser.role)) {
+    const row = sqlite
+      .prepare('SELECT password_hash FROM staff_users WHERE id = ? AND is_active = 1')
+      .get(currentUser.id) as { password_hash?: string | null } | undefined;
+    if (row?.password_hash && verifyPinHash(clean, row.password_hash)) return true;
+  }
+
+  return false;
+}
+
+/**
+ * Dual-keyed rate limit for enrollment verification: never let an attacker
+ * brute-force the 6-digit code, and never let one desk lock out another.
+ */
+function mfaEnrollmentRateKeys(ownerKey: string, clientIp: string): [string, string] {
+  return [`mfa-enroll:ip:${clientIp}`, `mfa-enroll:target:${ownerKey}`];
+}
+
+/**
+ * Initializes Two-Factor Authentication setup. Generates the Base32 secret,
+ * OTP URI, QR Code and 5 emergency recovery codes, but stores the enrollment
+ * server-side until a live TOTP code proves the authenticator was enrolled.
  */
 export async function setupMfaAction(): Promise<{
   success: boolean;
+  enrollmentToken?: string;
   secret?: string;
   otpAuthUrl?: string;
   qrCodeDataUrl?: string;
   backupCodes?: string[];
-  hashedBackupCodes?: string[];
   error?: string;
 }> {
-  const role = await getCurrentUserRole();
+  const { role, ownerKey, sessionHash } = await getMfaEnrollmentContext();
   if (!isDoctor(role)) {
     return { success: false, error: 'Unauthorized: Doctor credentials required to configure MFA.' };
   }
 
+  const currentUser = await getCurrentUser();
   const settings = await db.query.clinicSettings.findFirst({
     where: eq(clinicSettings.id, 1),
   });
+  const currentMfa = await resolveEffectiveMfa(currentUser?.id);
+
+  if (currentMfa.enabled && currentMfa.secret) {
+    clearEnrollmentsForOwner(ownerKey);
+    return {
+      success: false,
+      error: 'Two-Factor Authentication is already active. Deactivate it before enrolling a new authenticator.',
+    };
+  }
 
   const secret = generateBase32Secret(20);
   const { rawCodes, hashedCodes } = generateEmergencyBackupCodes(5);
   const otpAuthUrl = getOtpAuthUrl({
     issuer: 'MedScript OPD',
-    accountName: settings?.doctorName || 'Doctor',
+    accountName: currentUser?.loginId || currentUser?.name || settings?.doctorName || 'Doctor',
     secret,
   });
   const qrCodeDataUrl = await generateQrCodeDataUrl(otpAuthUrl);
+  const enrollmentToken = createMfaEnrollment({
+    ownerKey,
+    sessionHash,
+    secret,
+    backupCodes: hashedCodes,
+  });
+
+  await logAuditEvent({
+    action: 'MFA_SETUP',
+    actorRole: 'DOCTOR',
+    details: 'TOTP enrollment initiated; QR code and 5 emergency recovery codes generated (pending verification).',
+    status: 'SUCCESS',
+    ipAddress: await getClientIp(),
+  });
 
   return {
     success: true,
+    enrollmentToken,
     secret,
     otpAuthUrl,
     qrCodeDataUrl,
     backupCodes: rawCodes,
-    hashedBackupCodes: hashedCodes,
   };
 }
 
 /**
- * Confirms and activates Two-Factor Authentication using a 6-digit TOTP code verification
+ * Confirms and activates Two-Factor Authentication. The secret and recovery
+ * codes are taken ONLY from the server-side pending enrollment — never from
+ * client input. Requires Doctor PIN re-authentication and a live TOTP code.
  */
 export async function confirmAndEnableMfaAction(
-  secret: string,
+  enrollmentToken: string,
   verificationCode: string,
-  hashedBackupCodes: string[]
+  pin?: string
 ): Promise<{ success: boolean; message: string }> {
-  const role = await getCurrentUserRole();
+  const { role, ownerKey, sessionHash } = await getMfaEnrollmentContext();
   if (!isDoctor(role)) {
     return { success: false, message: 'Unauthorized: Doctor credentials required to configure MFA.' };
   }
 
-  const isValid = verifyTotpToken(verificationCode, secret);
-  if (!isValid) {
+  const clientIp = await getClientIp();
+  const [ipKey, targetKey] = mfaEnrollmentRateKeys(ownerKey, clientIp);
+  const rateLimitStatus = checkDualRateLimit(ipKey, targetKey);
+  if (!rateLimitStatus.allowed) {
+    const retrySeconds = rateLimitStatus.retryAfterSeconds ?? 60;
+    await logAuditEvent({
+      action: 'AUTH_LOCKOUT',
+      actorRole: 'DOCTOR',
+      details: `MFA activation rate limited for ${retrySeconds}s`,
+      status: 'WARNING',
+      ipAddress: clientIp,
+    });
     return {
       success: false,
-      message: 'Verification code incorrect. Please enter the current 6-digit code from your authenticator app.',
+      message: `Too many failed verification attempts. Please retry in ${retrySeconds} seconds.`,
     };
   }
 
-  await db
-    .update(clinicSettings)
-    .set({
-      mfaEnabled: true,
-      mfaSecret: secret,
-      mfaBackupCodes: JSON.stringify(hashedBackupCodes),
-    })
-    .where(eq(clinicSettings.id, 1));
+  const enrollment = getMfaEnrollment(enrollmentToken || '');
+  const bindingError = validateEnrollmentBinding(enrollment, ownerKey, sessionHash);
+  if (bindingError || !enrollment) {
+    return {
+      success: false,
+      message: bindingError || 'MFA setup session expired. Please reopen 2FA setup and scan a new code.',
+    };
+  }
+
+  const currentUser = await getCurrentUser();
+  const settings = await db.query.clinicSettings.findFirst({
+    where: eq(clinicSettings.id, 1),
+  });
+  const existingMfa = await resolveEffectiveMfa(currentUser?.id);
+
+  if (existingMfa.enabled && existingMfa.secret) {
+    deleteMfaEnrollment(enrollment.token_hash);
+    return { success: false, message: 'Two-Factor Authentication is already active.' };
+  }
+
+  // Re-authentication with Doctor PIN or account password is ALWAYS required before activation.
+  if (!(await verifyDoctorReauthentication(pin, settings?.pinHash))) {
+    recordDualRateLimitFailure(ipKey, targetKey);
+    const attempts = recordEnrollmentFailure(enrollment);
+    await logAuditEvent({
+      action: 'AUTH_LOGIN_FAILURE',
+      actorRole: 'DOCTOR',
+      details: 'MFA activation rejected: Doctor PIN/password re-authentication failed',
+      status: 'FAILURE',
+      ipAddress: clientIp,
+    });
+    return {
+      success: false,
+      message: attempts.isLocked
+        ? 'Too many incorrect attempts. MFA setup locked; please retry in 5 minutes.'
+        : `Incorrect Doctor PIN. ${attempts.remainingAttempts} attempt(s) remaining.`,
+    };
+  }
+
+  const cleanCode = (verificationCode || '').trim();
+  const enrolledSecret = getMfaEnrollmentSecret(enrollment);
+  const { valid: isValid } = await verifyAndConsumeMfaCode(cleanCode, {
+    enabled: true,
+    secret: enrolledSecret,
+    backupCodesJson: null,
+    source: 'none',
+    sourceUserId: currentUser?.id ?? null,
+  });
+
+  if (!isValid) {
+    recordDualRateLimitFailure(ipKey, targetKey);
+    const attempts = recordEnrollmentFailure(enrollment);
+    await logAuditEvent({
+      action: 'AUTH_LOGIN_FAILURE',
+      actorRole: 'DOCTOR',
+      details: 'MFA activation rejected: incorrect TOTP verification code',
+      status: 'FAILURE',
+      ipAddress: clientIp,
+    });
+    return {
+      success: false,
+      message: attempts.isLocked
+        ? 'Too many incorrect verification codes. MFA setup locked; please retry in 5 minutes.'
+        : `Verification code incorrect. ${attempts.remainingAttempts} attempt(s) remaining.`,
+    };
+  }
+
+  resetDualRateLimit(ipKey, targetKey);
+
+  await enablePerUserMfa({
+    userId: currentUser?.id,
+    role,
+    secret: enrolledSecret,
+    backupCodesJson: enrollment.backup_codes,
+  });
+
+  deleteMfaEnrollment(enrollment.token_hash);
 
   await logAuditEvent({
     action: 'MFA_ENABLED',
     actorRole: 'DOCTOR',
-    details: 'Two-Factor Authentication (MFA) successfully activated for doctor account',
+    details: 'Two-Factor Authentication (MFA) successfully activated after live TOTP verification and Doctor PIN re-authentication',
     status: 'SUCCESS',
+    ipAddress: clientIp,
   });
 
-  revalidatePath('/', 'layout');
+  try {
+    revalidatePath('/', 'layout');
+  } catch {}
   revalidatePath('/settings');
 
   return {
@@ -573,39 +951,58 @@ export async function confirmAndEnableMfaAction(
 }
 
 /**
- * Disables Two-Factor Authentication after verifying Doctor Master PIN
+ * Disables Two-Factor Authentication after verifying Doctor Master PIN.
+ * Also discards any pending enrollment for this doctor.
  */
 export async function disableMfaAction(pin: string): Promise<{ success: boolean; message: string }> {
-  const role = await getCurrentUserRole();
+  const { role, ownerKey } = await getMfaEnrollmentContext();
   if (!isDoctor(role)) {
     return { success: false, message: 'Unauthorized: Doctor credentials required to disable MFA.' };
+  }
+
+  const clientIp = await getClientIp();
+  const [ipKey, targetKey] = mfaEnrollmentRateKeys(ownerKey, clientIp);
+  const rateLimitStatus = checkDualRateLimit(ipKey, targetKey);
+  if (!rateLimitStatus.allowed) {
+    return {
+      success: false,
+      message: `Too many failed attempts. Please retry in ${rateLimitStatus.retryAfterSeconds ?? 60} seconds.`,
+    };
   }
 
   const settings = await db.query.clinicSettings.findFirst({
     where: eq(clinicSettings.id, 1),
   });
 
-  if (!settings?.pinHash || !verifyPinHash(pin, settings.pinHash)) {
+  if (!(await verifyDoctorReauthentication(pin, settings?.pinHash))) {
+    recordDualRateLimitFailure(ipKey, targetKey);
+    await logAuditEvent({
+      action: 'AUTH_LOGIN_FAILURE',
+      actorRole: 'DOCTOR',
+      details: 'MFA deactivation rejected: incorrect Doctor PIN or password',
+      status: 'FAILURE',
+      ipAddress: clientIp,
+    });
     return { success: false, message: 'Incorrect Doctor PIN.' };
   }
 
-  await db
-    .update(clinicSettings)
-    .set({
-      mfaEnabled: false,
-      mfaSecret: null,
-      mfaBackupCodes: null,
-    })
-    .where(eq(clinicSettings.id, 1));
+  resetDualRateLimit(ipKey, targetKey);
+  clearEnrollmentsForOwner(ownerKey);
+
+  const currentUser = await getCurrentUser();
+  await disablePerUserMfa({ userId: currentUser?.id, role });
 
   await logAuditEvent({
     action: 'MFA_DISABLED',
     actorRole: 'DOCTOR',
     details: 'Two-Factor Authentication (MFA) was deactivated',
     status: 'WARNING',
+    ipAddress: clientIp,
   });
 
-  revalidatePath('/', 'layout');
+  try {
+    revalidatePath('/', 'layout');
+  } catch {}
   revalidatePath('/settings');
 
   return {
@@ -724,7 +1121,8 @@ export interface UpdateStaffUserInput {
 export async function loginWithCredentials(
   loginId: string,
   password: string,
-  targetRedirect?: string
+  targetRedirect?: string,
+  mfaCode?: string
 ): Promise<LoginResult & { user?: SafeStaffUser }> {
   const cleanLoginId = loginId.trim().toLowerCase();
   const cleanPassword = password.trim();
@@ -737,30 +1135,32 @@ export async function loginWithCredentials(
   // 1. Check rate limit on both Client IP and Target Account (Anti-Distributed Brute Force)
   const rateLimitStatus = checkPinRateLimit(clientIp);
   if (!rateLimitStatus.allowed) {
+    const retrySeconds = rateLimitStatus.retryAfterSeconds ?? 60;
     await logAuditEvent({
       action: 'AUTH_LOCKOUT',
-      details: `Rate limit triggered: IP locked out for ${rateLimitStatus.retryAfterSeconds}s`,
+      details: `Rate limit triggered: IP locked out for ${retrySeconds}s`,
       status: 'WARNING',
       ipAddress: clientIp,
     });
     return {
       success: false,
-      error: `Access temporarily locked due to repeated incorrect attempts. Please retry in ${rateLimitStatus.retryAfterSeconds} seconds.`,
+      error: `Access temporarily locked due to repeated incorrect attempts. Please retry in ${retrySeconds} seconds.`,
     };
   }
 
   const accountKey = `user:${cleanLoginId}`;
   const accountRateLimit = checkPinRateLimit(accountKey);
   if (!accountRateLimit.allowed) {
+    const accountRetrySeconds = accountRateLimit.retryAfterSeconds ?? 60;
     await logAuditEvent({
       action: 'AUTH_LOCKOUT',
-      details: `Account rate limit triggered: Account '${cleanLoginId}' locked out for ${accountRateLimit.retryAfterSeconds}s`,
+      details: `Account rate limit triggered: Account '${cleanLoginId}' locked out for ${accountRetrySeconds}s`,
       status: 'WARNING',
       ipAddress: clientIp,
     });
     return {
       success: false,
-      error: `This account has been temporarily locked due to repeated incorrect attempts. Please retry in ${accountRateLimit.retryAfterSeconds} seconds.`,
+      error: `This account has been temporarily locked due to repeated incorrect attempts. Please retry in ${accountRetrySeconds} seconds.`,
     };
   }
 
@@ -878,26 +1278,73 @@ export async function loginWithCredentials(
     };
   }
 
+  // 3b. A doctor with activated 2FA must pass their personal authenticator step even
+  //     when signing in with their password. No session, desk-PIN authorization
+  //     or login side effects are granted until this second factor is verified.
+  if (isDoctor(user.role)) {
+    const userMfaState = await resolveEffectiveMfa(user.id);
+    if (userMfaState.enabled && userMfaState.secret) {
+      const mfaOutcome = await verifyDualRateLimitedMfaChallenge({
+        mfaCode,
+        mfaState: userMfaState,
+        clientIp,
+        accountRateKey: accountKey,
+        contextLabel: 'Password-login',
+        role: user.role,
+      });
+      if (!mfaOutcome.ok) {
+        return {
+          success: false,
+          requiresMfa: true,
+          role: user.role,
+          ...(mfaOutcome.error ? { error: mfaOutcome.error } : {}),
+        };
+      }
+    }
+  }
+
   // 4. Success: reset rate limit & update last login
   resetPinRateLimit(clientIp);
   resetPinRateLimit(accountKey);
   sqlite.prepare('UPDATE staff_users SET last_login_at = ? WHERE id = ?').run(Date.now(), user.id);
 
+  // User requirement: "remove the default pins after first log in"
+  // If the factory default PIN '1234' is still configured in clinic settings, eliminate it permanently
+  try {
+    const clinic = sqlite.prepare('SELECT pin_hash, staff_pin_hash FROM clinic_settings WHERE id = 1').get() as {
+      pin_hash?: string | null;
+      staff_pin_hash?: string | null;
+    } | undefined;
+    if (clinic?.pin_hash && verifyPinHash('1234', clinic.pin_hash)) {
+      sqlite.prepare('UPDATE clinic_settings SET pin_hash = NULL WHERE id = 1').run();
+      await logAuditEvent({
+        action: 'SECURITY_SETTINGS_UPDATED',
+        actorRole: user.role === 'admin_doctor' ? 'DOCTOR' : 'STAFF',
+        details: 'Default consultation desk PIN (1234) permanently eliminated upon staff login.',
+        status: 'SUCCESS',
+        ipAddress: clientIp,
+      });
+    }
+    if (clinic?.staff_pin_hash && verifyPinHash('1234', clinic.staff_pin_hash)) {
+      sqlite.prepare('UPDATE clinic_settings SET staff_pin_hash = NULL WHERE id = 1').run();
+    }
+  } catch {}
+
   // 5. Create and set cryptographic session token
-  const sessionToken = createSessionToken(user.role, user.id);
+  const sessionToken = createSessionToken(user.role, user.id, clientIp);
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, sessionToken, {
     httpOnly: true,
     secure: await isSecureConnection(),
     sameSite: 'lax',
     path: '/',
-    maxAge: 12 * 60 * 60, // 12 hours max shift
+    maxAge: Math.floor(SESSION_DURATION_MS / 1000), // 12 hours max shift
   });
 
   await logAuditEvent({
     action: 'AUTH_LOGIN_SUCCESS',
     actorRole: user.role.toUpperCase(),
-    details: `Staff member '${user.name}' logged in successfully as ${user.role} (${cleanLoginId})`,
+    details: `Staff member '${user.name}' logged in successfully as ${user.role} (${cleanLoginId}). Authorized 24-hour desk PIN access for ${user.role}.`,
     status: 'SUCCESS',
     ipAddress: clientIp,
   });
@@ -924,6 +1371,33 @@ export async function loginWithCredentials(
     user: safeUser,
     isDefaultPassword: false,
   };
+}
+
+export async function loginWithCredentialsForm(formData: FormData): Promise<void> {
+  const loginId = (formData.get('loginId') as string) || '';
+  const password = (formData.get('password') as string) || '';
+  const redirectTarget = (formData.get('redirect') as string) || '/';
+  const mfaCode = (formData.get('mfaCode') as string) || undefined;
+
+  const result = await loginWithCredentials(loginId, password, redirectTarget, mfaCode);
+  if (!result.success) {
+    const errorParam = encodeURIComponent(result.error || 'Authentication failed. Please check your credentials.');
+    redirect(`/login?error=${errorParam}&redirect=${encodeURIComponent(redirectTarget)}`);
+  }
+  redirect(result.redirectUrl || '/');
+}
+
+export async function loginWithPinForm(formData: FormData): Promise<void> {
+  const pin = (formData.get('pin') as string) || '';
+  const redirectTarget = (formData.get('redirect') as string) || '/';
+  const mfaCode = (formData.get('mfaCode') as string) || undefined;
+
+  const result = await loginWithPin(pin, redirectTarget, mfaCode);
+  if (!result.success) {
+    const errorParam = encodeURIComponent(result.error || 'PIN authentication failed.');
+    redirect(`/login?error=${errorParam}&redirect=${encodeURIComponent(redirectTarget)}`);
+  }
+  redirect(result.redirectUrl || '/');
 }
 
 /**
@@ -1169,14 +1643,14 @@ export async function setupInitialAdminAccount(
       ipAddress: clientIp,
     });
 
-    const sessionToken = createSessionToken('admin_doctor', adminId);
+    const sessionToken = createSessionToken('admin_doctor', adminId, clientIp);
     const cookieStore = await cookies();
     cookieStore.set(SESSION_COOKIE_NAME, sessionToken, {
       httpOnly: true,
       secure: await isSecureConnection(),
       sameSite: 'lax',
       path: '/',
-      maxAge: 12 * 60 * 60,
+      maxAge: Math.floor(SESSION_DURATION_MS / 1000),
     });
 
     return { success: true, redirectUrl: '/' };
@@ -1196,8 +1670,8 @@ export async function createStaffUser(
   input: CreateStaffUserInput
 ): Promise<{ success: boolean; error?: string; userId?: number }> {
   const currentRole = await getCurrentUserRole();
-  if (currentRole !== 'admin_doctor' && currentRole !== 'doctor') {
-    return { success: false, error: 'Unauthorized: Only an Admin or Doctor can create new staff profiles.' };
+  if (currentRole !== 'admin_doctor') {
+    return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can create new staff profiles.' };
   }
 
   const cleanLoginId = input.loginId.trim().toLowerCase();
@@ -1279,8 +1753,8 @@ export async function updateStaffUser(
   input: UpdateStaffUserInput
 ): Promise<{ success: boolean; error?: string }> {
   const currentRole = await getCurrentUserRole();
-  if (currentRole !== 'admin_doctor' && currentRole !== 'doctor') {
-    return { success: false, error: 'Unauthorized: Only an Admin or Doctor can update staff profiles.' };
+  if (currentRole !== 'admin_doctor') {
+    return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can update staff profiles.' };
   }
 
   try {
@@ -1452,18 +1926,18 @@ export async function changeOwnPasswordAction(
     .prepare('UPDATE staff_users SET password_hash = ?, password_updated_at = ? WHERE id = ?')
     .run(newHash, now, user.id);
 
+  const clientIp = await getClientIp();
+
   // Update session cookie with the new timestamp so current user is not logged out
-  const newToken = createSessionToken(dbUser.role, user.id);
+  const newToken = createSessionToken(dbUser.role, user.id, clientIp);
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, newToken, {
     httpOnly: true,
     secure: await isSecureConnection(),
     sameSite: 'lax',
     path: '/',
-    maxAge: 12 * 60 * 60,
+    maxAge: Math.floor(SESSION_DURATION_MS / 1000),
   });
-
-  const clientIp = await getClientIp();
   await logAuditEvent({
     action: 'PASSWORD_ROTATED',
     actorRole: user.role.toUpperCase(),
@@ -1485,8 +1959,8 @@ export async function toggleStaffUserStatus(
   isActive: boolean
 ): Promise<{ success: boolean; error?: string }> {
   const currentRole = await getCurrentUserRole();
-  if (currentRole !== 'admin_doctor' && currentRole !== 'doctor') {
-    return { success: false, error: 'Unauthorized: Only an Admin or Doctor can change account status.' };
+  if (currentRole !== 'admin_doctor') {
+    return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can change account status.' };
   }
 
   // Prevent disabling the last admin doctor
@@ -1521,8 +1995,8 @@ export async function toggleStaffUserStatus(
  */
 export async function deleteStaffUser(id: number): Promise<{ success: boolean; error?: string }> {
   const currentRole = await getCurrentUserRole();
-  if (currentRole !== 'admin_doctor' && currentRole !== 'doctor') {
-    return { success: false, error: 'Unauthorized: Only an Admin or Doctor can delete staff accounts.' };
+  if (currentRole !== 'admin_doctor') {
+    return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can delete staff accounts.' };
   }
 
   const target = sqlite.prepare('SELECT role, name FROM staff_users WHERE id = ?').get(id) as { role: string; name: string } | undefined;
@@ -1559,8 +2033,8 @@ export async function deleteStaffUser(id: number): Promise<{ success: boolean; e
  */
 export async function revokeStaffSessionAction(userId: number): Promise<{ success: boolean; error?: string }> {
   const currentRole = await getCurrentUserRole();
-  if (currentRole !== 'admin_doctor' && currentRole !== 'doctor') {
-    return { success: false, error: 'Unauthorized: Only an Admin or Doctor can revoke staff sessions.' };
+  if (currentRole !== 'admin_doctor') {
+    return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can revoke staff sessions.' };
   }
   const { revokeStaffSessions } = await import('@/lib/auth');
   revokeStaffSessions(userId);
@@ -1571,6 +2045,131 @@ export async function revokeStaffSessionAction(userId: number): Promise<{ succes
     status: 'WARNING',
   });
   revalidatePath('/settings');
+  return { success: true };
+}
+
+/**
+ * Allows an authenticated Doctor or Staff member on the local terminal to elevate
+ * their active session to Admin Doctor by verifying the Doctor Master PIN or Admin Doctor Password.
+ */
+export async function elevateToAdminDoctorAction(
+  credential: string,
+  mfaCode?: string
+): Promise<{ success: boolean; error?: string; requiresMfa?: boolean }> {
+  const cleanCred = credential.trim();
+  if (!cleanCred) {
+    return { success: false, error: 'Please enter the Doctor Master PIN or Admin Password.' };
+  }
+
+  const clientIp = await getClientIp();
+  const rateLimitStatus = checkDualRateLimit(clientIp, 'elevate:admin');
+  if (!rateLimitStatus.allowed) {
+    return {
+      success: false,
+      error: `Too many failed elevation attempts. Please wait ${rateLimitStatus.retryAfterSeconds ?? 60} seconds.`,
+    };
+  }
+
+  const settings = sqlite
+    .prepare('SELECT pin_hash, mfa_enabled, mfa_secret, mfa_backup_codes FROM clinic_settings WHERE id = 1')
+    .get() as
+    | {
+        pin_hash?: string | null;
+        mfa_enabled?: number | null;
+        mfa_secret?: string | null;
+        mfa_backup_codes?: string | null;
+      }
+    | undefined;
+
+  let isValid = false;
+  let adminUserId: number | undefined = undefined;
+
+  // 1. Verify against Doctor Master PIN (if configured)
+  if (settings?.pin_hash && verifyPinHash(cleanCred, settings.pin_hash)) {
+    isValid = true;
+    const adminUser = sqlite
+      .prepare("SELECT id FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1 LIMIT 1")
+      .get() as { id: number } | undefined;
+    if (adminUser?.id) adminUserId = adminUser.id;
+  }
+
+  // 2. Verify against any active Admin Doctor account's password in staff_users
+  if (!isValid) {
+    const adminUsers = sqlite
+      .prepare("SELECT id, password_hash, login_id FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1")
+      .all() as { id: number; password_hash?: string | null; login_id: string }[];
+
+    for (const admin of adminUsers) {
+      if (admin.password_hash && verifyPinHash(cleanCred, admin.password_hash)) {
+        isValid = true;
+        adminUserId = admin.id;
+        break;
+      }
+    }
+  }
+
+  if (!isValid) {
+    recordDualRateLimitFailure(clientIp, 'elevate:admin');
+    await logAuditEvent({
+      action: 'AUTH_LOGIN_FAILURE',
+      actorRole: 'DOCTOR',
+      details: 'Failed elevation attempt to Admin Doctor authority (incorrect PIN/password)',
+      status: 'FAILURE',
+      ipAddress: clientIp,
+    });
+    return {
+      success: false,
+      error: 'Invalid Doctor Master PIN or Admin Password. Elevation denied.',
+    };
+  }
+
+  const elevateMfaState = await resolveEffectiveMfa(adminUserId);
+  if (elevateMfaState.enabled && elevateMfaState.secret) {
+    const mfaOutcome = await verifyDualRateLimitedMfaChallenge({
+      mfaCode,
+      mfaState: elevateMfaState,
+      clientIp,
+      accountRateKey: `elevate:${adminUserId ?? 'master'}`,
+      contextLabel: 'Admin elevation',
+      role: 'admin_doctor',
+    });
+    if (!mfaOutcome.ok) {
+      return {
+        success: false,
+        requiresMfa: true,
+        error:
+          mfaOutcome.error ||
+          'Two-Factor Authentication code is required to elevate privileges to Admin Doctor.',
+      };
+    }
+  }
+
+  // Reset rate limits on success
+  resetDualRateLimit(clientIp, 'elevate:admin');
+
+  // Mint cryptographically signed admin_doctor session token
+  const token = createSessionToken('admin_doctor', adminUserId, clientIp);
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: await isSecureConnection(),
+    sameSite: 'lax',
+    path: '/',
+    maxAge: Math.floor(SESSION_DURATION_MS / 1000),
+  });
+
+  await logAuditEvent({
+    action: 'AUTH_LOGIN_SUCCESS',
+    actorRole: 'ADMIN_DOCTOR',
+    details: 'Session elevated to Chief Medical Officer (Admin Doctor) authority',
+    status: 'SUCCESS',
+    ipAddress: clientIp,
+  });
+
+  try {
+    revalidatePath('/settings');
+    revalidatePath('/', 'layout');
+  } catch {}
   return { success: true };
 }
 

@@ -86,7 +86,7 @@ export function IpdDashboard({
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
         <Card className="border-slate-200">
           <CardContent className="pt-5 flex items-center justify-between">
-            <div>
+            <div className="flex-1">
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Inpatients</p>
               <h3 className="text-2xl font-bold text-purple-700 mt-0.5">{stats.totalAdmitted}</h3>
               <p className="text-[11px] text-purple-600 font-medium mt-0.5">Currently occupying beds</p>
@@ -99,7 +99,7 @@ export function IpdDashboard({
 
         <Card className="border-slate-200">
           <CardContent className="pt-5 flex items-center justify-between">
-            <div>
+            <div className="flex-1">
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Bed Occupancy</p>
               <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{stats.occupancyRate}%</h3>
               <p className="text-[11px] text-slate-400 mt-0.5">40 total clinic beds</p>
@@ -112,7 +112,7 @@ export function IpdDashboard({
 
         <Card className="border-slate-200">
           <CardContent className="pt-5 flex items-center justify-between">
-            <div>
+            <div className="flex-1">
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Discharged Patients</p>
               <h3 className="text-2xl font-bold text-emerald-600 mt-0.5">{stats.totalDischarged}</h3>
               <p className="text-[11px] text-emerald-600 font-medium mt-0.5">Completed clinical care</p>
@@ -125,7 +125,7 @@ export function IpdDashboard({
 
         <Card className="border-slate-200">
           <CardContent className="pt-5 flex items-center justify-between">
-            <div>
+            <div className="flex-1">
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">All-Time Admissions</p>
               <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{stats.totalAdmissions}</h3>
               <p className="text-[11px] text-slate-400 mt-0.5">Total IPD registrations</p>
@@ -150,15 +150,15 @@ export function IpdDashboard({
 
         <div className="flex items-center gap-2">
           <Link href="/ipd/monitoring">
-            <Button variant="outline" className="gap-1.5 border-emerald-300 text-emerald-700 hover:bg-emerald-50 font-bold shadow-2xs">
-              <Activity className="w-4 h-4 text-emerald-600 animate-pulse" />
+            <Button variant="outline" className="gap-1.5 border-slate-300 text-slate-800 hover:bg-slate-100 font-semibold shadow-2xs">
+              <Activity className="w-4 h-4 text-emerald-700" />
               ICU &amp; IPD Telemetry Station
             </Button>
           </Link>
 
           <AdmitPatientModal
             triggerButton={
-              <Button className="gap-1.5 bg-purple-600 hover:bg-purple-700 text-white shadow-xs">
+              <Button className="gap-1.5 bg-slate-900 hover:bg-slate-800 text-white shadow-2xs">
                 <PlusCircle className="w-4 h-4" /> New Inpatient Admission
               </Button>
             }

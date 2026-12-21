@@ -5,9 +5,11 @@ import { notFound } from "next/navigation";
 import NewPrescriptionForm from "@/app/prescription/new/form";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Settings, Stethoscope } from "lucide-react";
+import { ArrowLeft, Settings } from "lucide-react";
+import { MedScriptSymbol } from "@/components/MedScriptSymbol";
 import { Patient, Prescription, SafeClinicSettings } from "@/types";
 import { requireRole } from "@/lib/auth";
+import { decryptPhi } from "@/lib/crypto-storage";
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -25,9 +27,24 @@ export default async function EditPrescriptionPage({ params }: { params: Promise
     notFound();
   }
 
+  const decryptedPrescription = {
+    ...prescription,
+    diagnosis: decryptPhi(prescription.diagnosis),
+    medications: decryptPhi(prescription.medications),
+    advice: decryptPhi(prescription.advice),
+    labTests: decryptPhi(prescription.labTests),
+  };
+
   const patient = await db.query.patients.findFirst({
     where: eq(patients.id, prescription.patientId),
   });
+
+  const decryptedPatient = {
+    ...patient,
+    phone: decryptPhi(patient?.phone),
+    abhaId: decryptPhi(patient?.abhaId),
+    abhaAddress: decryptPhi(patient?.abhaAddress),
+  };
 
   const rawSettings = await db.query.clinicSettings.findFirst();
   const safeSettings: SafeClinicSettings | undefined = rawSettings
@@ -56,8 +73,9 @@ export default async function EditPrescriptionPage({ params }: { params: Promise
     : undefined;
 
   return (
-    <div className="bg-slate-50 min-h-screen">
-      <nav className="bg-white border-b shadow-sm sticky top-0 z-10">
+    <div className="bg-gradient-to-b from-sky-50/60 via-background to-emerald-50/40 min-h-screen">
+      <nav className="bg-card/95 backdrop-blur-md border-b border-border shadow-2xs sticky top-0 z-10">
+        <div className="h-1 w-full bg-gradient-to-r from-blue-600 via-teal-500 to-emerald-500" />
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href={`/prescription/${prescriptionId}`}>
@@ -66,11 +84,9 @@ export default async function EditPrescriptionPage({ params }: { params: Promise
               </Button>
             </Link>
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-xs">
-                <Stethoscope className="text-white w-4 h-4" />
-              </div>
+              <MedScriptSymbol size="sm" variant="brand" />
               <div>
-                <span className="font-bold text-slate-900 block leading-tight">Edit Prescription #{prescriptionId}</span>
+                <span className="font-extrabold bg-gradient-to-r from-blue-800 via-teal-700 to-emerald-700 bg-clip-text text-transparent block leading-tight">Edit Prescription #{prescriptionId}</span>
                 {rawSettings?.doctorName && (
                   <span className="text-[11px] text-slate-500 font-medium block leading-none mt-0.5">
                     {rawSettings.doctorName} {rawSettings.clinicName ? `• ${rawSettings.clinicName}` : ''}
@@ -90,8 +106,8 @@ export default async function EditPrescriptionPage({ params }: { params: Promise
       <div className="container mx-auto py-6">
         <NewPrescriptionForm
           initialData={{
-            ...(prescription as Prescription),
-            patient: (patient as Patient) || undefined,
+            ...(decryptedPrescription as Prescription),
+            patient: (decryptedPatient as Patient) || undefined,
           }}
           doctorSettings={safeSettings}
         />

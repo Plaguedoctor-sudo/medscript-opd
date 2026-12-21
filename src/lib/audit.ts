@@ -9,7 +9,9 @@ import { db, sqlite } from '@/db';
 import { auditLogs } from '@/db/schema';
 import { desc } from 'drizzle-orm';
 import { getClientIp } from './rate-limiter';
-import { getSessionSecret } from './auth';
+import { getAuditIntegrityKey } from './key-domains';
+import { appendWormEvent } from './audit-worm';
+import { readExternalKey } from './external-kms';
 
 export type AuditAction =
   | 'AUTH_LOGIN_SUCCESS'
@@ -71,7 +73,9 @@ export type AuditAction =
   | 'APPOINTMENT_STATUS_UPDATED'
   | 'QUEUE_TOKEN_CALLED'
   | 'PHARMACY_STOCK_ADDED'
+  | 'PHARMACY_STOCK_INWARD'
   | 'PHARMACY_STOCK_DISPENSED'
+  | 'PHARMACY_POS_DISPENSE'
   | 'EMAR_DOSE_SCHEDULED'
   | 'EMAR_DOSE_ADMINISTERED'
   | 'EMAR_DOSE_DELETED'
@@ -90,8 +94,10 @@ export type AuditAction =
   | 'PATIENT_DOCUMENT_UPLOADED'
   | 'PATIENT_DOCUMENT_DELETED'
   | 'PRESCRIPTION_TEMPLATE_CREATED'
+  | 'PRESCRIPTION_TEMPLATE_DELETED'
   | 'PATIENTS_BULK_IMPORTED'
   | 'IPD_DISCHARGE_SUMMARY_SAVED'
+  | 'LETTERHEAD_PRINTED'
   | 'IPD_NURSING_NOTE_ADDED'
   | 'IPD_NURSING_NOTE_DELETED'
   | 'CLOUD_BACKUP_SYNCED'
@@ -115,7 +121,27 @@ export type AuditAction =
   | 'CCTV_INCIDENT_FLAGGED'
   | 'CCTV_INCIDENT_ACKNOWLEDGED'
   | 'CCTV_PTZ_COMMAND'
-  | 'CCTV_SNAPSHOT_CAPTURED';
+  | 'CCTV_SNAPSHOT_CAPTURED'
+  | 'MATERIAL_REQUISITION_CREATED'
+  | 'MATERIAL_REQUISITION_UPDATED'
+  | 'MATERIAL_REQUISITION_ISSUED'
+  | 'MATERIAL_REQUISITION_STATUS_CHANGED'
+  | 'MATERIAL_REQUISITION_RECEIVED'
+  | 'MATERIAL_REQUISITION_DELETED'
+  | 'HOSPITAL_EXPENSE_RECORDED'
+  | 'HOSPITAL_EXPENSE_DELETED'
+  | 'DAYBOOK_AUDIT_CLOSED'
+  | 'SPECIALIST_REFERRAL_ISSUED'
+  | 'STATE_ENCLAVE_ADMISSION'
+  | 'STATE_ENCLAVE_DISCHARGE'
+  | 'COMPARTMENT_BREACH_ATTEMPT'
+  | 'ECG_RECORD_CREATED'
+  | 'ECG_RECORD_DELETED'
+  | 'XRAY_RECORD_CREATED'
+  | 'XRAY_RECORD_DELETED'
+  | 'SSL_CERTIFICATE_DOWNLOADED'
+  | 'SYSTEM_COMPONENT_UPGRADED'
+  | 'SYSTEM_COMPONENT_CHECKED';
 
 export type AuditStatus = 'SUCCESS' | 'FAILURE' | 'WARNING';
 
@@ -188,6 +214,22 @@ export async function logAuditEvent({
       status,
     });
 
+    try {
+      appendWormEvent(
+        {
+          timestamp: Date.now(),
+          action,
+          actorRole: normalizedRole,
+          details: details ? details.slice(0, 1000) : null,
+          status,
+          ipAddress: ip,
+        },
+        readExternalKey()
+      );
+    } catch (err) {
+      console.error('Failed to append WORM audit mirror:', err);
+    }
+
     // Evaluate in real-time for security anomalies and threat alerts
     const { evaluateAuditAnomaly } = await import('./security-engine');
     await evaluateAuditAnomaly({
@@ -244,7 +286,7 @@ export function computeAuditTrailIntegrityHash(): { logCount: number; chainHash:
       }>;
 
     let chain = 'MEDSCRIPT_GENESIS_ROOT_V1';
-    const secret = getSessionSecret();
+    const secret = getAuditIntegrityKey();
 
     for (const r of rows) {
       const entryPayload = `${chain}||${r.id}||${r.timestamp}||${r.action}||${r.actor_role || ''}||${r.details || ''}||${r.ip_address || ''}||${r.status || ''}`;

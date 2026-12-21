@@ -74,8 +74,8 @@ export default function WaitingRoomCheckinPage() {
   const [matchedPatient, setMatchedPatient] = useState<{
     id: number;
     name: string;
-    age: number;
-    gender: string;
+    age: number | null;
+    gender: string | null;
     phone: string | null;
     regNo: string | null;
     allergies: string | null;
@@ -421,7 +421,8 @@ export default function WaitingRoomCheckinPage() {
                         <span className="text-[10px] uppercase font-bold text-emerald-400 block tracking-wider">Patient Found</span>
                         <div className="text-base font-bold text-white">{matchedPatient.name}</div>
                         <div className="text-xs text-slate-300">
-                          {matchedPatient.age} Yrs • {matchedPatient.gender} {matchedPatient.bloodGroup ? `• Blood: ${matchedPatient.bloodGroup}` : ''}
+                          {matchedPatient.age ? `${matchedPatient.age} Yrs` : 'Registered Patient Chart'}
+                          {matchedPatient.gender ? ` • ${matchedPatient.gender}` : ''}
                         </div>
                       </div>
                       <div className="text-right">

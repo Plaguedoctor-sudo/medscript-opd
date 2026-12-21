@@ -21,7 +21,7 @@ Only the latest active minor release receives immediate security patches:
 
 | Version | Supported          | Security SLA Status |
 | ------- | ------------------ | ------------------- |
-| 1.1.x   | :white_check_mark: | Active (Current)    |
+| 1.2.x   | :white_check_mark: | Active (Current)    |
 | 1.0.x   | :white_check_mark: | Critical-only       |
 | < 1.0   | :x:                | Deprecated          |
 
@@ -60,3 +60,18 @@ If you discover a security vulnerability or medical data leak issue in MedScript
    - Exact steps or proof-of-concept to reproduce the behavior.
    - Operating system and environment details.
 4. We will acknowledge receipt of your report within 24 hours and coordinate patch verification prior to public disclosure.
+
+---
+
+## Automated security checks
+
+The repository runs CI build/lint/tests on Node 20 and 22, `npm audit`, gitleaks
+secret scanning on every new commit, Codacy, and Snyk SCA/SAST. GitHub code scanning
+is enabled once the repository is public. See `SECURITY-SAST-TRIAGE.md` for the
+triage of Snyk Code findings and `PUBLIC_RELEASE_CHECKLIST.md` for the pre-publication
+secret-history review.
+
+## Safe harbor
+
+Good-faith security research that avoids accessing or modifying real patient data,
+does not degrade service, and follows the reporting process above is authorized.

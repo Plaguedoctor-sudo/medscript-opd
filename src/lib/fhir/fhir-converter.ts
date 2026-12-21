@@ -645,3 +645,29 @@ export function prescriptionToAbdmDocumentBundle(data: {
     entry: allEntries,
   };
 }
+
+/**
+ * Minimum-necessary FHIR Patient view for list and identifier searches.
+ * Excludes name, gender, birthDate, ABHA identifiers and telecom unless a
+ * specific patient resource is requested.
+ */
+export function patientToMinimalFhir(patient: { id: number; regNo?: string | null }): FhirPatient {
+  return {
+    resourceType: 'Patient',
+    id: `pt-${patient.id}`,
+    meta: {
+      lastUpdated: new Date(0).toISOString(),
+      profile: ['https://nrces.in/ndhm/fhir/r4/StructureDefinition/Patient'],
+    },
+    identifier: [
+      {
+        system: 'https://medscript.org/patients/mrn',
+        value: patient.regNo || `PT-${patient.id}`,
+        type: { text: 'Medical Record Number' },
+      },
+    ],
+    active: true,
+    name: [],
+    gender: 'unknown',
+  };
+}

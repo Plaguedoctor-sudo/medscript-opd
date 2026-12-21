@@ -9,6 +9,30 @@ import fs from 'fs';
 import path from 'path';
 import { UserRole } from '@/types';
 import { sqlite } from '@/db';
+import { secureWipeBuffer } from './zeroize';
+import { readExternalKey } from './external-kms';
+
+try {
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS two_person_tickets (
+      ticket_id TEXT PRIMARY KEY,
+      initiator_id INTEGER NOT NULL,
+      initiator_role TEXT NOT NULL,
+      action TEXT NOT NULL,
+      details TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      authorized INTEGER NOT NULL DEFAULT 0,
+      authorizer_id INTEGER,
+      authorized_at INTEGER,
+      context_json TEXT
+    )
+  `);
+  const ticketColumns = sqlite.prepare('PRAGMA table_info(two_person_tickets)').all() as Array<{ name: string }>;
+  if (!ticketColumns.some((column) => column.name === 'context_json')) {
+    sqlite.exec('ALTER TABLE two_person_tickets ADD COLUMN context_json TEXT');
+  }
+} catch {}
 
 // ============================================================================
 // 1. FIPS 140-3 POWER-ON KNOWN ANSWER TESTS (KAT)
@@ -172,21 +196,7 @@ export function runFipsKnownAnswerTests(forceRefresh = false): FipsSelfTestResul
  * Actively zeroizes a memory buffer by overwriting with random bytes,
  * then overwriting with zeroes (DoD 5220.22-M 3-pass sanitize standard).
  */
-export function secureWipeBuffer(buffer: Buffer): void {
-  if (!buffer || !Buffer.isBuffer(buffer)) return;
-  try {
-    // Pass 1: Cryptographic pseudo-random bytes
-    crypto.randomFillSync(buffer);
-    // Pass 2: Inverted complement
-    for (let i = 0; i < buffer.length; i++) {
-      buffer[i] = ~buffer[i];
-    }
-    // Pass 3: Binary zeroes
-    buffer.fill(0);
-  } catch {
-    buffer.fill(0);
-  }
-}
+export { secureWipeBuffer } from './zeroize';
 
 /**
  * Executes a sensitive cryptographic operation with guaranteed in-memory zeroization
@@ -276,16 +286,66 @@ export interface TwoPersonTicket {
   ticketId: string;
   initiatorId: number;
   initiatorRole: UserRole;
-  action: 'ZEROIZE_DATABASE' | 'EMERGENCY_LOCKDOWN' | 'PURGE_AUDIT_LOGS' | 'EXPORT_PHI_DATABASE';
+  action:
+    | 'ZEROIZE_DATABASE'
+    | 'EMERGENCY_LOCKDOWN'
+    | 'PURGE_AUDIT_LOGS'
+    | 'EXPORT_PHI_DATABASE'
+    | 'STATE_ACTOR_MEDICATION'
+    | 'STATE_ACTOR_DEVICE_OVERRIDE'
+    | 'STATE_ACTOR_DISCHARGE'
+    | 'STATE_ACTOR_UNMASK';
   details: string;
   createdAt: number;
   expiresAt: number;
   authorized: boolean;
   authorizerId?: number;
   authorizedAt?: number;
+  context?: {
+    patientId?: number;
+    drug?: string;
+    dose?: string;
+    recordId?: number;
+  };
 }
 
-const activeTwoPersonTickets = new Map<string, TwoPersonTicket>();
+function readTicket(ticketId: string): TwoPersonTicket | undefined {
+  const row = sqlite
+    .prepare('SELECT * FROM two_person_tickets WHERE ticket_id = ?')
+    .get(ticketId) as
+    | {
+        ticket_id: string;
+        initiator_id: number;
+        initiator_role: UserRole;
+        action: TwoPersonTicket['action'];
+        details: string;
+        created_at: number;
+        expires_at: number;
+        authorized: number;
+        authorizer_id?: number | null;
+        authorized_at?: number | null;
+        context_json?: string | null;
+      }
+    | undefined;
+  if (!row) return undefined;
+  return {
+    ticketId: row.ticket_id,
+    initiatorId: row.initiator_id,
+    initiatorRole: row.initiator_role,
+    action: row.action,
+    details: row.details,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    authorized: Boolean(row.authorized),
+    authorizerId: row.authorizer_id ?? undefined,
+    authorizedAt: row.authorized_at ?? undefined,
+    context: row.context_json ? JSON.parse(row.context_json) : undefined,
+  };
+}
+
+function deleteTicket(ticketId: string): void {
+  sqlite.prepare('DELETE FROM two_person_tickets WHERE ticket_id = ?').run(ticketId);
+}
 
 /**
  * Creates an authorization ticket for a high-consequence action requiring Two-Person Integrity.
@@ -295,22 +355,19 @@ export function requestTwoPersonAction(
   initiatorId: number,
   initiatorRole: UserRole,
   action: TwoPersonTicket['action'],
-  details: string
+  details: string,
+  context?: TwoPersonTicket['context']
 ): { ticketId: string; expiresAt: number } {
   const ticketId = crypto.randomBytes(16).toString('hex');
   const now = Date.now();
   const expiresAt = now + 10 * 60 * 1000; // 10 minutes
 
-  activeTwoPersonTickets.set(ticketId, {
-    ticketId,
-    initiatorId,
-    initiatorRole,
-    action,
-    details,
-    createdAt: now,
-    expiresAt,
-    authorized: false,
-  });
+  sqlite
+    .prepare(`
+      INSERT INTO two_person_tickets (ticket_id, initiator_id, initiator_role, action, details, created_at, expires_at, context_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+    .run(ticketId, initiatorId, initiatorRole, action, details, now, expiresAt, context ? JSON.stringify(context) : null);
 
   return { ticketId, expiresAt };
 }
@@ -326,13 +383,13 @@ export function authorizeTwoPersonAction(
   authorizerId: number,
   authorizerRole: UserRole
 ): { success: boolean; error?: string } {
-  const ticket = activeTwoPersonTickets.get(ticketId);
+  const ticket = readTicket(ticketId);
   if (!ticket) {
     return { success: false, error: 'TPI ticket not found or already consumed.' };
   }
 
   if (Date.now() > ticket.expiresAt) {
-    activeTwoPersonTickets.delete(ticketId);
+    deleteTicket(ticketId);
     return { success: false, error: 'TPI ticket has expired.' };
   }
 
@@ -352,9 +409,9 @@ export function authorizeTwoPersonAction(
     };
   }
 
-  ticket.authorized = true;
-  ticket.authorizerId = authorizerId;
-  ticket.authorizedAt = Date.now();
+  sqlite
+    .prepare('UPDATE two_person_tickets SET authorized = 1, authorizer_id = ?, authorized_at = ? WHERE ticket_id = ?')
+    .run(authorizerId, Date.now(), ticketId);
 
   return { success: true };
 }
@@ -362,17 +419,28 @@ export function authorizeTwoPersonAction(
 /**
  * Consumes and verifies an authorized TPI ticket.
  */
-export function consumeTwoPersonTicket(ticketId: string): boolean {
-  const ticket = activeTwoPersonTickets.get(ticketId);
+export function consumeTwoPersonTicket(
+  ticketId: string,
+  expectedContext?: NonNullable<TwoPersonTicket['context']>
+): boolean {
+  const ticket = readTicket(ticketId);
   if (!ticket || !ticket.authorized) {
     return false;
   }
   if (Date.now() > ticket.expiresAt) {
-    activeTwoPersonTickets.delete(ticketId);
+    deleteTicket(ticketId);
     return false;
   }
 
-  activeTwoPersonTickets.delete(ticketId);
+  if (ticket.context && expectedContext) {
+    for (const key of Object.keys(expectedContext) as Array<keyof typeof expectedContext>) {
+      if (ticket.context[key] !== expectedContext[key]) {
+        return false;
+      }
+    }
+  }
+
+  deleteTicket(ticketId);
   return true;
 }
 
@@ -380,20 +448,30 @@ export function consumeTwoPersonTicket(ticketId: string): boolean {
 // 5. CITADEL DEFENSE & EMERGENCY ZEROIZATION (DoD 5220.22-M)
 // ============================================================================
 
-let citadelModeActive = false;
-let citadelActivationTimestamp = 0;
-let citadelActivationReason = '';
-
 export function isCitadelModeActive(): boolean {
-  return citadelModeActive;
+  try {
+    const row = sqlite
+      .prepare('SELECT citadel_active FROM clinic_settings WHERE id = 1')
+      .get() as { citadel_active?: number } | undefined;
+    return Boolean(row?.citadel_active);
+  } catch {
+    return false;
+  }
 }
 
 export function getCitadelStatus(): { active: boolean; activatedAt: number; reason: string } {
-  return {
-    active: citadelModeActive,
-    activatedAt: citadelActivationTimestamp,
-    reason: citadelActivationReason,
-  };
+  try {
+    const row = sqlite
+      .prepare('SELECT citadel_active, citadel_reason, citadel_activated_at FROM clinic_settings WHERE id = 1')
+      .get() as { citadel_active?: number; citadel_reason?: string; citadel_activated_at?: number } | undefined;
+    return {
+      active: Boolean(row?.citadel_active),
+      activatedAt: Number(row?.citadel_activated_at || 0),
+      reason: row?.citadel_reason || '',
+    };
+  } catch {
+    return { active: false, activatedAt: 0, reason: '' };
+  }
 }
 
 /**
@@ -404,20 +482,20 @@ export function getCitadelStatus(): { active: boolean; activatedAt: number; reas
  * 3. All non-admin sessions are severed immediately.
  */
 export function enterCitadelMode(reason: string): void {
-  citadelModeActive = true;
-  citadelActivationTimestamp = Date.now();
-  citadelActivationReason = reason;
-
-  try {
-    // Sever active non-admin sessions by advancing the revocation horizon
-    sqlite.prepare('UPDATE clinic_settings SET session_revoked_before = ? WHERE id = 1').run(Date.now());
-  } catch {}
+  const now = Date.now();
+  const cols = sqlite.prepare('PRAGMA table_info(clinic_settings)').all() as Array<{ name: string }>;
+  if (!cols.some((column) => column.name === 'citadel_activated_at')) {
+    sqlite.exec('ALTER TABLE clinic_settings ADD COLUMN citadel_activated_at INTEGER');
+  }
+  sqlite
+    .prepare(
+      'UPDATE clinic_settings SET citadel_active = 1, citadel_reason = ?, citadel_activated_at = ?, session_revoked_before = ? WHERE id = 1'
+    )
+    .run(reason, now, now);
 }
 
 export function exitCitadelMode(): void {
-  citadelModeActive = false;
-  citadelActivationTimestamp = 0;
-  citadelActivationReason = '';
+  sqlite.prepare('UPDATE clinic_settings SET citadel_active = 0, citadel_reason = NULL WHERE id = 1').run();
 }
 
 // ============================================================================
@@ -430,6 +508,7 @@ export interface RuntimeAttestationReport {
   manifestHash: string;
   fileHashes: Record<string, string>;
   allIntact: boolean;
+  signature: string;
 }
 
 const CRITICAL_FILES = [
@@ -467,11 +546,32 @@ export function generateRuntimeAttestationManifest(): RuntimeAttestationReport {
 
   const manifestHash = manifestHasher.digest('hex');
 
+  const timestamp = Date.now();
+  const signature = crypto
+    .createHmac('sha256', readExternalKey())
+    .update(`${manifestHash}|${timestamp}|${JSON.stringify(fileHashes)}`)
+    .digest('hex');
+
   return {
-    timestamp: Date.now(),
+    timestamp,
     totalFilesAttested: fileCount,
     manifestHash,
     fileHashes,
     allIntact: fileCount === CRITICAL_FILES.length,
+    signature,
   };
+}
+
+export function verifyRuntimeAttestation(
+  report: RuntimeAttestationReport,
+  key: string = readExternalKey()
+): boolean {
+  if (!/^[a-f0-9]{64}$/i.test(report.signature)) return false;
+  const expected = crypto
+    .createHmac('sha256', key)
+    .update(`${report.manifestHash}|${report.timestamp}|${JSON.stringify(report.fileHashes)}`)
+    .digest('hex');
+  const a = Buffer.from(report.signature, 'hex');
+  const b = Buffer.from(expected, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }

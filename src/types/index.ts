@@ -245,6 +245,7 @@ export interface LabReport {
   results: string; // JSON string of LabResultParameter[]
   interpretation?: string | null;
   notes?: string | null;
+  digitalSealHash?: string | null;
   createdAt: Date | null;
 }
 
@@ -288,6 +289,7 @@ export type MedicineCategory = 'Tablet' | 'Capsule' | 'Syrup' | 'Injection' | 'I
 export interface PharmacyInventoryItem {
   id: number;
   medicineName: string;
+  genericName?: string | null;
   brandName?: string | null;
   category: MedicineCategory | string;
   batchNo: string;
@@ -299,6 +301,12 @@ export interface PharmacyInventoryItem {
   sellingPrice: number;
   rackLocation?: string | null;
   supplierName?: string | null;
+  barcode?: string | null;
+  hsnCode?: string | null;
+  scheduleType?: 'OTC' | 'Schedule H' | 'Schedule H1' | 'Schedule X' | string | null;
+  dualApprovedBy?: string | null;
+  dualApprovedAt?: Date | null;
+  approvalStatus?: 'APPROVED' | 'PENDING_APPROVAL' | null;
   createdAt: Date | null;
   updatedAt?: Date | null;
 }
@@ -484,6 +492,14 @@ export interface EmarRecord {
   nurseName?: string | null;
   prescribedBy?: string | null;
   notes?: string | null;
+  coSignerNurseId?: number | null;
+  coSignerNurseName?: string | null;
+  wastedQuantity?: number | null;
+  wasteWitnessNurseId?: number | null;
+  wasteWitnessNurseName?: string | null;
+  isControlledSubstance?: boolean | null;
+  dualWitnessVerifiedAt?: Date | null;
+  digitalSealHash?: string | null;
   createdAt: Date | null;
 }
 
@@ -603,7 +619,21 @@ export interface PatientDocument {
   uploadedAt?: Date | null;
 }
 
-export type MedicalCertificateType = 'FITNESS' | 'LEAVE' | 'REFERRAL';
+export type MedicalCertificateType =
+  | 'UNDER_TREATMENT'
+  | 'FITNESS'
+  | 'LEAVE'
+  | 'REFERRAL'
+  | 'DISABILITY'
+  | 'VACCINATION'
+  | 'CAUSE_OF_DEATH'
+  | 'BIRTH'
+  | 'CONFINEMENT'
+  | 'TRAVEL_FITNESS'
+  | 'EXEMPTION'
+  | 'MENTAL_FITNESS'
+  | 'INJURY_REPORT'
+  | 'AGE_ESTIMATION';
 
 export interface MedicalCertificate {
   id: number;
@@ -619,7 +649,17 @@ export interface MedicalCertificate {
   restDays?: number | null;
   referralHospital?: string | null;
   referralSpecialist?: string | null;
+  treatmentDetails?: string | null;
+  identificationMarks?: string | null;
+  purpose?: string | null;
+  fitnessStatus?: string | null;
+  vaccineDetails?: string | null;
+  disabilityPercentage?: number | null;
+  causeOfDeathPrimary?: string | null;
+  causeOfDeathSecondary?: string | null;
+  dateTimeOfEvent?: string | null;
   remarks?: string | null;
+  extraData?: string | null;
   digitalSealHash?: string | null;
   issuedAt?: Date | null;
 }
@@ -770,6 +810,40 @@ export interface ThreatHuntingReport {
   warningCount: number;
   cleanStatus: boolean;
   findings: ThreatHuntingFinding[];
+}
+
+// ── State-Level Actor & Kinetic Defense Subsystem ──────────────────────────
+export interface StateEnclavePatientRecord {
+  id: number;
+  patientId: number;
+  classification: 'SECRET' | 'TOP_SECRET';
+  compartmentTag: string;
+  aliasCode: string;
+  assignedWard: string;
+  assignedBed: string;
+  attendingCmoId: number;
+  attendingCmoName: string;
+  securityOfficerName?: string | null;
+  deviceLockdownActive: boolean;
+  cctvBlackoutActive: boolean;
+  tpiMandatoryForMeds: boolean;
+  status: 'ACTIVE' | 'DISCHARGED' | 'TRANSFERRED';
+  createdAt: Date;
+  updatedAt: Date;
+  unmaskedIdentity?: {
+    realName: string;
+    diplomaticTitle?: string;
+    actualId?: string;
+    vipNotes?: string;
+  } | null;
+}
+
+export interface DeviceTelemetryValidationResult {
+  valid: boolean;
+  anomalyDetected: boolean;
+  reason?: string;
+  kineticThreatFlag: boolean;
+  tamperScore: number;
 }
 
 // ── Hospital CCTV & Facility Surveillance ──────────────────────────────────
@@ -1222,3 +1296,304 @@ export interface SpecialistReferralLetter {
   reasonForReferral: string;
   digitalSeal: string;
 }
+
+// ==========================================
+// Official Hospital Material, Drug, IV & Surgical Requirement Indent Types
+// ==========================================
+
+export type RequisitionItemCategory = 'DRUG' | 'IV_FLUID' | 'SURGICAL_MATERIAL' | 'OTHER';
+
+export type RequisitionRecipientType =
+  | 'PHARMACY_AGENCY'
+  | 'BULK_SELLER'
+  | 'HOSPITAL_SUPPLY'
+  | 'MANUFACTURER'
+  | 'OTHER';
+
+export type RequisitionPriority = 'ROUTINE' | 'URGENT' | 'CRITICAL_EMERGENCY';
+
+export type RequisitionStatus =
+  | 'DRAFT'
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'ISSUED'
+  | 'SENT_TO_SELLER'
+  | 'PARTIALLY_RECEIVED'
+  | 'FULFILLED'
+  | 'CANCELLED';
+
+export type RequisitionDepartment =
+  | 'CENTRAL_PHARMACY'
+  | 'OPERATION_THEATRE'
+  | 'ICU_EMERGENCY'
+  | 'IPD_WARD'
+  | 'OPD'
+  | 'GENERAL_STORE';
+
+export interface RequisitionMaterialItem {
+  id: string; // unique item id
+  name: string; // e.g. "Inj Ceftriaxone 1g", "IV Ringer Lactate 500ml", "Venflon 20G IV Cannula"
+  category: RequisitionItemCategory;
+  genericName?: string;
+  preferredBrand?: string; // e.g. "Baxter / Otsuka", "BD", "Cipla"
+  packSpecification?: string; // e.g. "Box of 100", "500ml Bottle", "Vial"
+  quantityRequired: number;
+  unit: string; // e.g. "Bottles", "Strips", "Boxes", "Vials", "Pcs"
+  currentStock?: number;
+  estimatedUnitPrice?: number;
+  totalEstimatedPrice?: number;
+  urgencyReason?: string;
+  receivedQuantity?: number;
+  batchNoReceived?: string;
+  expiryDateReceived?: string;
+}
+
+export interface HospitalMaterialRequisition {
+  id: number;
+  indentNo: string; // e.g. "REQ-2026-1048"
+  title: string;
+  recipientType: RequisitionRecipientType;
+  recipientName: string;
+  recipientContact?: string | null;
+  recipientAddress?: string | null;
+  category: 'ALL' | 'DRUGS' | 'IV_FLUIDS' | 'SURGICAL_MATERIALS' | 'MIXED';
+  priority: RequisitionPriority;
+  department: RequisitionDepartment;
+  itemsJson: string; // JSON of RequisitionMaterialItem[]
+  items?: RequisitionMaterialItem[];
+  totalEstimatedAmount: number;
+  requiredByDate?: string | null;
+  status: RequisitionStatus;
+  notesAndTerms?: string | null;
+  digitalSealHash?: string | null;
+  requestedByName: string;
+  requestedByRole: string;
+  approvedByName?: string | null;
+  approvedAt?: Date | null;
+  issuedAt?: Date | null;
+  receivedDate?: string | null;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+}
+
+// ==========================================
+// Daily Operations Flow, Gain/Loss & Financial Audit Types
+// ==========================================
+
+export type HospitalExpenseCategory =
+  | 'VENDOR_PAYMENT'
+  | 'MEDICAL_GAS_OXYGEN'
+  | 'EQUIPMENT_REPAIR'
+  | 'HOUSEKEEPING'
+  | 'STAFF_PETTY_CASH'
+  | 'PATIENT_REFUND'
+  | 'OTHER';
+
+export interface HospitalCashExpense {
+  id: number;
+  voucherNo: string;
+  expenseDate: string; // YYYY-MM-DD
+  category: HospitalExpenseCategory;
+  description: string;
+  amount: number;
+  paymentMethod: 'Cash' | 'UPI' | 'Bank Transfer';
+  paidTo: string;
+  approvedBy: string;
+  receiptRef?: string | null;
+  createdAt?: Date | null;
+}
+
+export interface MaterialFlowItem {
+  name: string;
+  category: string;
+  quantity: number;
+  unit: string;
+  type: 'INWARD' | 'DISPATCHED' | 'CONSUMED' | 'WASTED';
+  detail: string; // e.g. "Dispatched to OT", "Prescription Dispensed", "Batch BT-1002"
+  costValuation?: number;
+}
+
+export interface DailyFlowSummary {
+  date: string;
+  totalInwardCount: number;
+  totalDispatchedCount: number;
+  totalConsumedCount: number;
+  totalWastedCount: number;
+  inwardItems: MaterialFlowItem[];
+  dispatchedItems: MaterialFlowItem[];
+  consumedItems: MaterialFlowItem[];
+  wastedItems: MaterialFlowItem[];
+}
+
+export interface DailyGainLossSummary {
+  date: string;
+  totalRevenue: number;
+  consultationRevenue: number;
+  pharmacyRevenue: number;
+  ipdRevenue: number;
+  totalCogs: number; // Cost of goods sold / dispensed
+  grossTradingGain: number; // Revenue - COGS
+  expiredLoss: number;
+  damagedLoss: number;
+  totalOperatingExpenses: number;
+  netOperatingGain: number; // Gross Gain - Losses - Expenses
+  profitMarginPercent: number;
+}
+
+export interface MoneyTransactionItem {
+  id: string;
+  time: string;
+  type: 'INFLOW_INVOICE' | 'INFLOW_DEPOSIT' | 'OUTFLOW_EXPENSE';
+  referenceNo: string;
+  entityName: string; // Patient or Payee
+  paymentMethod: 'Cash' | 'UPI' | 'Card' | 'Bank Transfer' | 'Due';
+  amount: number;
+  details: string;
+}
+
+export interface DailyCashbookSummary {
+  date: string;
+  openingCash: number;
+  cashInflow: number;
+  upiInflow: number;
+  cardInflow: number;
+  otherInflow: number;
+  totalInflow: number;
+  cashOutflow: number;
+  digitalOutflow: number;
+  totalOutflow: number;
+  expectedClosingCash: number;
+  actualCashCounted?: number | null;
+  cashVariance?: number | null; // actual - expected
+  transactions: MoneyTransactionItem[];
+}
+
+export interface HospitalDaybookClosure {
+  id: number;
+  closureDate: string;
+  openingCash: number;
+  cashInflow: number;
+  upiInflow: number;
+  cardInflow: number;
+  totalRevenue: number;
+  totalCogs: number;
+  grossTradingGain: number;
+  expiredLoss: number;
+  damagedLoss: number;
+  totalExpenses: number;
+  netDayGain: number;
+  expectedClosingCash: number;
+  actualCashCounted: number;
+  cashVariance: number;
+  itemsInwardedCount: number;
+  itemsDispatchedCount: number;
+  itemsConsumedCount: number;
+  itemsWastedCount: number;
+  closureStatus: 'DRAFT' | 'VERIFIED_CLOSED';
+  digitalSealHash: string;
+  auditedByName: string;
+  auditedByRole: string;
+  notes?: string | null;
+  closedAt?: Date | null;
+  createdAt?: Date | null;
+}
+
+// ==========================================
+// ECG & X-Ray Diagnostics Types
+// ==========================================
+
+export type EcgRhythmRegularity = 'REGULAR' | 'IRREGULAR' | 'REGULARLY_IRREGULAR';
+export type DiagnosticStudyStatus = 'PENDING' | 'PRELIMINARY' | 'VERIFIED' | 'COMPLETED';
+
+export interface EcgRecord {
+  id: number;
+  recordNo: string;
+  patientId: number;
+  prescriptionId?: number | null;
+  ipdAdmissionId?: number | null;
+  testDate: Date;
+  clinicalIndication: string;
+  heartRate: number;
+  rhythm: string;
+  rhythmRegularity: EcgRhythmRegularity;
+  prInterval?: number | null;
+  qrsDuration?: number | null;
+  qtInterval?: number | null;
+  qtcInterval?: number | null;
+  pAxis?: string | null;
+  qrsAxis?: string | null;
+  tAxis?: string | null;
+  stSegment?: string | null;
+  stTerritory?: string | null;
+  tWave?: string | null;
+  conduction?: string | null;
+  hypertrophy?: string | null;
+  interpretation: string;
+  urgentFinding: boolean;
+  urgentNotes?: string | null;
+  tracingImage?: string | null;
+  technicianName?: string | null;
+  reportingDoctor: string;
+  doctorRegNo?: string | null;
+  status: DiagnosticStudyStatus;
+  digitalSeal: string;
+  createdAt: Date | null;
+}
+
+export interface EcgRecordWithPatient extends EcgRecord {
+  patient: Patient;
+  prescription?: Prescription | null;
+  admission?: IpdAdmission | null;
+}
+
+export interface XrayRecord {
+  id: number;
+  studyNo: string;
+  patientId: number;
+  prescriptionId?: number | null;
+  ipdAdmissionId?: number | null;
+  studyDate: Date;
+  anatomicalRegion: string;
+  viewPosition: string;
+  clinicalIndication: string;
+  findings: string;
+  ctrRatio?: string | null;
+  impression: string;
+  recommendations?: string | null;
+  urgentFinding: boolean;
+  urgentNotes?: string | null;
+  xrayImage?: string | null;
+  radiographerName?: string | null;
+  reportingDoctor: string;
+  doctorRegNo?: string | null;
+  status: DiagnosticStudyStatus;
+  digitalSeal: string;
+  createdAt: Date | null;
+}
+
+export interface XrayRecordWithPatient extends XrayRecord {
+  patient: Patient;
+  prescription?: Prescription | null;
+  admission?: IpdAdmission | null;
+}
+
+export interface DiagnosticsFilterOptions {
+  query?: string;
+  patientId?: number;
+  urgency?: 'ALL' | 'URGENT' | 'ROUTINE';
+  status?: string;
+  region?: string;
+  rhythm?: string;
+  limit?: number;
+}
+
+export interface DiagnosticsSummaryStats {
+  totalEcg: number;
+  totalXray: number;
+  urgentEcg: number;
+  urgentXray: number;
+  pendingEcg: number;
+  pendingXray: number;
+  todayCount: number;
+}
+

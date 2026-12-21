@@ -15,7 +15,15 @@ import { DefconLevel, DefconThreatStatus, QuarantinedIpRecord } from '@/types';
 
 export interface ThreatAnalysisResult {
   isMalicious: boolean;
-  threatType?: 'SQL_INJECTION' | 'XSS_ATTEMPT' | 'PATH_TRAVERSAL' | 'COMMAND_INJECTION' | 'CANARY_TRIP';
+  threatType?:
+    | 'SQL_INJECTION'
+    | 'XSS_ATTEMPT'
+    | 'PATH_TRAVERSAL'
+    | 'COMMAND_INJECTION'
+    | 'CANARY_TRIP'
+    | 'APT_BEACON_C2'
+    | 'MEMORY_EXTRACTION'
+    | 'STATE_COMPARTMENT_BREACH';
   matchedPattern?: string;
   threatScore: number; // 0 (Benign) to 100 (Critical Exploit)
 }
@@ -31,6 +39,12 @@ const PATH_TRAVERSAL_REGEX = /(\.\.[\/\\]|\/etc\/(passwd|shadow|hosts)|boot\.ini
 
 // Remote Command Execution (RCE) / Shell Metacharacters
 const RCE_REGEX = /(\||;|`|\$\()\s*(cat|ls|whoami|id|curl|wget|nc|sh|bash|powershell|cmd|rm\s+-rf)/i;
+
+// Nation-State Advanced Persistent Threat (APT) C2 Beaconing & Reverse Shell Signatures
+const APT_C2_REGEX = /(\/activity|\/submit\.php\?id=|\/j\.ad|\/pixel|\/dpixel|\/text\/beacon|cs_beacon|stager_payload|meterpreter|\/dev\/tcp\/|socat\s+exec:|nc(\.traditional)?\s+-[el]|bash\s+-i\s+>&|mkfifo\s+\/tmp\/)/i;
+
+// Memory Extraction / Dump / Forensic Espionage Signatures
+const MEMORY_EXTRACTION_REGEX = /(\/proc\/(self|\d+)\/(mem|maps|kcore)|procdump|gcore|mimikatz|lsass(\.dmp)?|\/etc\/ld\.so\.preload)/i;
 
 /**
  * Inspects a string or URL query for malicious cyber attack signatures.
@@ -48,6 +62,28 @@ export function inspectPayload(rawInput: string): ThreatAnalysisResult {
       isMalicious: true,
       threatType: 'CANARY_TRIP',
       matchedPattern: 'Canary Trap Parameter Accessed',
+      threatScore: 100,
+    };
+  }
+
+  // Check Nation-State APT & C2 Beacon Signatures (Prioritized over generic commands)
+  const aptMatch = decoded.match(APT_C2_REGEX);
+  if (aptMatch) {
+    return {
+      isMalicious: true,
+      threatType: 'APT_BEACON_C2',
+      matchedPattern: aptMatch[0].slice(0, 40),
+      threatScore: 100,
+    };
+  }
+
+  // Check Memory Extraction / Forensic Exploitation (Prioritized over path traversal)
+  const memMatch = decoded.match(MEMORY_EXTRACTION_REGEX);
+  if (memMatch) {
+    return {
+      isMalicious: true,
+      threatType: 'MEMORY_EXTRACTION',
+      matchedPattern: memMatch[0].slice(0, 40),
       threatScore: 100,
     };
   }
@@ -312,16 +348,31 @@ export function calculateDynamicDefcon(): DefconThreatStatus {
     let calculatedLevel: DefconLevel = 5;
     let threatScore = 0;
 
-    if (lockdownActive || tamperAlerts > 0) {
+    let activeStateActors = 0;
+    try {
+      const stateActorRow = sqlite
+        .prepare("SELECT COUNT(*) as count FROM state_enclave_records WHERE status = 'ACTIVE'")
+        .get() as { count: number } | undefined;
+      activeStateActors = stateActorRow?.count || 0;
+    } catch {}
+
+    if (activeStateActors > 0) {
+      indicators.push(`${activeStateActors} State-Level Dignitary Asset(s) Admitted (Sovereign Enclave Active)`);
+    }
+
+    if (lockdownActive || tamperAlerts > 0 || (activeStateActors > 0 && (criticalAlerts > 0 || activeQuarantine > 0))) {
       calculatedLevel = 1;
       threatScore = 100;
-      indicators.push('Emergency System Lockdown Active');
+      if (lockdownActive) indicators.push('Emergency System Lockdown Active');
       if (tamperAlerts > 0) indicators.push(`${tamperAlerts} Cryptographic Tamper Event(s) Detected`);
-    } else if (criticalAlerts >= 2 || activeQuarantine >= 2) {
+      if (activeStateActors > 0 && (criticalAlerts > 0 || activeQuarantine > 0)) {
+        indicators.push('CITADEL ALERT: State Actor Present During Active Intrusion Incident');
+      }
+    } else if (activeStateActors > 0 || criticalAlerts >= 2 || activeQuarantine >= 2) {
       calculatedLevel = 2;
-      threatScore = 75;
-      indicators.push(`${criticalAlerts} Critical Threat Incident(s) Active`);
-      indicators.push(`${activeQuarantine} Host IP(s) in Perimeter Quarantine`);
+      threatScore = Math.max(75, activeStateActors > 0 ? 80 : 75);
+      if (criticalAlerts > 0) indicators.push(`${criticalAlerts} Critical Threat Incident(s) Active`);
+      if (activeQuarantine > 0) indicators.push(`${activeQuarantine} Host IP(s) in Perimeter Quarantine`);
     } else if (activeQuarantine >= 1 || criticalAlerts === 1) {
       calculatedLevel = 3;
       threatScore = 50;
@@ -549,12 +600,12 @@ export async function runThreatHuntingScan(): Promise<ThreatHuntingReport> {
     }
 
     // 2. Cross-Subnet & Multi-IP Session Hopping Check (MITRE T1550.004)
-    const twoHoursAgo = Date.now() - 2 * 60 * 60 * 1000;
+    const twoHoursAgoSec = Math.floor((Date.now() - 2 * 60 * 60 * 1000) / 1000);
     const recentAudit = sqlite
       .prepare(
-        "SELECT actor_role, ip_address, timestamp FROM audit_logs WHERE timestamp >= ? AND ip_address IS NOT NULL AND actor_role != 'SYSTEM' ORDER BY timestamp DESC LIMIT 200"
+        "SELECT actor_role, ip_address, timestamp FROM audit_logs WHERE (timestamp >= ? OR timestamp >= ?) AND ip_address IS NOT NULL AND actor_role != 'SYSTEM' ORDER BY timestamp DESC LIMIT 200"
       )
-      .all(twoHoursAgo) as Array<{ actor_role: string; ip_address: string; timestamp: number | string }>;
+      .all(twoHoursAgoSec, twoHoursAgoSec * 1000) as Array<{ actor_role: string; ip_address: string; timestamp: number | string }>;
 
     const roleIpsMap = new Map<string, Set<string>>();
     for (const entry of recentAudit) {
@@ -612,16 +663,18 @@ export async function runThreatHuntingScan(): Promise<ThreatHuntingReport> {
     }
 
     // 4. Off-Hours Administrative Mutations (MITRE T1078.004)
-    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const sevenDaysAgoSec = Math.floor((Date.now() - 7 * 24 * 60 * 60 * 1000) / 1000);
     const adminEvents = sqlite
       .prepare(
-        "SELECT id, action, details, timestamp, ip_address FROM audit_logs WHERE timestamp >= ? AND action IN ('STAFF_USER_CREATED', 'STAFF_USER_UPDATED', 'STAFF_PASSWORD_RESET', 'SETTINGS_SAVED', 'SYSTEM_CONFIG_UPDATED') ORDER BY timestamp DESC LIMIT 50"
+        "SELECT id, action, details, timestamp, ip_address FROM audit_logs WHERE (timestamp >= ? OR timestamp >= ?) AND action IN ('STAFF_USER_CREATED', 'STAFF_USER_UPDATED', 'STAFF_PASSWORD_RESET', 'SETTINGS_SAVED', 'SYSTEM_CONFIG_UPDATED') ORDER BY timestamp DESC LIMIT 50"
       )
-      .all(sevenDaysAgo) as Array<{ id: number; action: string; details: string | null; timestamp: number | string; ip_address: string | null }>;
+      .all(sevenDaysAgoSec, sevenDaysAgoSec * 1000) as Array<{ id: number; action: string; details: string | null; timestamp: number | string; ip_address: string | null }>;
 
     const offHoursAdmin: string[] = [];
     for (const ev of adminEvents) {
-      const d = new Date(ev.timestamp);
+      const rawTs = Number(ev.timestamp);
+      const tsMs = !isNaN(rawTs) && rawTs > 0 && rawTs < 10000000000 ? rawTs * 1000 : rawTs;
+      const d = new Date(tsMs);
       const hour = d.getHours();
       if (hour >= 22 || hour < 6) {
         offHoursAdmin.push(`[${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}] ${ev.action}: ${ev.details || ''}`);
@@ -641,12 +694,12 @@ export async function runThreatHuntingScan(): Promise<ThreatHuntingReport> {
     }
 
     // 5. Cumulative Data Export Volume Check (MITRE T1005 / T1030)
-    const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const oneDayAgoSec = Math.floor((Date.now() - 24 * 60 * 60 * 1000) / 1000);
     const exportEvents = (sqlite
       .prepare(
-        "SELECT COUNT(*) as count FROM audit_logs WHERE timestamp >= ? AND action IN ('DATA_EXPORT_PATIENTS', 'DATA_EXPORT_CONSULTATIONS', 'BACKUP_SNAPSHOT_DOWNLOADED')"
+        "SELECT COUNT(*) as count FROM audit_logs WHERE (timestamp >= ? OR timestamp >= ?) AND action IN ('DATA_EXPORT_PATIENTS', 'DATA_EXPORT_CONSULTATIONS', 'BACKUP_SNAPSHOT_DOWNLOADED')"
       )
-      .get(oneDayAgo) as { count: number })?.count || 0;
+      .get(oneDayAgoSec, oneDayAgoSec * 1000) as { count: number })?.count || 0;
 
     if (exportEvents >= 3) {
       findings.push({

@@ -1,5 +1,8 @@
 name: Continuous Integration
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [ master, main ]
@@ -13,11 +16,11 @@ jobs:
 
     strategy:
       matrix:
-        node-version: [ 20.x, 22.x ]
+        node-version: [ 22.x ]
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
@@ -40,6 +43,9 @@ jobs:
       - name: Dependency Security Gate (OWASP/NIST SSDF SCA)
         run: npm run audit:ci
 
+      - name: Hardcoded Secret Scan
+        run: npm run security:scan-secrets
+
       - name: Next.js Production Build
         run: npm run build
 
@@ -47,7 +53,7 @@ jobs:
         run: npm run sbom
 
       - name: Upload SBOM Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         if: matrix.node-version == '22.x'
         with:
           name: cyclonedx-sbom

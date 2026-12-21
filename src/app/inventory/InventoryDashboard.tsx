@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import {
   Pill,
   Search,
@@ -15,6 +16,7 @@ import {
   X,
   MinusCircle,
   PlusCircle,
+  PackagePlus,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -297,36 +299,46 @@ export function InventoryDashboard({ initialItems, stats, userRole }: InventoryD
             />
           </div>
 
-          {/* Tab Selector */}
-          <div className="flex items-center bg-slate-100 p-1 rounded-lg text-xs font-medium">
-            <button
-              onClick={() => setActiveTab('all')}
-              className={`px-3 py-1 rounded-md transition-all ${
-                activeTab === 'all' ? 'bg-white text-slate-900 font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
+          {/* Tab Selector & Requisitions Button */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/requisitions"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors shadow-2xs"
             >
-              All Items ({items.length})
-            </button>
-            <button
-              onClick={() => setActiveTab('low_stock')}
-              className={`px-3 py-1 rounded-md transition-all ${
-                activeTab === 'low_stock'
-                  ? 'bg-amber-100 text-amber-900 font-bold shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Low Stock ({stats.lowStockCount})
-            </button>
-            <button
-              onClick={() => setActiveTab('expiring_soon')}
-              className={`px-3 py-1 rounded-md transition-all ${
-                activeTab === 'expiring_soon'
-                  ? 'bg-rose-100 text-rose-900 font-bold shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Expiring Soon ({stats.expiringSoonCount})
-            </button>
+              <PackagePlus className="w-3.5 h-3.5 text-blue-600" />
+              <span>Bulk Requirement Indents</span>
+            </Link>
+
+            <div className="flex items-center bg-slate-100 p-1 rounded-lg text-xs font-medium">
+              <button
+                onClick={() => setActiveTab('all')}
+                className={`px-3 py-1 rounded-md transition-all ${
+                  activeTab === 'all' ? 'bg-white text-slate-900 font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                All Items ({items.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('low_stock')}
+                className={`px-3 py-1 rounded-md transition-all ${
+                  activeTab === 'low_stock'
+                    ? 'bg-amber-100 text-amber-900 font-bold shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Low Stock ({stats.lowStockCount})
+              </button>
+              <button
+                onClick={() => setActiveTab('expiring_soon')}
+                className={`px-3 py-1 rounded-md transition-all ${
+                  activeTab === 'expiring_soon'
+                    ? 'bg-rose-100 text-rose-900 font-bold shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Expiring Soon ({stats.expiringSoonCount})
+              </button>
+            </div>
           </div>
         </div>
 

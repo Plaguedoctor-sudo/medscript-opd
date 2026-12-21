@@ -20,6 +20,7 @@ import { UserProfileMenu } from "@/components/UserProfileMenu";
 import { SecurityAlertBell } from "@/components/SecurityAlertBell";
 import { LockDeskButton } from "@/components/LockDeskButton";
 import { PrivacyShield } from "@/components/PrivacyShield";
+import { MedScriptSymbol } from "@/components/MedScriptSymbol";
 import { Patient } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -64,22 +65,24 @@ export default async function AppointmentsPage({
   }));
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-gradient-to-b from-sky-50/70 via-background to-teal-50/40 print:bg-white">
       {/* Top Navbar */}
-      <nav className="bg-white border-b shadow-xs sticky top-0 z-10">
+      <nav className="bg-white/95 backdrop-blur-md border-b shadow-xs sticky top-0 z-10">
+        <div className="h-1 w-full bg-gradient-to-r from-sky-500 via-blue-600 to-cyan-500" />
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href="/" className="flex items-center gap-2 text-slate-600 hover:text-slate-900 transition-colors">
               <ChevronLeft className="w-5 h-5" />
             </Link>
-            <Link href="/" className="flex items-center gap-2.5">
-              <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-xs">
-                <CalendarCheck className="text-white w-5 h-5" />
+            <Link href="/" className="flex items-center gap-2.5 group">
+              <MedScriptSymbol size="sm" variant="brand" />
+              <div className="w-8 h-8 bg-gradient-to-br from-sky-500 to-blue-600 rounded-lg flex items-center justify-center shadow-xs shrink-0">
+                <CalendarCheck className="text-white w-4 h-4" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-lg font-bold text-slate-900 tracking-tight">MedScript Queue</span>
-                  <span className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-semibold border border-blue-200">
+                  <span className="text-lg font-bold text-slate-900 tracking-tight whitespace-nowrap">MedScript Queue</span>
+                  <span className="hidden 2xl:inline-flex text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-semibold border border-blue-200">
                     OPD Appointments &amp; Tokens
                   </span>
                 </div>
@@ -97,7 +100,7 @@ export default async function AppointmentsPage({
             <PrivacyShield />
             <SecurityAlertBell initialStats={securityAlertsData} />
 
-            <div className="hidden lg:flex items-center gap-2">
+            <div className="hidden 2xl:flex items-center gap-2">
               <Link href="/inventory">
                 <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-slate-600">
                   <Pill className="w-4 h-4 text-emerald-600" /> Pharmacy

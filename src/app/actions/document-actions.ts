@@ -1,22 +1,27 @@
 'use server';
 
 import { db, sqlite } from '@/db';
+import { openPatientDocument, sealPatientDocument } from '@/lib/document-crypto';
 import { patientDocuments } from '@/db/schema';
-import { eq, desc } from 'drizzle-orm';
-import { requirePermission, getCurrentUser, getCurrentUserRole, isDoctor } from '@/lib/auth';
+import { eq, desc, and } from 'drizzle-orm';
+import { requirePermission, getCurrentUser, getCurrentUserRole, isDoctor, requireRole } from '@/lib/auth';
+import { assertClinicalMutationsAllowed } from '@/lib/lockdown-guard';
 import { logAuditEvent } from '@/lib/audit';
 import { PatientDocument, PatientDocumentType } from '@/types';
 import { revalidatePath } from 'next/cache';
 
 export async function getPatientDocumentsAction(patientId: number): Promise<PatientDocument[]> {
-  await requirePermission('document:upload');
+  await requirePermission('patient:view');
   const rows = await db
     .select()
     .from(patientDocuments)
     .where(eq(patientDocuments.patientId, patientId))
     .orderBy(desc(patientDocuments.uploadedAt));
 
-  return rows as PatientDocument[];
+  return (rows as PatientDocument[]).map((row) => ({
+    ...row,
+    fileData: openPatientDocument(row.fileData),
+  }));
 }
 
 import {
@@ -37,12 +42,18 @@ export async function uploadPatientDocumentAction(params: {
   mimeType?: string;
   notes?: string;
 }): Promise<{ success: boolean; id?: number; error?: string }> {
-  await requirePermission('document:upload');
+  const role = await requirePermission('document:upload');
   const user = await getCurrentUser();
   const uploadedBy = user ? `${user.name} (${user.role})` : 'Staff';
 
   if (!params.patientId || !params.title || !params.fileData) {
     return { success: false, error: 'Patient ID, title, and document file are required.' };
+  }
+
+  // Clinical Authority Guard: certain document types (e.g. FINAL_REPORT, LEGAL_CERT) require Doctor authorization
+  const highConsequenceTypes = ['FINAL_REPORT', 'LEGAL_CERT', 'SURGICAL_CONSENT'];
+  if (highConsequenceTypes.includes(params.documentType) && !isDoctor(role)) {
+    return { success: false, error: 'Unauthorized: Issuing final clinical reports or legal certificates requires doctor authorization.' };
   }
 
   // Insider Threat Safeguard 1: Limit document payload to 5MB (Base64 length ~7MB) to prevent disk exhaustion and DoS
@@ -129,7 +140,7 @@ export async function uploadPatientDocumentAction(params: {
         params.prescriptionId || null,
         params.title.trim(),
         params.documentType,
-        params.fileData,
+        sealPatientDocument(params.fileData),
         safeFileName,
         params.fileSizeKb || 0,
         detectedMime,
@@ -157,16 +168,14 @@ export async function deletePatientDocumentAction(
   documentId: number,
   patientId: number
 ): Promise<{ success: boolean; error?: string }> {
-  await requirePermission('document:upload');
-  const role = await getCurrentUserRole();
+  const role = await requireRole(['admin_doctor', 'doctor']);
+  assertClinicalMutationsAllowed(role);
   const user = await getCurrentUser();
 
-  if (!isDoctor(role)) {
-    return { success: false, error: 'Unauthorized: Doctor or CMO authorization required to delete patient medical records.' };
-  }
-
   try {
-    await db.delete(patientDocuments).where(eq(patientDocuments.id, documentId));
+    await db
+      .delete(patientDocuments)
+      .where(and(eq(patientDocuments.id, documentId), eq(patientDocuments.patientId, patientId)));
     await logAuditEvent({
       action: 'PATIENT_DOCUMENT_DELETED',
       actorRole: role.toUpperCase(),

@@ -1,0 +1,6 @@
+{
+  "reason": "Security remediation sequence in progress (100-step plan)",
+  "startedAt": "2026-11-30T00:00:00Z",
+  "releaseUntil": "all-100-steps-pass",
+  "authority": "security-audit"
+}
