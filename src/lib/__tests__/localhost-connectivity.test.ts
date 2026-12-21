@@ -97,11 +97,11 @@ describe('Localhost Connectivity & Runtime Reproducibility Suite', () => {
     const content = fs.readFileSync(serviceScript, 'utf8');
 
     const foreground = content.slice(content.indexOf('start_foreground()'));
-    const checkIndex = foreground.indexOf('npx --no-install tsx scripts/boot-security-check.ts');
+    const checkIndex = foreground.indexOf('"$DIR/node_modules/.bin/tsx" scripts/boot-security-check.ts');
     expect(checkIndex).toBeGreaterThan(-1);
 
     for (const declaration of [
-      'export NODE_ENV=production',
+      'export NODE_ENV="${NODE_ENV:-development}"',
       'export PORT=3000',
       'export PHI_PER_RECORD_DEK=true',
     ]) {

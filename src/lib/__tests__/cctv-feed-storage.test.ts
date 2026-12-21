@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -15,6 +15,17 @@ import { cctvSqlite as sqlite } from '@/db';
 
 describe('Hospital CCTV Feed Storage, Retention & NVR Archive', () => {
   const testDir = path.join(process.cwd(), 'backups', 'test_cctv_storage');
+
+  beforeAll(() => {
+    // Recording rows have a foreign key to the CCTV compartment's cameras.
+    for (const id of [1, 2, 3, 5]) {
+      sqlite.prepare(`
+        INSERT OR IGNORE INTO hospital_cctv_cameras
+          (id, name, zone, location, stream_url, status, created_at, updated_at)
+        VALUES (?, ?, 'ICU', 'ICU', '', 'ONLINE', ?, ?)
+      `).run(id, `Test ICU Camera ${id}`, Date.now(), Date.now());
+    }
+  });
 
   beforeEach(() => {
     if (!fs.existsSync(testDir)) {
