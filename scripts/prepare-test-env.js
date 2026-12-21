@@ -29,6 +29,12 @@ if (!fs.existsSync(databasePath)) {
 if (!fs.existsSync(certificatePath)) {
   run('bash', ['scripts/generate-ssl.sh']);
 }
+// The SBOM compliance test needs bom.json, which CI otherwise only creates
+// in the postbuild step after tests have already run.
+const bomPath = path.join(root, 'bom.json');
+if (!fs.existsSync(bomPath)) {
+  run('npx', ['--yes', '@cyclonedx/cyclonedx-npm@7.0.1', '--output-file', 'bom.json']);
+}
 if (!fs.existsSync(stagingPath)) {
   run(process.execPath, ['scripts/create-staging-db.js']);
 }
