@@ -7,6 +7,9 @@ WORKDIR /app
 RUN apk add --no-cache python3 make g++
 
 COPY package*.json ./
+# postinstall runs scripts/ensure-runtime-symlinks.js, so make scripts
+# available before installing dependencies.
+COPY scripts ./scripts
 RUN npm ci
 
 COPY . .
