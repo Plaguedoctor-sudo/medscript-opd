@@ -6,7 +6,7 @@
   },
   "description": "Offline-First Outpatient Prescription & Electronic Medical Records (EMR) System",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "author": "Plaguedoctor-sudo <veidmne9@anonaddy.me>",
   "repository": {
     "type": "git",
