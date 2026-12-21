@@ -37,8 +37,10 @@ Required actions:
 
 ## 3. Licensing and metadata
 
-- [x] Add `LICENSE` (Apache-2.0).
-- [x] Add `SECURITY.md` with a private reporting channel.
+- [x] Replace `LICENSE` with Apache-2.0; preserve the former proprietary agreement
+      as `LICENSE.PROPRIETARY.md` and hospital copyright/attribution in `NOTICE`.
+- [x] Extend the existing `SECURITY.md` (private reporting channel, SLAs) with
+      automated-check references and a safe-harbor statement.
 - [ ] Change `package.json` `"license"` from `UNLICENSED` to `Apache-2.0`.
 - [ ] Add a copyright notice to the README.
 - [ ] Confirm no contributor agreement is needed before accepting external PRs.
