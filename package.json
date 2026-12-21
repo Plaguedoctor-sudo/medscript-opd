@@ -153,7 +153,7 @@
     "eslint-config-next": "16.3.4",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "optionalDependencies": {
     "@rolldown/binding-linux-x64-gnu": "^1.2.11"
@@ -162,7 +162,22 @@
     "braces": "^3.0.3",
     "esbuild": "^0.28.2",
     "micromatch": "^4.0.8",
-    "sharp": "^0.35.5",
-    "source-map-js": "^1.2.2"
+    "source-map-js": "^1.2.2",
+    "sharp": {
+      ".": "^0.35.5",
+      "semver": "^7.8.6"
+    },
+    "zod": "^4.6.6",
+    "semver@6": "^6.3.2",
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.8",
+      "semver": "^7.8.6"
+    },
+    "node-abi": {
+      "semver": "^7.8.6"
+    },
+    "is-bun-module": {
+      "semver": "^7.8.6"
+    }
   }
 }
