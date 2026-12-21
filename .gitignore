@@ -85,4 +85,9 @@ android/build/
 android/app/build/
 android/local.properties
 
+# local tooling / test artifacts
+/test-results/
+/tsconfig.json.turbopack
+/src/.next/
+
 
