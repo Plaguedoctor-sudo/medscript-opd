@@ -2,17 +2,21 @@ import type { Medication } from "@/types";
 
 /**
  * Escapes a single field value for RFC 4180 CSV compliance
- * and neutralizes CSV Formula Injection (CWE-1236)
+ * and neutralizes CSV Formula Injection (CWE-1236) including leading-whitespace bypasses
  */
+export { createExportWatermark, watermarkCsv, verifyExportWatermark } from './export-watermark';
+
 export function escapeCsvField(val: unknown): string {
   if (val === null || val === undefined) {
     return '""';
   }
   let str = String(val);
 
-  // Neutralize CSV formula injection: if cell starts with =, +, -, @, \t, or \r, prepend a single quote
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
+  // Neutralize CSV formula injection (CWE-1236):
+  // Trim leading whitespace before evaluating formula triggers to prevent bypasses like " =cmd", "\t@calc", etc.
+  const trimmed = str.trimStart();
+  if (/^[=+\-@\t\r|%]/.test(trimmed)) {
+    str = `'${trimmed}`;
   }
 
   // If string contains comma, quote, or newline, escape quotes by doubling them and enclose in quotes

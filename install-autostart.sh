@@ -1,43 +1,110 @@
 #!/usr/bin/env bash
 
-# MedScript OPD - Autostart Service Installer
-# Installs a systemd user service so MedScript OPD runs automatically in the background
-# whenever the computer starts or logs in, with auto-restart on crashes.
+# MedScript OPD - Autostart Service & Desktop Integration Installer
+# Installs autostart across Desktop sessions (XDG Autostart for Cinnamon/GNOME/KDE),
+# systemd user service, and launches persistent background supervisor.
 set -e
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 USER_NAME="$(whoami)"
-NPM_BIN="$(which npm || echo "/usr/bin/npm")"
-SERVICE_DIR="$HOME/.config/systemd/user"
-SERVICE_FILE="$SERVICE_DIR/medscript.service"
 
 echo "================================================================="
 echo "        MEDSCRIPT OPD - AUTOSTART SERVICE INSTALLER"
 echo "================================================================="
 echo "• Project Directory: $DIR"
-echo "• User:              $USER_NAME"
-echo "• Service File:      $SERVICE_FILE"
+echo "• Current User:      $USER_NAME"
 echo ""
 
-# Ensure production build exists
+# 1. Use bundled portable runtime if present
+if [ -x "$DIR/runtime/node/bin/node" ]; then
+    export PATH="$DIR/runtime/node/bin:$PATH"
+fi
+
+# 2. Check Node.js and npm
+NODE_BIN="$(command -v node || echo "")"
+NPM_BIN="$(command -v npm || echo "")"
+
+if [ -z "$NODE_BIN" ] || [ -z "$NPM_BIN" ]; then
+    echo "[ERROR] Node.js and npm are required but were not detected."
+    echo "Please install Node.js 20+ from https://nodejs.org or package manager."
+    exit 1
+fi
+
+NODE_DIR="$(dirname "$NODE_BIN")"
+NPM_DIR="$(dirname "$NPM_BIN")"
+SERVICE_PATH="$NODE_DIR:$NPM_DIR:$PATH:/usr/local/bin:/usr/bin:/bin"
+
+# 3. Ensure dependencies exist
+if [ ! -d "$DIR/node_modules" ]; then
+    echo "📦 [1/6] Installing clinic dependencies..."
+    cd "$DIR"
+    npm install
+fi
+
+# 4. Ensure SSL certificates exist
+if [ ! -f "$DIR/certificates/localhost.pem" ] || [ ! -f "$DIR/certificates/localhost-key.pem" ]; then
+    echo "🔐 [2/6] Generating local clinic SSL/TLS certificates..."
+    bash "$DIR/scripts/generate-ssl.sh"
+fi
+
+# 5. Ensure database is initialized
+if [ ! -f "$DIR/sqlite.db" ]; then
+    echo "🌱 [3/6] Initializing and seeding new clinic database..."
+    cd "$DIR"
+    node scripts/seed.js
+fi
+
+# 6. Ensure production bundle exists
 if [ ! -d "$DIR/.next" ]; then
-    echo "📦 Building production bundle (one-time setup)..."
+    echo "📦 [4/6] Building production bundle (one-time setup)..."
     cd "$DIR"
     npm run build
 fi
 
-# Ensure systemd user directory exists
-mkdir -p "$SERVICE_DIR"
-
-# Enforce secure POSIX file permissions on medical data
-echo "🔒 Enforcing secure permissions on medical database and backups..."
+# 7. Enforce secure POSIX file permissions on medical data
+echo "🔒 [5/6] Enforcing secure permissions on medical database and backups..."
 chmod -f 600 "$DIR"/sqlite.db* 2>/dev/null || true
 mkdir -p "$DIR/backups"
 chmod -f 700 "$DIR/backups" 2>/dev/null || true
 chmod -f 600 "$DIR"/backups/*.db 2>/dev/null || true
 
-# Write service definition with dynamic paths
-cat <<EOF > "$SERVICE_FILE"
+# Make helper scripts executable
+chmod +x "$DIR/scripts/medscript-service.sh" 2>/dev/null || true
+chmod +x "$DIR/scripts/medscript-launcher.sh" 2>/dev/null || true
+
+echo "⚙️ [6/6] Configuring autostart and desktop integrations..."
+
+# 8. Configure XDG Desktop Autostart (~/.config/autostart)
+# Supported natively by Cinnamon, GNOME, KDE, XFCE upon desktop login
+AUTOSTART_DIR="$HOME/.config/autostart"
+AUTOSTART_FILE="$AUTOSTART_DIR/medscript.desktop"
+
+if mkdir -p "$AUTOSTART_DIR" 2>/dev/null; then
+    cat <<EOF > "$AUTOSTART_FILE"
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=MedScript OPD Autostart
+Comment=Starts MedScript OPD Clinical System in background upon login
+Exec=/bin/bash $DIR/scripts/medscript-service.sh start
+Terminal=false
+Hidden=false
+X-GNOME-Autostart-enabled=true
+StartupNotify=false
+EOF
+    chmod +x "$AUTOSTART_FILE" 2>/dev/null || true
+    echo "✓ XDG Desktop Autostart registered: $AUTOSTART_FILE"
+else
+    echo "ℹ️ $AUTOSTART_DIR is read-only or not available. Skipped XDG autostart."
+fi
+
+# 9. Configure systemd user service (~/.config/systemd/user)
+SERVICE_DIR="$HOME/.config/systemd/user"
+SERVICE_FILE="$SERVICE_DIR/medscript.service"
+SYSTEMD_ENABLED=0
+
+if mkdir -p "$SERVICE_DIR" 2>/dev/null; then
+    cat <<EOF > "$SERVICE_FILE"
 [Unit]
 Description=MedScript OPD Clinical System
 After=network.target
@@ -45,9 +112,10 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=$DIR
-ExecStart=$NPM_BIN run start
+ExecStart=$DIR/scripts/medscript-service.sh foreground
 Restart=always
 RestartSec=5
+Environment=PATH=$SERVICE_PATH
 Environment=NODE_ENV=production
 Environment=PORT=3000
 Environment=HOSTNAME=0.0.0.0
@@ -55,7 +123,6 @@ Environment=HOSTNAME=0.0.0.0
 StandardOutput=journal
 StandardError=journal
 
-# Linux Privilege Escalation & Sandboxing Defenses (Anti-SUID / Anti-GTFOBins / CWE-250)
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
@@ -65,47 +132,101 @@ ProtectKernelModules=true
 [Install]
 WantedBy=default.target
 EOF
+    echo "✓ Created $SERVICE_FILE"
 
-echo "✓ Created $SERVICE_FILE"
+    if command -v systemctl &>/dev/null; then
+        if systemctl --user daemon-reload 2>/dev/null; then
+            systemctl --user enable medscript.service 2>/dev/null || true
+            SYSTEMD_ENABLED=1
+            echo "✓ systemd user service enabled"
+        fi
+    fi
+else
+    echo "ℹ️ $SERVICE_DIR is read-only or not available. Systemd service file registration skipped."
+fi
 
-# Reload systemd user daemon and enable service
-systemctl --user daemon-reload
-systemctl --user enable medscript.service
-systemctl --user restart medscript.service
+# 10. Install Desktop & Application Menu entry
+APPS_DIR="$HOME/.local/share/applications"
+ICONS_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
 
-echo "✓ systemd user service enabled and started"
+if mkdir -p "$APPS_DIR" "$ICONS_DIR" 2>/dev/null; then
+    # Copy Icon
+    if [ -f "$DIR/public/icon.svg" ]; then
+        cp -f "$DIR/public/icon.svg" "$ICONS_DIR/medscript-opd.svg" 2>/dev/null || true
+    elif [ -f "$DIR/packaging/flatpak/io.github.Plaguedoctor_sudo.MedScriptOPD.svg" ]; then
+        cp -f "$DIR/packaging/flatpak/io.github.Plaguedoctor_sudo.MedScriptOPD.svg" "$ICONS_DIR/medscript-opd.svg" 2>/dev/null || true
+    fi
+
+    # Generate .desktop file
+    DESKTOP_TARGET="$APPS_DIR/medscript-opd.desktop"
+    cat <<EOF > "$DESKTOP_TARGET"
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=MedScript OPD
+GenericName=Prescription & EMR Management System
+Comment=Offline-First Outpatient Prescription and Clinical Records System for Doctors
+Exec=$DIR/scripts/medscript-launcher.sh
+Icon=medscript-opd
+Terminal=false
+Categories=MedicalSoftware;Office;Database;Healthcare;
+Keywords=medical;prescription;opd;clinic;doctor;patient;records;emr;ehr;
+StartupNotify=true
+StartupWMClass=medscript-opd
+MimeType=x-scheme-handler/medscript;
+EOF
+    chmod +x "$DESKTOP_TARGET" 2>/dev/null || true
+
+    # Add to user's Desktop folder if it exists
+    if [ -d "$HOME/Desktop" ] && [ -w "$HOME/Desktop" ]; then
+        cp -f "$DESKTOP_TARGET" "$HOME/Desktop/MedScript-OPD.desktop" 2>/dev/null || true
+        chmod +x "$HOME/Desktop/MedScript-OPD.desktop" 2>/dev/null || true
+        if command -v gio &>/dev/null; then
+            gio set "$HOME/Desktop/MedScript-OPD.desktop" metadata::trusted true 2>/dev/null || true
+        fi
+        echo "✓ Desktop shortcut created on $HOME/Desktop/MedScript-OPD.desktop"
+    fi
+    echo "✓ Desktop application registered at $DESKTOP_TARGET"
+else
+    echo "ℹ️ $APPS_DIR is read-only or not available. Desktop shortcut registration skipped."
+fi
 
 # Optional: Enable linger so it starts on boot even before graphical login
 if command -v loginctl &> /dev/null; then
     loginctl enable-linger "$USER_NAME" 2>/dev/null || true
 fi
 
-# Check status
+# 11. Start persistent service now
 echo ""
-echo "Verifying server response..."
-sleep 2
-
-LOCAL_IP="localhost"
-if command -v hostname &> /dev/null; then
-    LOCAL_IP=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "localhost")
+echo "🚀 Starting background service..."
+if [ "$SYSTEMD_ENABLED" -eq 1 ] && command -v systemctl &>/dev/null; then
+    systemctl --user restart medscript.service
+else
+    bash "$DIR/scripts/medscript-service.sh" start
 fi
 
-if curl -k -s -o /dev/null -w "%{http_code}" https://localhost:3000 | grep -q "200\|307\|308\|302"; then
-    echo "✅ SUCCESS! MedScript OPD is running securely in the background."
-else
-    echo "ℹ️ Server is initializing... check status in a few seconds."
+# 12. Display summary
+LOCAL_IP="localhost"
+if command -v hostname &> /dev/null; then
+    RESOLVED_IP=$(hostname -I 2>/dev/null | awk '{print $1}')
+    if [ -n "$RESOLVED_IP" ]; then
+        LOCAL_IP="$RESOLVED_IP"
+    fi
 fi
 
 echo ""
 echo "================================================================="
-echo " MedScript OPD is now permanently running as a background service!"
+echo " MedScript OPD is now configured to AUTOSTART on login!"
 echo ""
-echo " • On this PC:             https://localhost:3000"
+echo " • Local Desk:             http://localhost:3000 (or https://localhost:3000)"
 echo " • Other Clinic Devices:   https://${LOCAL_IP}:3000"
+if [ -f "$HOME/Desktop/MedScript-OPD.desktop" ]; then
+    echo " • Desktop Launcher:       $HOME/Desktop/MedScript-OPD.desktop"
+fi
 echo ""
-echo " Useful commands to manage the background service:"
-echo "   systemctl --user status medscript   # Check service status"
-echo "   systemctl --user restart medscript  # Restart server"
-echo "   systemctl --user stop medscript     # Stop server"
-echo "   journalctl --user -u medscript -f   # View live server logs"
+echo " Service Management Commands:"
+echo "   bash scripts/medscript-service.sh status   # Check service status"
+echo "   bash scripts/medscript-service.sh restart  # Restart service"
+echo "   bash scripts/medscript-service.sh stop     # Stop service"
+echo "   bash uninstall-autostart.sh                # Uninstall autostart"
 echo "================================================================="

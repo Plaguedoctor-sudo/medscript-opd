@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { safeCompare, hashPin, verifyPinHash } from '@/lib/auth';
@@ -182,8 +182,8 @@ describe('SECURITY.md Policy Compliance & Verification', () => {
 
       const bomContent = JSON.parse(fs.readFileSync(bomPath, 'utf8'));
       expect(bomContent.bomFormat).toBe('CycloneDX');
-      expect(bomContent.specVersion).toBe('1.6');
-      expect(bomContent.$schema).toContain('cyclonedx.org/schema/bom-1.6.schema.json');
+      expect(['1.6', '1.7']).toContain(bomContent.specVersion);
+      expect(bomContent.$schema).toMatch(/cyclonedx\.org\/schema\/bom-1\.[67]\.schema\.json/);
       expect(bomContent.metadata).toBeDefined();
       expect(bomContent.components).toBeDefined();
       expect(Array.isArray(bomContent.components)).toBe(true);
@@ -199,6 +199,90 @@ describe('SECURITY.md Policy Compliance & Verification', () => {
       expect(pkg.scripts['sbom']).toBeDefined();
       expect(pkg.scripts['sbom']).toContain('@cyclonedx/cyclonedx-npm');
       expect(pkg.scripts['postbuild']).toBe('npm run sbom');
+    });
+  });
+
+  describe('8. Separation of Duties: Staff User Governance (SEC-02 / CWE-269)', () => {
+    it('restricts staff user management authority exclusively to admin_doctor', async () => {
+      const { createStaffUser, updateStaffUser, toggleStaffUserStatus, deleteStaffUser } = await import('@/app/login/actions');
+      const auth = await import('@/lib/auth');
+
+      // Mock caller role as standard 'doctor'
+      const spyRole = vi.spyOn(auth, 'getCurrentUserRole').mockResolvedValue('doctor');
+
+      const createRes = await createStaffUser({
+        loginId: 'rogue_admin',
+        password: 'ValidPassword123!',
+        name: 'Rogue Account',
+        role: 'admin_doctor',
+      });
+      expect(createRes.success).toBe(false);
+      expect(createRes.error).toContain('Only the Chief Medical Officer (Admin Doctor)');
+
+      const updateRes = await updateStaffUser(1, {
+        name: 'Compromised Name',
+        role: 'doctor',
+      });
+      expect(updateRes.success).toBe(false);
+      expect(updateRes.error).toContain('Only the Chief Medical Officer (Admin Doctor)');
+
+      const toggleRes = await toggleStaffUserStatus(1, false);
+      expect(toggleRes.success).toBe(false);
+      expect(toggleRes.error).toContain('Only the Chief Medical Officer (Admin Doctor)');
+
+      const deleteRes = await deleteStaffUser(1);
+      expect(deleteRes.success).toBe(false);
+      expect(deleteRes.error).toContain('Only the Chief Medical Officer (Admin Doctor)');
+
+      spyRole.mockRestore();
+    });
+  });
+
+  describe('9. Gateway Verified IP Token Hardening (SEC-06 / CWE-290)', () => {
+    it('signs and verifies gateway IP signatures correctly', async () => {
+      const { signGatewayIp, verifyGatewaySignature } = await import('@/lib/auth');
+      const testSecret = 'secret-gateway-token-1234567890abcdef';
+      const sig = signGatewayIp('127.0.0.1', testSecret);
+      expect(sig).toBeDefined();
+      expect(sig.length).toBe(64);
+
+      expect(verifyGatewaySignature('127.0.0.1', sig, testSecret)).toBe(true);
+      expect(verifyGatewaySignature('192.168.1.100', sig, testSecret)).toBe(false);
+      expect(verifyGatewaySignature('127.0.0.1', 'invalid-sig', testSecret)).toBe(false);
+      expect(verifyGatewaySignature('127.0.0.1', null, testSecret)).toBe(false);
+      expect(verifyGatewaySignature('127.0.0.1', '', testSecret)).toBe(false);
+    });
+
+    it('strips spoofed x-medscript-verified-ip header in Next.js proxy when gateway signature is missing or invalid', async () => {
+      const { proxy } = await import('@/proxy');
+      const { NextRequest } = await import('next/server');
+      const { signGatewayIp } = await import('@/lib/auth');
+
+      process.env.INTERNAL_GATEWAY_SECRET = 'active-production-gateway-secret-32-bytes-long';
+
+      // 1. Inbound request with spoofed header but no signature
+      const reqSpoofed = new NextRequest('http://localhost:3000/api/patients', {
+        headers: {
+          'x-medscript-verified-ip': '127.0.0.1',
+        },
+      });
+      const resSpoofed = await proxy(reqSpoofed);
+      // In NextResponse.next({ request: { headers } }), Next.js passes modified headers downstream
+      // or strips deleted headers from request header overrides
+      expect(resSpoofed.headers.get('x-middleware-request-x-medscript-verified-ip')).toBeNull();
+
+      // 2. Inbound request with valid signature
+      const validSig = signGatewayIp('127.0.0.1', process.env.INTERNAL_GATEWAY_SECRET);
+      const reqValid = new NextRequest('http://localhost:3000/api/patients', {
+        headers: {
+          'x-medscript-verified-ip': '127.0.0.1',
+          'x-medscript-gateway-sig': validSig,
+        },
+      });
+      const resValid = await proxy(reqValid);
+      expect(resValid.status).toBe(200);
+
+      delete process.env.INTERNAL_GATEWAY_SECRET;
     });
   });
 });

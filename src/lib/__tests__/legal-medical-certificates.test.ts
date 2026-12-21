@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import crypto from 'crypto';
 import { sqlite } from '@/db';
 import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { verifyCertificateDigitalSealAction } from '@/app/actions/certificate-actions';
 
 describe('Legal Medical Certificates & Tamper-Evident Digital Seals', () => {
@@ -27,10 +28,10 @@ describe('Legal Medical Certificates & Tamper-Evident Digital Seals', () => {
     sqlite.prepare("DELETE FROM patients WHERE phone = '9999999999'").run();
   });
 
-  it('generates and validates an authentic HMAC-SHA256 digital seal', async () => {
+  it('generates and validates an authentic HMAC-SHA256 digital seal and rejects session-key forgery', async () => {
     const sealData = `${TEST_CERT_NO}:${testPatientId}:${TEST_TYPE}:${TEST_DOC_REG}:${TEST_DIAGNOSIS}:${TEST_ISSUED_AT}`;
     const digitalSeal = crypto
-      .createHmac('sha256', getSessionSecret())
+      .createHmac('sha256', getClinicalSealKey())
       .update(sealData)
       .digest('hex');
 
@@ -52,12 +53,24 @@ describe('Legal Medical Certificates & Tamper-Evident Digital Seals', () => {
     const verification = await verifyCertificateDigitalSealAction(TEST_CERT_NO);
     expect(verification.success).toBe(true);
     expect(verification.isValid).toBe(true);
+
+    // Key-separation check: a seal signed with raw SESSION_SECRET must fail verification
+    const forgedWithSessionSecret = crypto
+      .createHmac('sha256', getSessionSecret())
+      .update(sealData)
+      .digest('hex');
+    sqlite
+      .prepare('UPDATE medical_certificates SET digital_seal_hash = ? WHERE certificate_no = ?')
+      .run(forgedWithSessionSecret, TEST_CERT_NO);
+    const keyConfusionVerification = await verifyCertificateDigitalSealAction(TEST_CERT_NO);
+    expect(keyConfusionVerification.success).toBe(true);
+    expect(keyConfusionVerification.isValid).toBe(false);
   });
 
   it('detects tampering when certificate diagnosis or parameters are modified', async () => {
     const sealData = `${TEST_CERT_NO}:${testPatientId}:${TEST_TYPE}:${TEST_DOC_REG}:${TEST_DIAGNOSIS}:${TEST_ISSUED_AT}`;
     const digitalSeal = crypto
-      .createHmac('sha256', getSessionSecret())
+      .createHmac('sha256', getClinicalSealKey())
       .update(sealData)
       .digest('hex');
 

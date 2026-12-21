@@ -82,27 +82,27 @@ export function PrescriptionDispatchModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="p-4 bg-gradient-to-r from-emerald-600 to-teal-700 text-white flex items-center justify-between">
+        <div className="p-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-white/10 rounded-xl backdrop-blur-xs">
+            <div className="p-2 bg-white/10 rounded-xl">
               {channel === 'whatsapp' ? (
-                <MessageCircle className="w-5 h-5 text-emerald-200" />
+                <MessageCircle className="w-5 h-5 text-emerald-300" />
               ) : (
-                <Phone className="w-5 h-5 text-teal-200" />
+                <Phone className="w-5 h-5 text-teal-300" />
               )}
             </div>
             <div>
               <h2 className="text-base font-bold tracking-tight">
                 {channel === 'whatsapp' ? 'WhatsApp Prescription Dispatch' : 'SMS Prescription Dispatch'}
               </h2>
-              <p className="text-xs text-emerald-100">
+              <p className="text-xs text-slate-300">
                 Send verified clinical prescription summary to patient mobile
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-emerald-100 hover:text-white hover:bg-white/10 transition-colors"
+            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -115,7 +115,7 @@ export function PrescriptionDispatchModal({
             onClick={() => setChannel('whatsapp')}
             className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
               channel === 'whatsapp'
-                ? 'bg-emerald-600 text-white shadow-xs'
+                ? 'bg-emerald-700 text-white shadow-2xs'
                 : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
             }`}
           >

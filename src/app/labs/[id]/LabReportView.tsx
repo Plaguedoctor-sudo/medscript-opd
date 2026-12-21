@@ -17,6 +17,7 @@ import {
   Receipt,
   ShieldCheck,
   Trash2,
+  TrendingUp,
 } from "lucide-react";
 
 interface LabReportViewProps {
@@ -130,6 +131,17 @@ export function LabReportView({ report, settings, userRole }: LabReportViewProps
           >
             <MessageCircle className="w-4 h-4 text-emerald-600" /> Share WhatsApp
           </Button>
+
+          <Link href={`/patient/${report.patientId}#trends`}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 border-rose-200 text-rose-700 hover:bg-rose-50"
+              title="View Longitudinal Parameter Trends (Hb, CBC, Biochemistry)"
+            >
+              <TrendingUp className="w-4 h-4 text-rose-600" /> Trends (Hb & Labs)
+            </Button>
+          </Link>
 
           <Link href={`/billing?patientId=${report.patientId}`}>
             <Button

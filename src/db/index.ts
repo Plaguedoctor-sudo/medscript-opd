@@ -4,16 +4,70 @@ import * as schema from './schema';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
+import { ensureFeeMaster } from '../lib/fee-master';
+import { runMigrations } from './migrations';
 
 const dbPath = process.env.DATABASE_PATH || path.resolve(process.cwd(), 'sqlite.db');
-export const sqlite = new Database(dbPath);
+export const sqlite = new Database(dbPath, { timeout: 10000 });
 
+// Multi-Client LAN Concurrency & WAL Performance Optimization
 sqlite.pragma('journal_mode = WAL');
+sqlite.pragma('busy_timeout = 10000');
 sqlite.pragma('foreign_keys = ON');
+sqlite.pragma('synchronous = NORMAL');
+sqlite.pragma('cache_size = -64000'); // 64MB RAM page cache for instant sub-millisecond reads
+sqlite.pragma('mmap_size = 268435456'); // 256MB memory mapped I/O
+sqlite.pragma('wal_autocheckpoint = 1000');
 
 // High-Assurance Storage Hardening (DoD STIG / NIST SP 800-88 / FIPS 140-3)
 // 1. Overwrite deleted pages with zeroes immediately to prevent data recovery from raw storage blocks
 sqlite.pragma('secure_delete = ON');
+
+// 2. Prevent temporary tables, index sorts, and intermediate queries from touching unencrypted disk (CWE-312)
+sqlite.pragma('temp_store = MEMORY');
+
+// Physical Database Compartmentalization (NIST SP 800-53 / ISO 27799 / Zero-Trust)
+// Isolates edge medical devices and physical CCTV surveillance streams into separate compartments
+import {
+  edgeSqlite,
+  edgeDb,
+  edgeDbPath,
+  telemetrySqlite,
+  telemetryDb,
+  telemetryDbPath,
+  attachTelemetryCompartment,
+  purgeExpiredTelemetry,
+  getTelemetryCompartmentDiagnostics,
+  cctvSqlite,
+  cctvDb,
+  cctvDbPath,
+  attachCctvCompartment,
+  purgeExpiredCctvIncidents,
+  getCctvCompartmentDiagnostics,
+  attachEdgeCompartment,
+  getEdgeCompartmentDiagnostics,
+} from './edge-compartment';
+
+export {
+  edgeSqlite,
+  edgeDb,
+  edgeDbPath,
+  telemetrySqlite,
+  telemetryDb,
+  telemetryDbPath,
+  attachTelemetryCompartment,
+  purgeExpiredTelemetry,
+  getTelemetryCompartmentDiagnostics,
+  cctvSqlite,
+  cctvDb,
+  cctvDbPath,
+  attachCctvCompartment,
+  purgeExpiredCctvIncidents,
+  getCctvCompartmentDiagnostics,
+  getEdgeCompartmentDiagnostics,
+};
+
+attachEdgeCompartment(sqlite);
 
 // 2. Hardware & Block Tamper Detection on startup
 try {
@@ -80,6 +134,12 @@ sqlite.exec(`
     pin_hash TEXT,
     security_enabled INTEGER DEFAULT 0,
     auto_lock_minutes INTEGER DEFAULT 15
+  );
+
+  CREATE TABLE IF NOT EXISTS session_activity (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER,
+    last_activity INTEGER NOT NULL
   );
 
   CREATE TABLE IF NOT EXISTS audit_logs (
@@ -218,6 +278,7 @@ sqlite.exec(`
   CREATE TABLE IF NOT EXISTS pharmacy_inventory (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     medicine_name TEXT NOT NULL,
+    generic_name TEXT,
     brand_name TEXT,
     category TEXT NOT NULL DEFAULT 'Tablet',
     batch_no TEXT NOT NULL,
@@ -229,11 +290,17 @@ sqlite.exec(`
     selling_price REAL NOT NULL DEFAULT 0,
     rack_location TEXT,
     supplier_name TEXT,
+    barcode TEXT,
+    hsn_code TEXT DEFAULT '3004',
+    schedule_type TEXT DEFAULT 'OTC',
     created_at INTEGER,
     updated_at INTEGER
   );
 
   CREATE INDEX IF NOT EXISTS idx_pharmacy_medicine ON pharmacy_inventory(medicine_name);
+  CREATE INDEX IF NOT EXISTS idx_pharmacy_brand ON pharmacy_inventory(brand_name);
+  CREATE INDEX IF NOT EXISTS idx_pharmacy_generic ON pharmacy_inventory(generic_name);
+  CREATE INDEX IF NOT EXISTS idx_pharmacy_barcode ON pharmacy_inventory(barcode);
   CREATE INDEX IF NOT EXISTS idx_pharmacy_category ON pharmacy_inventory(category);
   CREATE INDEX IF NOT EXISTS idx_pharmacy_expiry ON pharmacy_inventory(expiry_date);
 
@@ -582,7 +649,7 @@ sqlite.exec(`
     name TEXT NOT NULL,
     zone TEXT NOT NULL,
     location TEXT,
-    stream_url TEXT NOT NULL DEFAULT 'simulated:icu',
+    stream_url TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'ONLINE',
     resolution TEXT NOT NULL DEFAULT '1080p',
     fps INTEGER NOT NULL DEFAULT 25,
@@ -1024,6 +1091,78 @@ sqlite.exec(`
   CREATE INDEX IF NOT EXISTS idx_state_enclave_patient ON state_enclave_records(patient_id);
   CREATE INDEX IF NOT EXISTS idx_state_enclave_alias ON state_enclave_records(alias_code);
   CREATE INDEX IF NOT EXISTS idx_state_enclave_status ON state_enclave_records(status);
+
+  -- 12-Lead Electrocardiogram (ECG) Diagnostic Records
+  CREATE TABLE IF NOT EXISTS ecg_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_no TEXT NOT NULL UNIQUE,
+    patient_id INTEGER NOT NULL REFERENCES patients(id),
+    prescription_id INTEGER REFERENCES prescriptions(id),
+    ipd_admission_id INTEGER REFERENCES ipd_admissions(id),
+    test_date INTEGER NOT NULL,
+    clinical_indication TEXT NOT NULL,
+    heart_rate INTEGER NOT NULL,
+    rhythm TEXT NOT NULL,
+    rhythm_regularity TEXT NOT NULL DEFAULT 'REGULAR',
+    pr_interval INTEGER,
+    qrs_duration INTEGER,
+    qt_interval INTEGER,
+    qtc_interval INTEGER,
+    p_axis TEXT DEFAULT '+60°',
+    qrs_axis TEXT DEFAULT 'Normal',
+    t_axis TEXT DEFAULT '+45°',
+    st_segment TEXT DEFAULT 'Normal',
+    st_territory TEXT,
+    t_wave TEXT DEFAULT 'Normal',
+    conduction TEXT DEFAULT 'Normal',
+    hypertrophy TEXT DEFAULT 'None',
+    interpretation TEXT NOT NULL,
+    urgent_finding INTEGER NOT NULL DEFAULT 0,
+    urgent_notes TEXT,
+    tracing_image TEXT,
+    technician_name TEXT,
+    reporting_doctor TEXT NOT NULL,
+    doctor_reg_no TEXT,
+    status TEXT NOT NULL DEFAULT 'COMPLETED',
+    digital_seal TEXT NOT NULL,
+    created_at INTEGER
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_ecg_patient ON ecg_records(patient_id);
+  CREATE INDEX IF NOT EXISTS idx_ecg_record_no ON ecg_records(record_no);
+  CREATE INDEX IF NOT EXISTS idx_ecg_test_date ON ecg_records(test_date);
+  CREATE INDEX IF NOT EXISTS idx_ecg_urgent ON ecg_records(urgent_finding);
+
+  -- Digital Radiography & X-Ray Examination Records
+  CREATE TABLE IF NOT EXISTS xray_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    study_no TEXT NOT NULL UNIQUE,
+    patient_id INTEGER NOT NULL REFERENCES patients(id),
+    prescription_id INTEGER REFERENCES prescriptions(id),
+    ipd_admission_id INTEGER REFERENCES ipd_admissions(id),
+    study_date INTEGER NOT NULL,
+    anatomical_region TEXT NOT NULL,
+    view_position TEXT NOT NULL,
+    clinical_indication TEXT NOT NULL,
+    findings TEXT NOT NULL,
+    ctr_ratio TEXT,
+    impression TEXT NOT NULL,
+    recommendations TEXT,
+    urgent_finding INTEGER NOT NULL DEFAULT 0,
+    urgent_notes TEXT,
+    xray_image TEXT,
+    radiographer_name TEXT,
+    reporting_doctor TEXT NOT NULL,
+    doctor_reg_no TEXT,
+    status TEXT NOT NULL DEFAULT 'COMPLETED',
+    digital_seal TEXT NOT NULL,
+    created_at INTEGER
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_xray_patient ON xray_records(patient_id);
+  CREATE INDEX IF NOT EXISTS idx_xray_study_no ON xray_records(study_no);
+  CREATE INDEX IF NOT EXISTS idx_xray_study_date ON xray_records(study_date);
+  CREATE INDEX IF NOT EXISTS idx_xray_urgent ON xray_records(urgent_finding);
 `);
 
 // Note: Hardcoded default staff accounts and demo passwords have been permanently eliminated (CWE-798 / CWE-1188 compliance).
@@ -1088,7 +1227,7 @@ try {
 // Auto-seed default hospital CCTV cameras if table is empty
 try {
   const cameraCount = sqlite.prepare('SELECT COUNT(*) as count FROM hospital_cctv_cameras').get() as { count: number } | undefined;
-  if (!cameraCount || cameraCount.count === 0) {
+  if ((!cameraCount || cameraCount.count === 0) && process.env.MEDSCRIPT_ALLOW_SIMULATED_CCTV === 'true') {
     const insertCamera = sqlite.prepare(`
       INSERT INTO hospital_cctv_cameras (name, zone, location, stream_url, status, resolution, fps, has_ptz, privacy_masking, motion_detection_enabled, ip_address, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1118,8 +1257,10 @@ try {
 
 // Auto-seed default Hospital Wards and Beds
 try {
-  const wardCount = sqlite.prepare('SELECT COUNT(*) as count FROM hospital_wards').get() as { count: number } | undefined;
-  if (!wardCount || wardCount.count === 0) {
+  const bedCount = sqlite.prepare('SELECT COUNT(*) as count FROM hospital_beds').get() as { count: number } | undefined;
+  if (!bedCount || bedCount.count === 0) {
+    sqlite.prepare('DELETE FROM hospital_beds').run();
+    sqlite.prepare("DELETE FROM hospital_wards WHERE name IN ('Critical Care ICU', 'Emergency & Acute Trauma Bay', 'Female Medical & Surgical Ward', 'Private Deluxe Suites')").run();
     const insertWard = sqlite.prepare(`
       INSERT INTO hospital_wards (name, floor, type, total_beds, occupiedBeds, nurse_in_charge, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -1133,8 +1274,8 @@ try {
     // 1. Intensive Care Unit (ICU)
     const icuRes = insertWard.run('Critical Care ICU', 'Floor 2', 'ICU', 6, 2, 'Sister Priya Nair', now);
     const icuId = Number(icuRes.lastInsertRowid);
-    insertBed.run(icuId, 'Critical Care ICU', 'ICU-01', 'ICU', 'OCCUPIED', 1, 1, 1, 4500.00, 1, 'Ramesh Sharma', 'REG-2026-008', now - 86400000, 'Dr. Nitin Sonare', 'Post-MI monitoring. Ventilator supported.', now);
-    insertBed.run(icuId, 'Critical Care ICU', 'ICU-02', 'ICU', 'OCCUPIED', 1, 1, 1, 4500.00, 2, 'Sunita Verma', 'REG-2026-007', now - 43200000, 'Dr. Nitin Sonare', 'DKA management with insulin infusion.', now);
+    insertBed.run(icuId, 'Critical Care ICU', 'ICU-01', 'ICU', 'OCCUPIED', 1, 1, 1, 4500.00, null, 'Ramesh Sharma', 'REG-2026-008', now - 86400000, 'Dr. Nitin Sonare', 'Post-MI monitoring. Ventilator supported.', now);
+    insertBed.run(icuId, 'Critical Care ICU', 'ICU-02', 'ICU', 'OCCUPIED', 1, 1, 1, 4500.00, null, 'Sunita Verma', 'REG-2026-007', now - 43200000, 'Dr. Nitin Sonare', 'DKA management with insulin infusion.', now);
     insertBed.run(icuId, 'Critical Care ICU', 'ICU-03', 'ICU', 'VACANT', 1, 1, 1, 4500.00, null, null, null, null, null, 'Cleaned and sterilized.', now);
     insertBed.run(icuId, 'Critical Care ICU', 'ICU-04', 'ICU', 'CLEANING', 1, 0, 1, 4000.00, null, null, null, null, null, 'Terminal disinfection underway.', now);
     insertBed.run(icuId, 'Critical Care ICU', 'ICU-05', 'ICU', 'VACANT', 1, 0, 1, 4000.00, null, null, null, null, null, 'Ready for admission.', now);
@@ -1225,6 +1366,24 @@ try {
   sqlite.exec('ALTER TABLE clinic_settings ADD COLUMN mfa_backup_codes TEXT;');
 } catch {
   // Column already exists
+}
+// Server-authoritative pending TOTP enrollment state (short-lived, session-bound).
+try {
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS mfa_enrollments (
+      token_hash TEXT PRIMARY KEY,
+      owner_key TEXT NOT NULL,
+      session_hash TEXT NOT NULL,
+      secret TEXT NOT NULL,
+      backup_codes TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      locked_until INTEGER NOT NULL DEFAULT 0
+    );
+  `);
+} catch {
+  // Table already exists / handled at bootstrap
 }
 try {
   sqlite.exec('ALTER TABLE clinic_settings ADD COLUMN pin_updated_at INTEGER;');
@@ -1361,6 +1520,49 @@ try {
 } catch {
   // Column already exists
 }
+for (const mfaCol of [
+  'mfa_enabled INTEGER DEFAULT 0',
+  'mfa_secret TEXT',
+  'mfa_backup_codes TEXT',
+]) {
+  try {
+    sqlite.exec(`ALTER TABLE staff_users ADD COLUMN ${mfaCol};`);
+  } catch {
+    // Column already exists
+  }
+}
+
+try {
+  const citadelCols = sqlite.prepare('PRAGMA table_info(clinic_settings)').all() as Array<{ name: string }>;
+  if (!citadelCols.some((column) => column.name === 'citadel_active')) {
+    sqlite.exec('ALTER TABLE clinic_settings ADD COLUMN citadel_active INTEGER DEFAULT 0');
+  }
+  if (!citadelCols.some((column) => column.name === 'citadel_reason')) {
+    sqlite.exec('ALTER TABLE clinic_settings ADD COLUMN citadel_reason TEXT');
+  }
+} catch {}
+
+try {
+  const settingsCols = sqlite.prepare('PRAGMA table_info(clinic_settings)').all() as Array<{ name: string }>;
+  if (!settingsCols.some((column) => column.name === 'deception_expires_at')) {
+    sqlite.exec('ALTER TABLE clinic_settings ADD COLUMN deception_expires_at INTEGER');
+  }
+} catch {}
+
+// Approved, versioned fee master for clinical billing (replaces simulated price lookup)
+try {
+  ensureFeeMaster(sqlite);
+} catch (error) {
+  console.error('Failed to initialise approved fee master:', error);
+}
+
+// Alert deduplication key: distinct incidents sharing a title must not be suppressed
+try {
+  const alertColumns = sqlite.prepare('PRAGMA table_info(security_alerts)').all() as Array<{ name: string }>;
+  if (!alertColumns.some((column) => column.name === 'dedup_key')) {
+    sqlite.exec('ALTER TABLE security_alerts ADD COLUMN dedup_key TEXT');
+  }
+} catch {}
 
 // MITRE T1070: Engine-Level WORM (Write-Once-Read-Many) Immutability Triggers
 try {
@@ -1518,6 +1720,33 @@ try {
   if (!rxCols.has("rbs")) sqlite.prepare("ALTER TABLE prescriptions ADD COLUMN rbs TEXT").run();
   if (!rxCols.has("respiratory_rate")) sqlite.prepare("ALTER TABLE prescriptions ADD COLUMN respiratory_rate TEXT").run();
 
+  try {
+    const pColumns = sqlite.prepare("PRAGMA table_info(pharmacy_inventory)").all() as { name: string }[];
+    const pCols = new Set(pColumns.map((c) => c.name));
+    if (!pCols.has("generic_name")) sqlite.prepare("ALTER TABLE pharmacy_inventory ADD COLUMN generic_name TEXT").run();
+    if (!pCols.has("barcode")) sqlite.prepare("ALTER TABLE pharmacy_inventory ADD COLUMN barcode TEXT").run();
+    if (!pCols.has("hsn_code")) sqlite.prepare("ALTER TABLE pharmacy_inventory ADD COLUMN hsn_code TEXT DEFAULT '3004'").run();
+    if (!pCols.has("schedule_type")) sqlite.prepare("ALTER TABLE pharmacy_inventory ADD COLUMN schedule_type TEXT DEFAULT 'OTC'").run();
+    if (!pCols.has("dual_approved_by")) sqlite.prepare("ALTER TABLE pharmacy_inventory ADD COLUMN dual_approved_by TEXT").run();
+    if (!pCols.has("dual_approved_at")) sqlite.prepare("ALTER TABLE pharmacy_inventory ADD COLUMN dual_approved_at INTEGER").run();
+    if (!pCols.has("approval_status")) sqlite.prepare("ALTER TABLE pharmacy_inventory ADD COLUMN approval_status TEXT DEFAULT 'APPROVED'").run();
+    sqlite.prepare("CREATE INDEX IF NOT EXISTS idx_pharmacy_brand ON pharmacy_inventory(brand_name)").run();
+    sqlite.prepare("CREATE INDEX IF NOT EXISTS idx_pharmacy_generic ON pharmacy_inventory(generic_name)").run();
+    sqlite.prepare("CREATE INDEX IF NOT EXISTS idx_pharmacy_barcode ON pharmacy_inventory(barcode)").run();
+  } catch {}
+
+  try {
+    const emarColumns = sqlite.prepare("PRAGMA table_info(emar_records)").all() as { name: string }[];
+    const emarCols = new Set(emarColumns.map((c) => c.name));
+    if (!emarCols.has("co_signer_nurse_id")) sqlite.prepare("ALTER TABLE emar_records ADD COLUMN co_signer_nurse_id INTEGER").run();
+    if (!emarCols.has("co_signer_nurse_name")) sqlite.prepare("ALTER TABLE emar_records ADD COLUMN co_signer_nurse_name TEXT").run();
+    if (!emarCols.has("wasted_quantity")) sqlite.prepare("ALTER TABLE emar_records ADD COLUMN wasted_quantity REAL DEFAULT 0").run();
+    if (!emarCols.has("waste_witness_nurse_id")) sqlite.prepare("ALTER TABLE emar_records ADD COLUMN waste_witness_nurse_id INTEGER").run();
+    if (!emarCols.has("waste_witness_nurse_name")) sqlite.prepare("ALTER TABLE emar_records ADD COLUMN waste_witness_nurse_name TEXT").run();
+    if (!emarCols.has("is_controlled_substance")) sqlite.prepare("ALTER TABLE emar_records ADD COLUMN is_controlled_substance INTEGER DEFAULT 0").run();
+    if (!emarCols.has("dual_witness_verified_at")) sqlite.prepare("ALTER TABLE emar_records ADD COLUMN dual_witness_verified_at INTEGER").run();
+  } catch {}
+
   // Create new clinical feature tables
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS prescription_templates (
@@ -1624,7 +1853,41 @@ try {
     );
 
     CREATE INDEX IF NOT EXISTS idx_ipd_nursing_notes_admission ON ipd_nursing_notes(admission_id);
+
+    CREATE TABLE IF NOT EXISTS system_components (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      package_name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      installed_version TEXT NOT NULL,
+      available_version TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'UP_TO_DATE',
+      description TEXT NOT NULL,
+      changelog TEXT,
+      maintainer TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      last_checked_at INTEGER NOT NULL,
+      last_upgraded_at INTEGER,
+      integrity_hash TEXT NOT NULL,
+      requires_restart INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS system_upgrade_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      timestamp INTEGER NOT NULL,
+      component_id TEXT NOT NULL,
+      from_version TEXT NOT NULL,
+      to_version TEXT NOT NULL,
+      performed_by TEXT NOT NULL,
+      backup_path TEXT,
+      status TEXT NOT NULL,
+      log_output TEXT
+    );
   `);
+
+  // Versioned migrations must run after the base tables above exist; several
+  // of them add columns to tables created in this schema block.
+  runMigrations(sqlite);
 
   // Seed default prescription templates if empty
   const tmplCount = sqlite.prepare('SELECT COUNT(*) as count FROM prescription_templates').get() as { count: number } | undefined;
@@ -1940,35 +2203,44 @@ try {
   if (!pharmCount || pharmCount.count === 0) {
     const insertPharm = sqlite.prepare(`
       INSERT INTO pharmacy_inventory (
-        medicine_name, brand_name, category, batch_no, expiry_date,
+        medicine_name, generic_name, brand_name, category, batch_no, expiry_date,
         quantity_in_stock, min_threshold, purchase_cost, mrp, selling_price,
         rack_location, supplier_name, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const now = Date.now();
     const items = [
-      { name: 'Paracetamol 650mg', brand: 'Dolo 650', cat: 'Tablet', batch: 'DL-2026-08', exp: '2027-12-31', qty: 240, min: 50, cost: 1.20, mrp: 2.10, sp: 2.00, rack: 'Rack A-1', sup: 'Apex Pharma Distributors' },
-      { name: 'Amoxicillin + Potassium Clavulanate 625mg', brand: 'Augmentin 625 Duo', cat: 'Tablet', batch: 'AUG-8821', exp: '2027-08-31', qty: 95, min: 30, cost: 14.50, mrp: 22.00, sp: 20.00, rack: 'Rack A-2', sup: 'Glaxo Health India' },
-      { name: 'Pantoprazole 40mg', brand: 'Pan 40', cat: 'Tablet', batch: 'PN-4091', exp: '2028-01-31', qty: 180, min: 40, cost: 6.80, mrp: 11.50, sp: 10.50, rack: 'Rack A-3', sup: 'Alkem Laboratories' },
-      { name: 'Telmisartan 40mg + Amlodipine 5mg', brand: 'Telma-AM', cat: 'Tablet', batch: 'TAM-104', exp: '2027-10-31', qty: 120, min: 30, cost: 7.20, mrp: 13.00, sp: 12.00, rack: 'Rack B-1', sup: 'Glenmark Pharmaceuticals' },
-      { name: 'Metformin Hydrochloride 500mg SR', brand: 'Glycomet 500 SR', cat: 'Tablet', batch: 'GLY-773', exp: '2028-03-31', qty: 160, min: 40, cost: 2.10, mrp: 3.80, sp: 3.50, rack: 'Rack B-2', sup: 'USV Pharma' },
-      { name: 'Inj Ondansetron 4mg/2ml', brand: 'Emeset 2ml Inj', cat: 'Injection', batch: 'EMS-302', exp: '2027-09-30', qty: 45, min: 20, cost: 8.50, mrp: 16.00, sp: 15.00, rack: 'Cold Chain / Rack C-1', sup: 'Cipla Critical Care' },
-      { name: 'Inj Pantoprazole 40mg IV', brand: 'Pantocid IV', cat: 'Injection', batch: 'PTV-901', exp: '2027-06-30', qty: 38, min: 15, cost: 28.00, mrp: 52.00, sp: 48.00, rack: 'Rack C-2', sup: 'Sun Pharma' },
-      { name: 'Inj Ceftriaxone 1g', brand: 'Monocef 1g', cat: 'Injection', batch: 'MCF-554', exp: '2027-05-31', qty: 50, min: 25, cost: 35.00, mrp: 68.00, sp: 62.00, rack: 'Rack C-3', sup: 'Aristo Pharmaceuticals' },
-      { name: 'IV Ringer Lactate 500ml', brand: 'RL Infusion', cat: 'IV Fluid', batch: 'RL-2026-B', exp: '2028-06-30', qty: 62, min: 25, cost: 32.00, mrp: 58.00, sp: 55.00, rack: 'IV Fluid Bay - Shelf 1', sup: 'Otsuka / Baxter India' },
-      { name: 'IV Normal Saline 0.9% 500ml', brand: 'NS Infusion', cat: 'IV Fluid', batch: 'NS-881', exp: '2028-05-31', qty: 70, min: 30, cost: 28.00, mrp: 52.00, sp: 50.00, rack: 'IV Fluid Bay - Shelf 2', sup: 'Otsuka / Baxter India' },
-      { name: 'IV Dextrose Normal Saline 500ml', brand: 'DNS Infusion', cat: 'IV Fluid', batch: 'DNS-411', exp: '2028-04-30', qty: 48, min: 20, cost: 30.00, mrp: 55.00, sp: 52.00, rack: 'IV Fluid Bay - Shelf 3', sup: 'Otsuka / Baxter India' },
-      { name: 'Duolin Respules (Levosalbutamol + Ipratropium)', brand: 'Duolin 2.5ml Respule', cat: 'Inhaler', batch: 'DLN-092', exp: '2027-04-30', qty: 85, min: 30, cost: 11.00, mrp: 21.00, sp: 19.00, rack: 'Rack D-1', sup: 'Cipla Respiratory' },
-      { name: 'Budecort 0.5mg Respules (Budesonide)', brand: 'Budecort 2ml', cat: 'Inhaler', batch: 'BDC-619', exp: '2027-07-31', qty: 60, min: 25, cost: 16.50, mrp: 31.00, sp: 28.00, rack: 'Rack D-2', sup: 'Cipla Respiratory' },
-      { name: 'Disposable Syringes 5ml with 24G Needle', brand: 'Dispovan 5ml', cat: 'Surgical Consumable', batch: 'DSP-2601', exp: '2029-12-31', qty: 350, min: 100, cost: 3.50, mrp: 7.50, sp: 7.00, rack: 'Consumables Bin 1', sup: 'Hindustan Syringes (HMD)' },
-      { name: 'IV Cannula 20G (Pink) with Port', brand: 'Venflon 20G', cat: 'Surgical Consumable', batch: 'VNF-892', exp: '2028-11-30', qty: 110, min: 40, cost: 18.00, mrp: 45.00, sp: 40.00, rack: 'Consumables Bin 2', sup: 'BD India' },
-      { name: 'Sterile Gauze Swabs 10cm x 10cm', brand: 'MedGauze Pack', cat: 'Surgical Consumable', batch: 'GZ-110', exp: '2028-09-30', qty: 18, min: 30, cost: 4.00, mrp: 9.00, sp: 8.00, rack: 'Consumables Bin 3', sup: 'Surgical Care Supplies' },
+      { name: 'Paracetamol 650mg', gen: 'PARACETAMOL', brand: 'Dolo 650', cat: 'Tablet', batch: 'DL-2026-08', exp: '2027-12-31', qty: 240, min: 50, cost: 1.20, mrp: 2.10, sp: 2.00, rack: 'Rack A-1', sup: 'Apex Pharma Distributors' },
+      { name: 'Amoxicillin + Potassium Clavulanate 625mg', gen: 'AMOXICILLIN + CLAVULANIC ACID', brand: 'Augmentin 625 Duo', cat: 'Tablet', batch: 'AUG-8821', exp: '2027-08-31', qty: 95, min: 30, cost: 14.50, mrp: 22.00, sp: 20.00, rack: 'Rack A-2', sup: 'Glaxo Health India' },
+      { name: 'Pantoprazole 40mg', gen: 'PANTOPRAZOLE', brand: 'Pan 40', cat: 'Tablet', batch: 'PN-4091', exp: '2028-01-31', qty: 180, min: 40, cost: 6.80, mrp: 11.50, sp: 10.50, rack: 'Rack A-3', sup: 'Alkem Laboratories' },
+      { name: 'Telmisartan 40mg + Amlodipine 5mg', gen: 'TELMISARTAN + AMLODIPINE', brand: 'Telma-AM', cat: 'Tablet', batch: 'TAM-104', exp: '2027-10-31', qty: 120, min: 30, cost: 7.20, mrp: 13.00, sp: 12.00, rack: 'Rack B-1', sup: 'Glenmark Pharmaceuticals' },
+      { name: 'Metformin Hydrochloride 500mg SR', gen: 'METFORMIN HYDROCHLORIDE', brand: 'Glycomet 500 SR', cat: 'Tablet', batch: 'GLY-773', exp: '2028-03-31', qty: 160, min: 40, cost: 2.10, mrp: 3.80, sp: 3.50, rack: 'Rack B-2', sup: 'USV Pharma' },
+      { name: 'Inj Ondansetron 4mg/2ml', gen: 'ONDANSETRON', brand: 'Emeset 2ml Inj', cat: 'Injection', batch: 'EMS-302', exp: '2027-09-30', qty: 45, min: 20, cost: 8.50, mrp: 16.00, sp: 15.00, rack: 'Cold Chain / Rack C-1', sup: 'Cipla Critical Care' },
+      { name: 'Inj Pantoprazole 40mg IV', gen: 'PANTOPRAZOLE SODIUM', brand: 'Pantocid IV', cat: 'Injection', batch: 'PTV-901', exp: '2027-06-30', qty: 38, min: 15, cost: 28.00, mrp: 52.00, sp: 48.00, rack: 'Rack C-2', sup: 'Sun Pharma' },
+      { name: 'Inj Ceftriaxone 1g', gen: 'CEFTRIAXONE SODIUM', brand: 'Monocef 1g', cat: 'Injection', batch: 'MCF-554', exp: '2027-05-31', qty: 50, min: 25, cost: 35.00, mrp: 68.00, sp: 62.00, rack: 'Rack C-3', sup: 'Aristo Pharmaceuticals' },
+      { name: 'IV Ringer Lactate 500ml', gen: 'COMPOUND SODIUM LACTATE (RINGER LACTATE)', brand: 'RL Infusion', cat: 'IV Fluid', batch: 'RL-2026-B', exp: '2028-06-30', qty: 62, min: 25, cost: 32.00, mrp: 58.00, sp: 55.00, rack: 'IV Fluid Bay - Shelf 1', sup: 'Otsuka / Baxter India' },
+      { name: 'IV Normal Saline 0.9% 500ml', gen: 'SODIUM CHLORIDE 0.9% (ISOTONIC SALINE)', brand: 'NS Infusion', cat: 'IV Fluid', batch: 'NS-881', exp: '2028-05-31', qty: 70, min: 30, cost: 28.00, mrp: 52.00, sp: 50.00, rack: 'IV Fluid Bay - Shelf 2', sup: 'Otsuka / Baxter India' },
+      { name: 'IV Dextrose Normal Saline 500ml', gen: '5% DEXTROSE WITH 0.9% SODIUM CHLORIDE', brand: 'DNS Infusion', cat: 'IV Fluid', batch: 'DNS-411', exp: '2028-04-30', qty: 48, min: 20, cost: 30.00, mrp: 55.00, sp: 52.00, rack: 'IV Fluid Bay - Shelf 3', sup: 'Otsuka / Baxter India' },
+      { name: 'IV Mannitol 20% 100ml', gen: 'MANNITOL 20% W/V', brand: 'Manogyl 20%', cat: 'IV Fluid', batch: 'MNT-101', exp: '2028-03-31', qty: 35, min: 15, cost: 42.00, mrp: 75.00, sp: 70.00, rack: 'IV Fluid Bay - Shelf 4', sup: 'Baxter India' },
+      { name: 'Duolin Respules (Levosalbutamol + Ipratropium)', gen: 'LEVOSALBUTAMOL + IPRATROPIUM', brand: 'Duolin 2.5ml Respule', cat: 'Inhaler', batch: 'DLN-092', exp: '2027-04-30', qty: 85, min: 30, cost: 11.00, mrp: 21.00, sp: 19.00, rack: 'Rack D-1', sup: 'Cipla Respiratory' },
+      { name: 'Budecort 0.5mg Respules (Budesonide)', gen: 'BUDESONIDE', brand: 'Budecort 2ml', cat: 'Inhaler', batch: 'BDC-619', exp: '2027-07-31', qty: 60, min: 25, cost: 16.50, mrp: 31.00, sp: 28.00, rack: 'Rack D-2', sup: 'Cipla Respiratory' },
+      { name: 'Disposable Syringes 5ml with 23G Needle', gen: 'HYPODERMIC STERILE SYRINGE 5ML', brand: 'Dispovan 5ml', cat: 'Surgical Consumable', batch: 'DSP-2601', exp: '2029-12-31', qty: 350, min: 100, cost: 3.50, mrp: 7.50, sp: 7.00, rack: 'Consumables Bin 1', sup: 'Hindustan Syringes (HMD)' },
+      { name: 'IV Cannula 20G (Pink) with Port', gen: 'INTRAVENOUS PERIPHERAL CANNULA 20G', brand: 'Venflon 20G', cat: 'Surgical Consumable', batch: 'VNF-892', exp: '2028-11-30', qty: 110, min: 40, cost: 18.00, mrp: 45.00, sp: 40.00, rack: 'Consumables Bin 2', sup: 'BD India' },
+      { name: 'Foley 2-Way Silicone Catheter 16Fr', gen: 'FOLEY INDWELLING URINARY CATHETER 16FR', brand: 'Romsons Foley 16Fr', cat: 'Surgical Consumable', batch: 'RMC-1601', exp: '2029-06-30', qty: 45, min: 20, cost: 85.00, mrp: 160.00, sp: 140.00, rack: 'Consumables Bin 3', sup: 'Romsons Group' },
+      { name: 'Urine Drainage Bag 2000ml Flutter Valve', gen: 'CLOSED URINARY DRAINAGE BAG 2000ML', brand: 'Romsons Urobag 2000ml', cat: 'Surgical Consumable', batch: 'URB-2026', exp: '2029-05-31', qty: 60, min: 25, cost: 32.00, mrp: 65.00, sp: 58.00, rack: 'Consumables Bin 4', sup: 'Romsons Group' },
+      { name: 'Sterile Gauze Swabs 10cm x 10cm', gen: '100% ABSORBENT COTTON GAUZE SWABS', brand: 'MedGauze Pack', cat: 'Surgical Consumable', batch: 'GZ-110', exp: '2028-09-30', qty: 80, min: 30, cost: 4.00, mrp: 9.00, sp: 8.00, rack: 'Consumables Bin 5', sup: 'Surgical Care Supplies' },
+      { name: 'Surgical Scalpel Blades #11 (Box of 100)', gen: 'STERILE CARBON STEEL SCALPEL BLADE #11', brand: 'Swann-Morton Blade #11', cat: 'Surgical Consumable', batch: 'SMB-1104', exp: '2029-10-31', qty: 200, min: 50, cost: 4.50, mrp: 9.50, sp: 8.50, rack: 'OT Store Shelf 1', sup: 'Swann-Morton Surgical' },
+      { name: 'Mayo Scissors Curved 6.75-inch', gen: 'MAYO DISSECTING SCISSORS CURVED STAINLESS STEEL', brand: 'Mayo Curved 6.75"', cat: 'Surgical Consumable', batch: 'MSC-675', exp: '2035-12-31', qty: 15, min: 5, cost: 220.00, mrp: 380.00, sp: 350.00, rack: 'OT Store Shelf 2', sup: 'Precision Surgical' },
+      { name: 'Halsted Mosquito Forceps Curved 5-inch', gen: 'MOSQUITO MICRO-HAEMOSTATIC FORCEPS CURVED', brand: 'Mosquito Curved 5"', cat: 'Surgical Consumable', batch: 'HMF-501', exp: '2035-12-31', qty: 25, min: 10, cost: 160.00, mrp: 280.00, sp: 250.00, rack: 'OT Store Shelf 3', sup: 'Precision Surgical' },
+      { name: 'Mayo-Hegar Needle Holder 7-inch TC', gen: 'MAYO-HEGAR SUTURE NEEDLE HOLDER TC JAWS', brand: 'TC Mayo Hegar 7"', cat: 'Surgical Consumable', batch: 'MHN-701', exp: '2035-12-31', qty: 12, min: 5, cost: 350.00, mrp: 550.00, sp: 500.00, rack: 'OT Store Shelf 4', sup: 'Precision Surgical' },
+      { name: 'Vicryl 3-0 Suture with Cutting Needle', gen: 'POLYGLACTIN 910 BRAIDED ABSORBABLE SUTURE 3-0', brand: 'Ethicon Vicryl 3-0', cat: 'Surgical Consumable', batch: 'ETH-V311', exp: '2029-08-31', qty: 75, min: 30, cost: 145.00, mrp: 235.00, sp: 215.00, rack: 'OT Store Shelf 5', sup: 'Johnson & Johnson Medical' },
+      { name: 'Ethilon 3-0 Suture with Cutting Needle', gen: 'POLYAMIDE MONOFILAMENT NYLON SUTURE 3-0', brand: 'Ethicon Ethilon 3-0', cat: 'Surgical Consumable', batch: 'ETH-NW3328', exp: '2029-07-31', qty: 65, min: 25, cost: 95.00, mrp: 160.00, sp: 145.00, rack: 'OT Store Shelf 6', sup: 'Johnson & Johnson Medical' },
     ];
 
     for (const item of items) {
       insertPharm.run(
-        item.name, item.brand, item.cat, item.batch, item.exp,
+        item.name, item.gen, item.brand, item.cat, item.batch, item.exp,
         item.qty, item.min, item.cost, item.mrp, item.sp,
         item.rack, item.sup, now, now
       );
@@ -1992,22 +2264,25 @@ try {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
+      const docUser = sqlite.prepare("SELECT id FROM staff_users WHERE role = 'doctor' LIMIT 1").get() as { id: number } | undefined;
+      const defaultDocId = docUser?.id || null;
+
       const now = Date.now();
       insertAppt.run(
-        1, todayStr, '09:30 AM', patientsList[0].id, 1, 'Dr. Nitin Hiralal Sonare',
+        1, todayStr, '09:30 AM', patientsList[0].id, defaultDocId, 'Dr. Nitin Hiralal Sonare',
         'OPD_CONSULTATION', 'COMPLETED', 'Routine hypertension review and blood pressure check',
         'BP was well controlled at 126/82. Prescription renewed.', now - 7200000
       );
 
       insertAppt.run(
-        2, todayStr, '10:15 AM', patientsList[1].id, 1, 'Dr. Nitin Hiralal Sonare',
+        2, todayStr, '10:15 AM', patientsList[1].id, defaultDocId, 'Dr. Nitin Hiralal Sonare',
         'OPD_CONSULTATION', 'IN_CONSULTATION', 'Persistent dry cough and mild fever x 3 days',
         'Under physical examination currently in Consulting Room 1.', now - 1800000
       );
 
       if (patientsList.length >= 3) {
         insertAppt.run(
-          3, todayStr, '11:00 AM', patientsList[2].id, 2, 'Dr. Rajesh Sharma',
+          3, todayStr, '11:00 AM', patientsList[2].id, defaultDocId, 'Dr. Rajesh Sharma',
           'FOLLOW_UP', 'WAITING', 'Follow-up for acute gastroenteritis review',
           'Waiting in reception waiting lounge.', now - 900000
         );

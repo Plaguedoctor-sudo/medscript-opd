@@ -4,9 +4,20 @@ import { db } from '@/db';
 import { invoices, patients, clinicSettings, prescriptions, ipdAdmissions } from '@/db/schema';
 import { desc, eq, like, or, and, gte, lte, sql } from 'drizzle-orm';
 import { InvoiceItem, Invoice, InvoiceWithPatient, Patient, SafeClinicSettings } from '@/types';
-import { requirePermission, getCurrentUserRole, getCurrentUser, isDoctor, isReceptionist } from '@/lib/auth';
+import { requirePermission, getCurrentUser, isDoctor, isReceptionist } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
 import { revalidatePath } from 'next/cache';
+
+function rethrowIfNextRedirect(err: unknown): void {
+  if (
+    err instanceof Error &&
+    (err.name === 'RedirectInterrupt' ||
+      err.message.startsWith('NEXT_REDIRECT') ||
+      (err as { digest?: string }).digest?.startsWith('NEXT_REDIRECT'))
+  ) {
+    throw err;
+  }
+}
 
 export interface BillingSummary {
   totalBilled: number;
@@ -168,8 +179,7 @@ export async function createInvoiceAction(data: {
   notes?: string;
 }): Promise<{ success: boolean; invoiceId?: number; error?: string }> {
   try {
-    await requirePermission('billing:view', '/billing');
-    const role = await getCurrentUserRole();
+    const role = await requirePermission('billing:manage', '/billing');
 
     if (!data.patientId || typeof data.patientId !== 'number' || data.patientId <= 0) {
       return { success: false, error: 'Valid Patient ID is required' };
@@ -246,6 +256,7 @@ export async function createInvoiceAction(data: {
     revalidatePath('/');
     return { success: true, invoiceId: inserted.id };
   } catch (err: unknown) {
+    rethrowIfNextRedirect(err);
     console.error('Failed to create invoice:', err);
     return { success: false, error: err instanceof Error ? err.message : 'Failed to create invoice' };
   }
@@ -387,8 +398,7 @@ export async function updateInvoiceStatusAction(
   paymentMethod?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    await requirePermission('billing:view', '/billing');
-    const role = await getCurrentUserRole();
+    const role = await requirePermission('billing:manage', '/billing');
 
     // Only Doctor or Receptionist can modify billing invoices
     if (!isDoctor(role) && !isReceptionist(role)) {
@@ -424,6 +434,7 @@ export async function updateInvoiceStatusAction(
     revalidatePath(`/billing/${id}`);
     return { success: true };
   } catch (err: unknown) {
+    rethrowIfNextRedirect(err);
     console.error('Failed to update invoice status:', err);
     return { success: false, error: err instanceof Error ? err.message : 'Failed to update status' };
   }
@@ -434,8 +445,7 @@ export async function updateInvoiceStatusAction(
  */
 export async function deleteInvoiceAction(id: number): Promise<{ success: boolean; error?: string }> {
   try {
-    await requirePermission('billing:view', '/billing');
-    const role = await getCurrentUserRole();
+    const role = await requirePermission('billing:manage', '/billing');
 
     const user = await getCurrentUser();
     if (role !== 'admin_doctor') {
@@ -459,6 +469,7 @@ export async function deleteInvoiceAction(id: number): Promise<{ success: boolea
     revalidatePath('/billing');
     return { success: true };
   } catch (err: unknown) {
+    rethrowIfNextRedirect(err);
     console.error('Failed to delete invoice:', err);
     return { success: false, error: err instanceof Error ? err.message : 'Failed to delete invoice' };
   }
@@ -479,6 +490,7 @@ export async function searchPatientsForBilling(query: string): Promise<Patient[]
   if (/^\d{9,}$/.test(clean)) {
     hyphenated = `${clean.slice(0, 8)}-${clean.slice(8)}`;
   }
+  const digitsOnly = clean.replace(/\D/g, "");
 
   const results = await db
     .select()
@@ -487,8 +499,10 @@ export async function searchPatientsForBilling(query: string): Promise<Patient[]
       or(
         like(patients.name, `%${clean}%`),
         like(patients.phone, `%${clean}%`),
+        digitsOnly.length >= 3 ? like(patients.phone, `%${digitsOnly}%`) : undefined,
         like(patients.regNo, `%${clean}%`),
-        like(patients.regNo, `%${hyphenated}%`)
+        like(patients.regNo, `%${hyphenated}%`),
+        like(patients.abhaId, `%${clean}%`)
       )
     )
     .limit(10);

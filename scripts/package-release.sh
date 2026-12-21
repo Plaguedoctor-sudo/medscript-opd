@@ -30,8 +30,12 @@ echo "Staging release payload..."
 cp -r \
   package.json \
   package-lock.json \
+  server.js \
+  install.sh \
+  install.bat \
   next.config.ts \
   tsconfig.json \
+  drizzle.config.ts \
   src \
   public \
   scripts \

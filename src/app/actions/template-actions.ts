@@ -90,6 +90,14 @@ export async function deletePrescriptionTemplateAction(id: number): Promise<{ su
 
   try {
     await db.delete(prescriptionTemplates).where(eq(prescriptionTemplates.id, id));
+
+    await logAuditEvent({
+      action: 'PRESCRIPTION_TEMPLATE_DELETED',
+      actorRole: 'DOCTOR',
+      details: `Deleted prescription template #${id}`,
+      status: 'SUCCESS',
+    });
+
     revalidatePath('/prescription/new');
     return { success: true };
   } catch (err: unknown) {
