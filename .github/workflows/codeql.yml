@@ -22,9 +22,9 @@ on:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
-    # Code scanning is not enabled for this private repository, so the
-    # CodeQL analyze step cannot upload results. Re-enable this job once
-    # GitHub Advanced Security / code scanning is enabled.
+    # Code scanning requires a license for private repositories. It is free
+    # for public repositories: after making this repo public, remove this
+    # guard to enable CodeQL (see PUBLIC_RELEASE_CHECKLIST.md).
     if: false
     # Runner size impacts CodeQL analysis time. To learn more, please see:
     #   - https://gh.io/recommended-hardware-resources-for-running-codeql

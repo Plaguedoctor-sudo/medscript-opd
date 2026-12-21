@@ -1,62 +1,47 @@
 # Security Policy
 
-## Medical Data Privacy & Architecture Principles
+MedScript OPD is an offline-first outpatient prescription and EMR appliance.
+Because it handles protected health information, security reports are taken seriously.
 
-MedScript OPD is intentionally engineered with an **offline-first, zero-cloud architecture**:
-- **Local Sovereignty**: All Protected Health Information (PHI), consultation records, and prescription histories reside exclusively in your local SQLite database on the clinic machine.
-- **Zero Telemetry**: No patient names, phone numbers, vitals, or clinical notes are ever transmitted across the internet.
-- **Defense in Depth**:
-  - Constant-time PIN verification preventing timing side-channel attacks.
-  - Rate-limited consultation desk authentication (5 failed attempts &rarr; 5-minute lockout).
-  - Inactivity screen auto-lock to prevent shoulder-surfing in unattended consultation rooms.
-  - Strict POSIX file permissions (`chmod 600` on database, `chmod 700` on backup directories).
-  - Hardened HTTP security headers (`X-Frame-Options: DENY`, `nosniff`, CSP, anti-caching for sensitive clinical endpoints).
-  - Immutable local audit logging for all authentication and clinical record mutations.
+## Supported versions
 
----
+Security fixes are applied to the `main` branch and released under the current
+version in `package.json`. Older releases are not maintained.
 
-## Supported Versions
+## Reporting a vulnerability
 
-Only the latest active minor release receives immediate security patches:
+Please **do not** open a public GitHub issue for a security problem.
 
-| Version | Supported          | Security SLA Status |
-| ------- | ------------------ | ------------------- |
-| 1.1.x   | :white_check_mark: | Active (Current)    |
-| 1.0.x   | :white_check_mark: | Critical-only       |
-| < 1.0   | :x:                | Deprecated          |
+Email: **sonarenitin3@gmail.com**
 
----
+Include:
 
-## Vulnerability Remediation SLAs (NIST SP 800-218 & CISA KEV)
+- affected version / commit
+- steps to reproduce, or a proof of concept
+- impact on PHI, authentication, or the audit ledger
+- whether the issue is already known publicly
 
-MedScript OPD adheres to strict Mean Time to Remediate (MTTR) targets across all code and third-party dependencies:
+You should receive an acknowledgement within 72 hours. I will keep you informed
+of the fix timeline and credit you in the release notes if you want.
 
-| Severity (CVSS v3.1) | Acknowledgment SLA | Remediation & Patch SLA | CISA KEV Active Exploit SLA |
-| :------------------- | :----------------- | :---------------------- | :-------------------------- |
-| **Critical (9.0–10.0)** | ≤ 24 Hours         | ≤ 48 Hours              | ≤ 24 Hours                  |
-| **High (7.0–8.9)**      | ≤ 24 Hours         | ≤ 7 Days                | ≤ 72 Hours                  |
-| **Medium (4.0–6.9)**    | ≤ 48 Hours         | ≤ 30 Days               | N/A                         |
-| **Low (0.1–3.9)**       | ≤ 7 Days           | Next Scheduled Minor    | N/A                         |
+Please allow reasonable time to investigate and ship a fix before any public disclosure.
 
----
+## Scope
 
-## Supply Chain Integrity & Software Bill of Materials (SBOM)
+In scope: authentication/RBAC, session handling, encryption and key custody,
+tamper-evident audit logging, TLS/mTLS, backup/offsite integrity, and dependency
+vulnerabilities.
 
-In compliance with Executive Order 14028 and NIST SSDF:
-- Every production build and release generates an official CycloneDX v1.6 SBOM (`bom.json`).
-- Automated Software Composition Analysis (SCA) runs on every pull request via `npm run audit:ci`, automatically blocking merges with unresolved High or Critical CVEs.
-- Dependabot continuously audits dependencies daily for CVE advisories.
+Out of scope: issues requiring physical access to a device already unlocked,
+social engineering, and findings in third-party services not shipped with this project.
 
----
+## Safe harbor
 
-## Reporting a Vulnerability
+Good-faith security research that avoids accessing or modifying real patient data,
+does not degrade service, and follows this reporting process is authorized.
 
-If you discover a security vulnerability or medical data leak issue in MedScript OPD, please report it responsibly:
+## Automated checks
 
-1. **Do NOT report security issues via public GitHub issues.**
-2. Send an email to the security maintainers at: `security@medscript.org` (or open a private [GitHub Security Advisory](https://github.com/Plaguedoctor-sudo/medscript-opd/security/advisories)).
-3. Please include:
-   - A description of the vulnerability and attack vector.
-   - Exact steps or proof-of-concept to reproduce the behavior.
-   - Operating system and environment details.
-4. We will acknowledge receipt of your report within 24 hours and coordinate patch verification prior to public disclosure.
+The repository runs CI build/lint/tests on Node 20 and 22, `npm audit`,
+gitleaks secret scanning, Codacy, Snyk SCA/SAST, and (once the repository is public)
+GitHub code scanning. See `SECURITY-SAST-TRIAGE.md` for the triage of SAST findings.

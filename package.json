@@ -6,7 +6,7 @@
   },
   "description": "Offline-First Outpatient Prescription & Electronic Medical Records (EMR) System",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "author": "Dr. Nitin Hiralal Sonare <sonarenitin3@gmail.com>",
   "repository": {
     "type": "git",
