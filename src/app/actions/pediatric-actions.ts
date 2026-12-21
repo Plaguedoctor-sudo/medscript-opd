@@ -1,8 +1,9 @@
 'use server';
 
-import { requirePermission, isDoctor, isNurse } from '@/lib/auth';
+import { requirePermission, isDoctor, isNurse, getCurrentUser } from '@/lib/auth';
 import { sqlite } from '@/db';
 import { logAuditEvent } from '@/lib/audit';
+import { assertClinicalMutationsAllowed } from '@/lib/lockdown-guard';
 import {
   calculatePediatricGrowthMetrics,
   getGrowthReferenceCurves,
@@ -26,6 +27,12 @@ export async function saveGrowthRecordAction(data: {
   doctorName: string;
 }): Promise<{ success: boolean; recordId?: number; error?: string }> {
   const role = await requirePermission('patient:view');
+  if (!isDoctor(role) && !isNurse(role)) {
+    return { success: false, error: 'Unauthorized: Only doctors and nurses can record pediatric growth measurements.' };
+  }
+  assertClinicalMutationsAllowed(role);
+  const currentUser = await getCurrentUser();
+  const recordedByDoctor = (isDoctor(role) ? currentUser?.name : null) || data.doctorName;
 
   try {
     const metrics = calculatePediatricGrowthMetrics(
@@ -59,7 +66,7 @@ export async function saveGrowthRecordAction(data: {
         metrics.percentileWeight,
         metrics.percentileHeight,
         data.notes || null,
-        data.doctorName,
+        recordedByDoctor,
         now
       );
 
@@ -235,6 +242,7 @@ export async function administerVaccineAction(data: {
       error: 'Unauthorized: Clinical authorization (Doctor or Nurse) required to sign off on vaccine administration.',
     };
   }
+  assertClinicalMutationsAllowed(role);
 
   try {
     const adminDate = data.administeredDate ? data.administeredDate.getTime() : Date.now();

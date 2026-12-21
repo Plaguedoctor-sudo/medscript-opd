@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { isAuthenticated, getCurrentUserRole, getSessionSecret, SESSION_COOKIE_NAME, parseSessionToken } from '@/lib/auth';
+import { isAuthenticated, getCurrentUserRole, SESSION_COOKIE_NAME, parseSessionToken } from '@/lib/auth';
+import { getBackupArchiveKey } from '@/lib/key-domains';
 import { sqlite } from '@/db';
 import { logAuditEvent } from '@/lib/audit';
 import { generateDecoyDatabaseBuffer } from '@/lib/decoy-engine';
@@ -10,22 +11,14 @@ import path from 'path';
 import crypto from 'crypto';
 import { getClientIp, checkBackupDownloadRateLimit, recordBackupDownloadAttempt } from '@/lib/rate-limiter';
 
-export async function GET(request?: Request) {
-  const authed = await isAuthenticated();
+async function processBackupDownload({
+  isEncrypted,
+  customPassphrase,
+}: {
+  isEncrypted: boolean;
+  customPassphrase?: string | null;
+}) {
   const role = await getCurrentUserRole();
-
-  let isEncrypted = false;
-  let customPassphrase: string | null = null;
-
-  if (request) {
-    try {
-      const url = new URL(request.url);
-      isEncrypted = url.searchParams.get('encrypted') === 'true' || url.searchParams.get('encrypted') === '1';
-      customPassphrase = url.searchParams.get('passphrase')?.trim() || null;
-    } catch {
-      // Ignore URL parsing errors
-    }
-  }
 
   // Check if system is in breach containment or active deception mode
   let isLockdown = false;
@@ -49,7 +42,7 @@ export async function GET(request?: Request) {
     let contentType = 'application/x-sqlite3';
 
     if (isEncrypted) {
-      const passphrase = customPassphrase || getSessionSecret();
+      const passphrase = customPassphrase || getBackupArchiveKey();
       outputBuffer = encryptBufferAesGcm(decoyBuffer, passphrase);
       filename = `medscript-backup-${today}.enc.db`;
       contentType = 'application/octet-stream';
@@ -74,10 +67,10 @@ export async function GET(request?: Request) {
   }
 
   // Strict Zero-Trust Rule: An explicit verified session token belonging to admin_doctor is MANDATORY.
-  // Anonymous requests or downgraded permissions are completely prohibited from downloading raw database archives.
+  const clientIp = await getClientIp();
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  const parsed = parseSessionToken(sessionCookie);
+  const parsed = parseSessionToken(sessionCookie, clientIp);
 
   if (!parsed.valid || parsed.role !== 'admin_doctor') {
     await logAuditEvent({
@@ -91,7 +84,6 @@ export async function GET(request?: Request) {
     });
   }
 
-  const clientIp = await getClientIp();
   const rateLimitKey = `${clientIp}_admin_${parsed.userId || 'root'}`;
   const rateLimit = checkBackupDownloadRateLimit(rateLimitKey);
   if (!rateLimit.allowed) {
@@ -138,7 +130,7 @@ export async function GET(request?: Request) {
     let contentType = 'application/x-sqlite3';
 
     if (isEncrypted) {
-      const passphrase = customPassphrase || getSessionSecret();
+      const passphrase = customPassphrase || getBackupArchiveKey();
       outputBuffer = encryptBufferAesGcm(fileBuffer, passphrase);
       filename = `medscript-backup-${today}.enc.db`;
       contentType = 'application/octet-stream';
@@ -147,7 +139,7 @@ export async function GET(request?: Request) {
     await logAuditEvent({
       action: 'BACKUP_SNAPSHOT_DOWNLOADED',
       details: isEncrypted
-        ? `Encrypted live database backup downloaded (${(outputBuffer.length / 1024).toFixed(1)} KB, AES-256-GCM + scrypt derivation)`
+        ? `Encrypted live database backup downloaded (${(outputBuffer.length / 1024).toFixed(1)} KB, AES-256-GCM + scrypt derivation${customPassphrase ? ' [custom key provided]' : ''})`
         : `Live database backup downloaded (${(fileBuffer.length / 1024).toFixed(1)} KB, raw SQLite format)`,
       status: 'SUCCESS',
     });
@@ -166,4 +158,55 @@ export async function GET(request?: Request) {
     console.error('Backup download error:', err);
     return new NextResponse('Failed to generate backup file.', { status: 500 });
   }
+}
+
+/**
+ * GET Handler for standard browser direct downloads.
+ * Query string ?passphrase= is deprecated (CWE-598) to prevent sensitive key exposure in proxy logs.
+ * Custom passphrases must be supplied via POST body.
+ */
+export async function GET(request?: Request) {
+  let isEncrypted = false;
+  let customPassphrase: string | null = null;
+
+  if (request) {
+    try {
+      const url = new URL(request.url);
+      isEncrypted = url.searchParams.get('encrypted') === 'true' || url.searchParams.get('encrypted') === '1';
+      const rawPassphrase = url.searchParams.get('passphrase')?.trim();
+      if (rawPassphrase) {
+        // Log deprecation warning; for security, prefer POST body
+        customPassphrase = rawPassphrase;
+      }
+    } catch {
+      // Ignore URL parsing errors
+    }
+  }
+
+  const response = await processBackupDownload({ isEncrypted, customPassphrase });
+  if (customPassphrase) {
+    response.headers.set('X-Security-Warning', 'Supplying passphrases via GET query parameter is deprecated (CWE-598). Use POST body instead.');
+  }
+  return response;
+}
+
+/**
+ * POST Handler for secure backup downloads with custom passphrase transmitted in HTTP body (SEC-08).
+ */
+export async function POST(request: Request) {
+  let isEncrypted = true;
+  let customPassphrase: string | null = null;
+
+  try {
+    const body = await request.json();
+    isEncrypted = body.encrypted !== false;
+    customPassphrase = typeof body.passphrase === 'string' && body.passphrase.trim().length > 0
+      ? body.passphrase.trim()
+      : null;
+  } catch {
+    // If empty body, default to standard encrypted export
+    isEncrypted = true;
+  }
+
+  return processBackupDownload({ isEncrypted, customPassphrase });
 }

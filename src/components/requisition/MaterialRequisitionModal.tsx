@@ -42,6 +42,7 @@ import {
   getLowStockInventoryForRequisition,
 } from '@/app/actions/requisition-actions';
 import { HOSPITAL_REQUISITION_TEMPLATES } from '@/lib/requisition-templates';
+import { DRUG_LIBRARY } from '@/lib/drug-library';
 
 interface MaterialRequisitionModalProps {
   isOpen: boolean;
@@ -607,6 +608,7 @@ export function MaterialRequisitionModal({
                     }
                   }}
                   placeholder="e.g. IV Ringer Lactate 500ml / Inj Ceftriaxone 1g"
+                  list="requisition-drugs-list"
                   className="h-9 text-xs mt-1 bg-white"
                 />
               </div>
@@ -639,6 +641,7 @@ export function MaterialRequisitionModal({
                     }
                   }}
                   placeholder="e.g. Baxter / BD / Cipla"
+                  list="requisition-brands-list"
                   className="h-9 text-xs mt-1 bg-white"
                 />
               </div>
@@ -786,6 +789,28 @@ export function MaterialRequisitionModal({
             </Button>
           </div>
         </DialogFooter>
+
+        {/* Formulary Datalists for Indent Autocompletion */}
+        <datalist id="requisition-drugs-list">
+          {DRUG_LIBRARY.map((d) => (
+            <option key={`req-drug-${d.id}`} value={d.name} label={`${d.category} (Generic: ${d.genericName})`} />
+          ))}
+          {DRUG_LIBRARY.map((d) => (
+            <option key={`req-gen-${d.id}`} value={d.genericName} label={`${d.name} (${d.brandNames.join(', ')})`} />
+          ))}
+        </datalist>
+        <datalist id="requisition-brands-list">
+          {DRUG_LIBRARY.flatMap((d) =>
+            d.brandNames.map((b) => (
+              <option key={`req-b-${d.id}-${b}`} value={b} label={`${b}${d.brandManufacturers?.[b] ? ` (${d.brandManufacturers[b]})` : ''} - ${d.name}`} />
+            ))
+          )}
+          {DRUG_LIBRARY.flatMap((d) =>
+            (d.genericDrugNames ?? []).map((gSku) => (
+              <option key={`req-gsku-${d.id}-${gSku}`} value={gSku} label={`${gSku} - ${d.category}`} />
+            ))
+          )}
+        </datalist>
       </DialogContent>
     </Dialog>
   );

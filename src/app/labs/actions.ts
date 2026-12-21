@@ -7,6 +7,9 @@ import { requirePermission, getCurrentUserRole, isDoctor, isLabTech } from "@/li
 import { logAuditEvent } from "@/lib/audit";
 import { generateLabReportSeal } from "@/lib/military-crypto";
 import { LabReportWithPatient, LabResultParameter, LabReportStatus, LabResultFlag, ClinicSettings } from "@/types";
+import crypto from 'crypto';
+import { requireValidSeal } from '@/lib/seal-read-guard';
+import { assertClinicalMutationsAllowed } from '@/lib/lockdown-guard';
 
 export interface LabFilterOptions {
   query?: string;
@@ -112,6 +115,7 @@ export async function getLabReports(options: LabFilterOptions = {}): Promise<{
       interpretation: labReports.interpretation,
       notes: labReports.notes,
       createdAt: labReports.createdAt,
+      digitalSealHash: labReports.digitalSealHash,
       patient: {
         id: patients.id,
         name: patients.name,
@@ -192,6 +196,7 @@ export async function getLabReportById(id: number): Promise<{
       interpretation: labReports.interpretation,
       notes: labReports.notes,
       createdAt: labReports.createdAt,
+      digitalSealHash: labReports.digitalSealHash,
       patient: {
         id: patients.id,
         name: patients.name,
@@ -214,8 +219,24 @@ export async function getLabReportById(id: number): Promise<{
     return { report: null, settings };
   }
 
+  const report = row[0] as LabReportWithPatient;
+  requireValidSeal('LAB_REPORT', report.digitalSealHash, () => {
+    const expected = generateLabReportSeal({
+      id: report.id,
+      reportNo: report.reportNo,
+      testName: report.testName,
+      results: report.results,
+      status: report.status,
+      technicianName: report.technicianName,
+      reportedAt: report.reportedAt,
+    });
+    const actual = Buffer.from(report.digitalSealHash || '', 'utf8');
+    const computed = Buffer.from(expected, 'utf8');
+    return actual.length === computed.length && crypto.timingSafeEqual(actual, computed);
+  });
+
   return {
-    report: row[0] as LabReportWithPatient,
+    report,
     settings,
   };
 }
@@ -245,6 +266,7 @@ export async function createLabReport(input: CreateLabReportInput): Promise<{
   error?: string;
 }> {
   await requirePermission('lab:order', '/labs');
+  assertClinicalMutationsAllowed();
   const role = await getCurrentUserRole();
 
   if (role === 'nurse') {
@@ -336,6 +358,7 @@ export async function updateLabReport(
   data: Partial<CreateLabReportInput>
 ): Promise<{ success: boolean; error?: string }> {
   await requirePermission('lab:manage', '/labs');
+  assertClinicalMutationsAllowed();
   const role = await getCurrentUserRole();
 
   if (role !== 'admin_doctor' && role !== 'lab_technician') {
@@ -400,6 +423,7 @@ export async function updateLabReport(
  */
 export async function deleteLabReport(id: number): Promise<{ success: boolean; error?: string }> {
   await requirePermission('lab:manage', '/labs');
+  assertClinicalMutationsAllowed();
   const role = await getCurrentUserRole();
 
   if (role !== 'admin_doctor') {

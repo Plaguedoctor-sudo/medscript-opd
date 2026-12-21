@@ -5,7 +5,7 @@
  */
 
 import crypto from 'crypto';
-import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { HospitalMaterialRequisition } from '@/types';
 
 /**
@@ -20,10 +20,25 @@ export function calculateRequisitionDigitalSeal(data: {
   requestedByName: string;
   createdAt: Date | number | string;
 }): string {
-  const secret = getSessionSecret();
-  const dateIso = typeof data.createdAt === 'string'
-    ? data.createdAt.slice(0, 10)
-    : new Date(data.createdAt).toISOString().slice(0, 10);
+  const secret = getClinicalSealKey();
+  let dateIso = '';
+  try {
+    if (data.createdAt instanceof Date) {
+      dateIso = data.createdAt.toISOString().slice(0, 10);
+    } else {
+      const num = Number(data.createdAt);
+      if (Number.isFinite(num) && num > 0) {
+        const ms = num < 10000000000 ? num * 1000 : num;
+        dateIso = new Date(ms).toISOString().slice(0, 10);
+      } else if (typeof data.createdAt === 'string') {
+        dateIso = data.createdAt.slice(0, 10);
+      } else {
+        dateIso = new Date().toISOString().slice(0, 10);
+      }
+    }
+  } catch {
+    dateIso = new Date().toISOString().slice(0, 10);
+  }
 
   const canonical = [
     data.indentNo.trim().toUpperCase(),

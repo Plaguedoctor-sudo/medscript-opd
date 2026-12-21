@@ -179,3 +179,64 @@ describe('Third-Party Token Encryption at Rest', () => {
   });
 });
 
+describe('SEC-07: 80-Bit scrypt 2FA Emergency Backup Recovery Codes', () => {
+  it('generates 80-bit entropy recovery codes formatted into 5 distinct alphanumeric blocks', async () => {
+    const { generateEmergencyBackupCodes } = await import('@/lib/totp');
+    const { rawCodes, hashedCodes } = generateEmergencyBackupCodes(5);
+
+    expect(rawCodes).toHaveLength(5);
+    expect(hashedCodes).toHaveLength(5);
+
+    for (const code of rawCodes) {
+      // Formatted as XXXX-XXXX-XXXX-XXXX-XXXX (20 hex chars = 10 bytes = 80 bits)
+      expect(code).toMatch(/^[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/);
+    }
+
+    for (const hash of hashedCodes) {
+      // Must use memory-hard scrypt KDF format: scrypt:v1:<salt>:<hash>
+      expect(hash.startsWith('scrypt:v1:')).toBe(true);
+      const parts = hash.split(':');
+      expect(parts).toHaveLength(4);
+      expect(parts[2]).toHaveLength(32); // 16-byte salt
+      expect(parts[3]).toHaveLength(64); // 32-byte derived key
+    }
+  });
+
+  it('verifies and consumes a valid backup code, and rejects wrong code', async () => {
+    const { generateEmergencyBackupCodes, verifyAndConsumeBackupCode } = await import('@/lib/totp');
+    const { rawCodes, hashedCodes } = generateEmergencyBackupCodes(3);
+    const storedJson = JSON.stringify(hashedCodes);
+
+    // 1. Wrong code rejected
+    const failedResult = verifyAndConsumeBackupCode('0000-1111-2222-3333-4444', storedJson);
+    expect(failedResult.valid).toBe(false);
+    expect(JSON.parse(failedResult.remainingHashedCodesJson)).toHaveLength(3);
+
+    // 2. Valid code accepted (case-insensitive and without hyphens)
+    const codeToUse = rawCodes[1].toLowerCase().replace(/-/g, '');
+    const successResult = verifyAndConsumeBackupCode(codeToUse, storedJson);
+    expect(successResult.valid).toBe(true);
+    const remaining = JSON.parse(successResult.remainingHashedCodesJson);
+    expect(remaining).toHaveLength(2);
+
+    // 3. Re-using the consumed code fails (single-use anti-replay)
+    const replayResult = verifyAndConsumeBackupCode(codeToUse, successResult.remainingHashedCodesJson);
+    expect(replayResult.valid).toBe(false);
+  });
+
+  it('supports transparent backward compatibility with legacy SHA-256 backup codes', async () => {
+    const { verifyAndConsumeBackupCode } = await import('@/lib/totp');
+    const crypto = await import('crypto');
+
+    const legacyRawCode = '8A3F-9K2D';
+    const clean = legacyRawCode.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    const legacyHash = crypto.createHash('sha256').update(`medscript:backup:${clean}`).digest('hex');
+
+    const storedJson = JSON.stringify([legacyHash]);
+
+    const result = verifyAndConsumeBackupCode('8a3f-9k2d', storedJson);
+    expect(result.valid).toBe(true);
+    expect(JSON.parse(result.remainingHashedCodesJson)).toHaveLength(0);
+  });
+});
+

@@ -190,7 +190,7 @@ export function SecurityAlertBell({
             ? `${stats.totalActive} Security Incident(s) Detected - Click to Review`
             : 'Clinic Security Sentinel: Active & Monitoring'
         }
-        className={`relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all border shadow-2xs ${
+        className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border shadow-2xs h-8 ${
           isCritical
             ? 'bg-red-50 hover:bg-red-100 text-red-800 border-red-300 ring-2 ring-red-400/30'
             : hasActive

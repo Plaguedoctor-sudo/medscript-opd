@@ -1,6 +1,6 @@
 'use server';
 
-import { isAuthenticated, getCurrentUserRole, isDoctor } from '@/lib/auth';
+import { isAuthenticated, getCurrentUserRole, isDoctor, requireStepUpAuth } from '@/lib/auth';
 import { sqlite } from '@/db';
 import { logAuditEvent, computeAuditTrailIntegrityHash } from '@/lib/audit';
 import fs from 'fs';
@@ -13,11 +13,17 @@ export interface BackupItem {
   createdAt: string;
 }
 
-export async function createManualBackupSnapshot(): Promise<{ success: boolean; message: string }> {
+export async function createManualBackupSnapshot(mfaCode?: string): Promise<{ success: boolean; message: string }> {
   const authed = await isAuthenticated();
   const role = await getCurrentUserRole();
   if (!authed || !isDoctor(role)) {
     return { success: false, message: 'Forbidden: Only verified Doctor accounts can create database snapshots.' };
+  }
+
+  try {
+    await requireStepUpAuth(mfaCode);
+  } catch {
+    return { success: false, message: 'Step-up MFA verification is required to create a database snapshot.' };
   }
 
   try {
@@ -60,7 +66,8 @@ export async function createManualBackupSnapshot(): Promise<{ success: boolean; 
 
 export async function getLocalBackupSnapshots(): Promise<BackupItem[]> {
   const authed = await isAuthenticated();
-  if (!authed) {
+  const role = await getCurrentUserRole();
+  if (!authed || !isDoctor(role)) {
     return [];
   }
 
@@ -96,11 +103,17 @@ export async function getLocalBackupSnapshots(): Promise<BackupItem[]> {
   }
 }
 
-export async function exportAuditLogsCsvAction(): Promise<{ success: boolean; csv?: string; error?: string }> {
+export async function exportAuditLogsCsvAction(mfaCode?: string): Promise<{ success: boolean; csv?: string; error?: string }> {
   const authed = await isAuthenticated();
   const role = await getCurrentUserRole();
   if (!authed || !isDoctor(role)) {
     return { success: false, error: 'Forbidden: Only verified Doctor accounts can export clinical audit trails.' };
+  }
+
+  try {
+    await requireStepUpAuth(mfaCode);
+  } catch {
+    return { success: false, error: 'Step-up MFA verification is required to export the audit trail.' };
   }
 
   try {
@@ -167,7 +180,10 @@ export async function exportAuditLogsCsvAction(): Promise<{ success: boolean; cs
  * Restores SQLite database from a selected local backup snapshot file.
  * Creates a safety backup of the active database before replacing.
  */
-export async function restoreLocalDatabaseSnapshotAction(filename: string): Promise<{ success: boolean; message: string }> {
+export async function restoreLocalDatabaseSnapshotAction(
+  filename: string,
+  mfaCode?: string
+): Promise<{ success: boolean; message: string }> {
   const authed = await isAuthenticated();
   const role = await getCurrentUserRole();
   if (!authed || role !== 'admin_doctor') {
@@ -178,6 +194,12 @@ export async function restoreLocalDatabaseSnapshotAction(filename: string): Prom
       status: 'FAILURE',
     });
     return { success: false, message: 'Forbidden: Only the Chief Medical Officer (Admin Doctor) has authority to restore databases.' };
+  }
+
+  try {
+    await requireStepUpAuth(mfaCode);
+  } catch {
+    return { success: false, message: 'Step-up MFA verification is required to restore a database snapshot.' };
   }
 
   // Path validation against path traversal

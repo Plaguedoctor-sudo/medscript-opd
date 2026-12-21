@@ -81,7 +81,40 @@ Most modern electronic health systems lock doctors into expensive monthly cloud 
 
 ## 🚀 Quick Start & Installation
 
-### Option 1: Linux Flatpak (Universal Linux Desktop)
+### Option 1: 1-Click Installation & Autostart (Recommended)
+
+#### Linux & macOS (1-Click Setup):
+Run the universal one-click installer:
+```bash
+./install.sh
+```
+What this does automatically in one click:
+1. Provisions/detects the Node 20+ runtime environment.
+2. Installs all clinic dependencies reproducibly.
+3. Generates 2-tier local clinic PKI & TLS/HTTPS certificates.
+4. Initializes and seeds the SQLite clinical database.
+5. Locks down POSIX 0600 file permissions on patient records.
+6. Builds the production bundle for instant load times.
+7. Registers and enables `systemd` user background service with auto-restart.
+8. Installs desktop shortcut (`MedScript-OPD.desktop`) and application launcher.
+9. Opens the Consultation Desk in your browser/app window.
+
+To manage the background autostart service later:
+```bash
+systemctl --user status medscript   # Check service status
+systemctl --user restart medscript  # Restart server
+systemctl --user stop medscript     # Stop server
+./uninstall-autostart.sh            # Remove background service
+```
+
+#### Windows (1-Click Setup):
+1. Download or clone this repository.
+2. Double-click **`install.bat`**.
+   - Automatically installs dependencies, seeds database, builds production assets, creates a Desktop shortcut, registers a Windows Startup task, and launches MedScript OPD in standalone window mode.
+
+---
+
+### Option 2: Linux Flatpak (Universal Linux Desktop)
 
 MedScript OPD conforms to the Freedesktop and Flathub packaging specifications:
 
@@ -142,18 +175,23 @@ The launcher displays your exact local network URL (e.g., `http://192.168.1.45:3
 
 Deploy with Docker or Docker Compose on local clinic servers, Home Assistant, or NAS:
 
+Provision host-bound keys once before the first start, then launch the stack:
+
 ```bash
+MEDSCRIPT_HOST_BOUND_KEY_DIR=./security/sealed-keys \
+  npx tsx scripts/provision-host-bound-keys.ts
 docker compose up -d
 ```
-Access the desk at `http://localhost:3000`. Database and backups persist in `./data` and `./backups`.
+
+The compose file mounts those keys read-only and uses the host machine ID for the binding check. It fails closed if the keys are absent or bound to a different host. Access the desk at `https://localhost:3000`. Database and backups persist in `./data` and `./backups`.
 
 ---
 
 ## 🛠️ Developer Setup & Manual Build
 
 ### Prerequisites
-- Node.js 18 or 20+ (Node.js 20 LTS recommended)
-- npm 9+
+- Node.js 22.24.0, pinned in `.nvmrc` and `package.json` (Next.js 16 requires >= 20.9.0)
+- npm 10+ (bundled with Node.js 22.24.0)
 
 ```bash
 # Clone the repository
@@ -187,7 +225,54 @@ npm run package:release
 
 ## 🔒 Security & Privacy
 
-For full details on data protection, offline sovereignty, and vulnerability disclosure, please read [SECURITY.md](SECURITY.md).
+MedScript OPD employs defense-in-depth security to protect patient data and ensure clinical workflow integrity:
+
+### Disk Encryption
+- **Linux**: Enable full-disk encryption during OS installation (LUKS2 for ext4, FileVault 2 for macOS, BitLocker for Windows).
+- **Recommendation**: Use TPM 2.0 hardware encryption for automatic key protection and sealed storage.
+- **Backup strategy**: Encrypted backups stored in `./backups/` with detached GPG signatures for integrity verification.
+
+### Software Updates & Patch Management
+- **Automated dependency auditing**: `npm run audit:ci` runs on every pull request, blocking merges with unresolved High or Critical CVEs.
+- **Dependabot**: Daily dependency scanning for CVE advisories (configured in `.github/dependabot.yml`).
+- **Release cadence**: Security patches released within 48 hours for Critical severity (CVSS 9.0-10.0), 7 days for High severity (CVSS 7.0-8.9).
+- **Manual update check**: Run `npm audit` regularly to check for vulnerable dependencies.
+
+### Hardened HTTP Security Headers
+- `Strict-Transport-Security: max-age=31536000; includeSubDomains`
+- `X-Frame-Options: DENY` - prevents clickjacking attacks
+- `X-Content-Type-Options: nosniff` - prevents MIME-type sniffing
+- `Content-Security-Policy: default-src 'self'; style-src 'self'; img-src 'self'; script-src 'none'` - mitigates XSS risks
+- Anti-caching headers for all patient record endpoints
+
+### Consultation Desk Access Control
+- **PIN authentication**: 6-digit minimum PIN with brute-force rate limiting (5 failed attempts → 5-minute lockout)
+- **Inactivity auto-lock**: Configurable timeout (5, 10, 15, 30, or 60 minutes) with 30-second warning countdown
+- **POSIX 0600 permissions**: SQLite database files and backup directories restricted to owner-only access
+- **Session timeout**: Automatic logout after period of inactivity
+
+### Immutable Audit Trail
+- Timestamped logging of all logins, patient creations, prescription amendments, deletions, and data exports
+- Append-only log files with root-owned protection
+- Log integrity verification via SHA-256 hash checking
+- Retention policy: 7 years minimum for clinical audit records
+
+### Supply Chain Integrity
+- **CycloneDX SBOM**: Every production build generates an official SBOM (`bom.json`) per NIST SP 800-218
+- **Software Composition Analysis**: Automated SCA on every PR via `npm run audit:ci`
+- **Dependency pinning**: Exact versions locked in `package-lock.json`; no semver ranges in production
+- **GPG signature verification**: Release packages signed and verified during installation
+
+### Vulnerability Reporting
+If you discover a security vulnerability in MedScript OPD:
+
+1. **Do NOT report via public GitHub issues**
+2. Email security maintainers at: `security@medscript.org`
+3. Or open a private [GitHub Security Advisory](https://github.com/Plaguedoctor-sudo/medscript-opd/security/advisories)
+4. Include: vulnerability description, attack vector, reproduction steps, OS/environment details
+5. Acknowledgement within 24 hours; patch coordination prior to public disclosure
+
+For full details, please read the [SECURITY.md](SECURITY.md) policy document.
 
 ---
 

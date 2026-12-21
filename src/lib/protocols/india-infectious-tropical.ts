@@ -1,0 +1,455 @@
+/**
+ * Comprehensive Infectious, Tropical, Vector-Borne, Parasitic, STI & Endemic Disease Presets
+ * Tailored to Indian Clinical Practice (ICMR, NVBDCP, NTEP, NLEP, NACO Guidelines)
+ */
+
+import { ClinicalDiseaseProtocol, proto, rx } from './types';
+
+export const INDIA_INFECTIOUS_TROPICAL_PROTOCOLS: ClinicalDiseaseProtocol[] = [
+  proto('ind-inf-leptospirosis', 'Leptospirosis (Mild Anicteric Monsoon Fever)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A27.9', 'ICMR / NCDC Leptospirosis Guideline',
+    'Oral Doxycycline 7-day early therapy preventing Weil hepatorenal progression.',
+    'Sudden fever post flood/paddy-water exposure, intense calf myalgia, conjunctival suffusion',
+    [
+      rx('Cap.', 'Doxy-100', 'DOXYCYCLINE HYCLATE', '100mg', '1-0-1', 'After meals with full glass water', '7 days', 'First-line oral antibiotic; substitute Azithromycin in pregnancy'),
+      rx('Tab.', 'Dolo 650', 'PARACETAMOL', '650mg', '1-0-1 SOS', 'After food', '5 days', 'Avoid NSAIDs to prevent renal/bleeding stress'),
+    ],
+    'Maintain high oral hydration >= 3L/day; report dark urine, jaundice, or reduced urine output immediately.',
+    'Leptospira IgM ELISA (Day 5+), CBC, LFT, Serum Creatinine, Urinalysis',
+    'Urgent IV Ceftriaxone/Penicillin G admission if jaundice, oliguria, hemoptysis, or thrombocytopenia (Weil Syndrome).'),
+
+  proto('ind-inf-cholera', 'Acute Cholera / Profuse Rice-Water Diarrhea', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A00.9', 'WHO / IDSP Cholera Outbreak Protocol',
+    'Aggressive isotonic fluid/ORS resuscitation paired with single-dose Doxycycline 300mg shortening purging.',
+    'Sudden painless profuse watery "rice-water" stools, effortless vomiting, sunken eyes, muscle cramps',
+    [
+      rx('Cap.', 'Doxy-100', 'DOXYCYCLINE HYCLATE', '300mg (3x100mg)', 'Single 300mg STAT Dose', 'With water once vomiting settles', '1 day', 'Substitute Azithromycin 1g STAT in children/pregnancy'),
+      rx('Sachet', 'Electral ORS WHO', 'ORAL REHYDRATION SALTS', '21.8g', 'Ad lib 200-400ml per loose stool', 'Continuous sips', '5 days', 'Use Plan C IV Ringer Lactate 100ml/kg if severe shock/lethargy'),
+      rx('Tab.', 'Zinconia 20', 'ZINC SULPHATE', '20mg', '1-0-0', 'After food', '14 days', 'Pediatric & nutritional mucosal recovery'),
+    ],
+    'Strict boiling/chlorination of drinking water, isolate soiled linen, notify local IDSP health officer.',
+    'Stool Hanging Drop Microscopy (Darting motility), Stool TCBS Culture, Serum Electrolytes & Renal Profile',
+    'Immediate IV Ringer Lactate infusion via two wide-bore cannulae if weak pulse, cold extremities, or drowsiness.'),
+
+  proto('ind-inf-kala-azar', 'Visceral Leishmaniasis (Kala-Azar — Post-Miltefosine / Liposomal Amphotericin Support)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B55.0', 'NVBDCP Kala-Azar Elimination Protocol India',
+    'Specialist single-dose Liposomal Amphotericin B referral alongside nutritional hematinic & oral Miltefosine follow-up.',
+    'Prolonged fever > 2 wks in endemic Bihar/Jharkhand/WB/UP belt, huge splenomegaly, pancytopenia, skin darkening',
+    [
+      rx('Tab.', 'Orofer-XT', 'FERROUS ASCORBATE + FOLIC ACID', '100mg/1.5mg', '1-0-0', 'After lunch', '60 days', 'Nutritional anemia recovery alongside AmBisome/Miltefosine center therapy'),
+      rx('Tab.', 'Dolo 500', 'PARACETAMOL', '500mg', '1-0-1 SOS', 'After food', '5 days', 'Avoid hepatotoxic analgesics'),
+    ],
+    'Refer promptly to government Kala-Azar Treatment Center for free single-dose IV Liposomal Amphotericin B 10mg/kg; indoor residual sandfly spraying.',
+    'rK39 Rapid Dipstick Test, CBC with Pancytopenia Screen, LFT, Serum Albumin, Splenic/Bone Marrow Aspirate',
+    'Strictly avoid teratogenic exposure during Miltefosine therapy (contraception mandatory during & 5 months post-Rx).'),
+
+  proto('ind-inf-filariasis', 'Lymphatic Filariasis (Acute Adenolymphangitis / Microfilaremia)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B74.0', 'NVBDCP National Filaria Control Programme',
+    'Diethylcarbamazine (DEC) 12-day microfilaricidal protocol (+/- Doxycycline for Wolbachia) and limb hygiene.',
+    'Recurrent painful inguinal lymphadenitis, chyluria, unilateral lower limb or scrotal lymphedema',
+    [
+      rx('Tab.', 'Banocide Forte (DEC)', 'DIETHYLCARBAMAZINE CITRATE', '100mg', '1-1-1 (6mg/kg/day)', 'After meals', '12 days', 'Caution/avoid in areas co-endemic for Loa loa/Onchocerciasis'),
+      rx('Tab.', 'Albendazole 400', 'ALBENDAZOLE', '400mg', '1 Tab STAT', 'At bedtime', 'Single dose', 'Combined MDA enhancer'),
+      rx('Tab.', 'Levocet 5', 'LEVOCETIRIZINE', '5mg', '0-0-1', 'At bedtime', '7 days', 'Blunts Mazzotti-type allergic reaction to dying microfilariae'),
+    ],
+    'Daily soap-and-water washing of edematous limb web spaces, drying carefully, elastic crepe compression, limb elevation at night.',
+    'Nocturnal Peripheral Blood Smear (10 PM - 2 AM) for Microfilaria, Filarial Antigen Card Test (FTS), CBC (Eosinophils)',
+    'Secondary bacterial cellulitis requires prompt Amoxicillin-Clavulanate to halt elephantiasis progression.'),
+
+  proto('ind-inf-neurocysticercosis', 'Neurocysticercosis (NCC — Solitary Ring-Enhancing Lesion Care)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B69.0', 'IDSA / IAN India Neurocysticercosis Guideline',
+    'Antiepileptic seizure control + pre-treatment Prednisolone BEFORE Albendazole cysticidal course.',
+    'New-onset focal motor seizures in young Indian adult/child, focal headache',
+    [
+      rx('Tab.', 'Levera 500', 'LEVETIRACETAM', '500mg', '1-0-1', 'Fixed 12h interval', '90 days', 'Primary seizure control during perilesional edema phase'),
+      rx('Tab.', 'Wysolone 40mg (Start 2-3 days PRIOR to Albendazole)', 'PREDNISOLONE', '1mg/kg/day', 'Single morning dose', 'After breakfast (Day -2 through Day +10)', '12 days', 'Blunts inflammatory edema induced by dying cysticercus'),
+      rx('Tab.', 'Zentel 400 (Only for viable/degenerating cyst)', 'ALBENDAZOLE', '15mg/kg/day (~400mg BD)', '1-0-1', 'With fatty meal', '10-14 days', 'ONLY initiate after excluding intraocular cyst via ophthalmoscopy!'),
+    ],
+    'ALWAYS perform dilated fundus exam to exclude ocular cysticercosis BEFORE starting Albendazole. Strict vegetarian/salad wash & pork hygiene.',
+    'Contrast MRI Brain (FIESTA/GRE scolex check), Ophthalmoscopic Fundus Exam, Baseline LFT & CBC',
+    'Calcified inactive lesions need ONLY antiepileptics (NOT Albendazole or Steroids).'),
+
+  proto('ind-inf-amoebic-liver', 'Amoebic Liver Abscess (Step-Down Oral / Luminal Eradication)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A06.4', 'ICMR Hepatic Amoebiasis Guideline',
+    'Tissue amoebicide (Metronidazole/Tinidazole) followed by luminal cyst-clearing Diloxanide/Paromomycin.',
+    'Right upper quadrant dull pain, high fever, alcohol consumption history, tender hepatomegaly',
+    [
+      rx('Tab.', 'Flagyl 800 / Metrogyl 800', 'METRONIDAZOLE', '800mg (2x400mg)', '2-2-2 (750mg TDS)', 'After meals (NO alcohol for 72h post)', '10 days', 'Step-down after initial IV Metronidazole if inpatient'),
+      rx('Tab.', 'Furamide / Entamizole (Luminal Agent)', 'DILOXANIDE FUROATE', '500mg', '1-1-1', 'After meals following Metronidazole', '10 days', 'Eradicates intestinal Entamoeba cysts preventing relapse'),
+    ],
+    'Complete abstinence from alcohol (disulfiram reaction with Metronidazole & liver injury). Avoid high-fat spicy diet.',
+    'Ultrasound Abdomen (size, segment, left-lobe pericardial proximity), Entamoeba IgG ELISA, LFT, CBC, PT/INR',
+    'Immediate percutaneous pigtail aspiration indicated if abscess > 5-10cm, left-lobe abscess (pericardial rupture risk), or no fever drop in 72h.'),
+
+  proto('ind-inf-bacillary-dysentery', 'Bacillary Dysentery / Shigellosis (Acute Invasive Diarrhea)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A03.9', 'ICMR / WHO Shigellosis Guideline',
+    'Short oral Azithromycin or Ciprofloxacin course addressing rising quinolone resistance + ORS & Zinc.',
+    'Frequent scanty bloody-mucoid stools, high fever, tenesmus, lower abdominal cramping',
+    [
+      rx('Tab.', 'Azithral 500', 'AZITHROMYCIN DIHYDRATE', '500mg', '1-0-0 (500mg OD x3d)', 'Same time daily', '3 days', 'Preferred empirically across India where Shigella resists Ciprofloxacin'),
+      rx('Sachet', 'Electral ORS WHO', 'ORAL REHYDRATION SALTS', '21.8g', '200ml per stool', 'Continuous fluids', '5 days', 'Correct hydration without antimotility drugs'),
+      rx('Tab.', 'Dolo 650', 'PARACETAMOL', '650mg', '1-0-1 SOS', 'After food', '3 days', 'NEVER prescribe Loperamide or Diphenoxylate (toxic megacolon risk!)'),
+    ],
+    'Strict handwashing after toilet/diaper change; discard diapers hygienically; consume freshly cooked warm food.',
+    'Stool Microscopy (RBCs + Pus cells), Stool Culture & Sensitivity, Serum Electrolytes',
+    'Monitor children closely for Hemolytic Uremic Syndrome (HUS — oliguria, pallor, petechiae).'),
+
+  proto('ind-inf-giardiasis', 'Giardiasis (Chronic Steatorrhea / Foul Flatulence)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A07.1', 'CDC / ICMR Protozoal GI Guideline',
+    'Single-day high-cure Tinidazole or 5-7 day Metronidazole eradicating Giardia lamblia trophozoites.',
+    'Foul-smelling greasy floating stools, epigastric bloating, sulfur belching, post-travel chronic diarrhea',
+    [
+      rx('Tab.', 'Tiniba 500 / Fasigyn (Single 2g Dose)', 'TINIDAZOLE', '2g (4x500mg)', '2g Single Dose ONCE', 'After dinner (Zero alcohol 72h)', '1 day', 'Single-dose cure > 90%; alternative Nitazoxanide 500mg BD x 3d'),
+      rx('Cap.', 'Econorm 250', 'SACCHAROMYCES BOULARDII', '250mg', '1-0-1', 'Before food', '5 days', 'Accelerates villous brush-border lactase recovery'),
+    ],
+    'Avoid untreated tap/stream water; temporary lactose-free diet (curd OK, avoid raw milk) for 2 weeks.',
+    'Stool O&P Microscopy (3 morning samples) / Giardia Stool Antigen ELISA',
+    undefined),
+
+  proto('ind-inf-ascariasis', 'Intestinal Ascariasis / Hookworm / Mixed Helminthiasis', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B77.9', 'NHM National Deworming Day Guideline India',
+    'Single-dose Albendazole eradication plus iron repletion if hookworm anemia co-exists.',
+    'Periumbilical vague ache, passage of long worms in stool/vomitus, nocturnal teeth grinding/eosinophilia',
+    [
+      rx('Tab.', 'Zentel 400 (Chewable)', 'ALBENDAZOLE', '400mg', '1 Tab STAT at bedtime', 'Chew thoroughly after dinner', '1 day', 'Contraindicated in 1st trimester pregnancy and < 1yr age'),
+      rx('Tab.', 'Orofer-XT (if Hookworm Hb < 11 g/dL)', 'FERROUS ASCORBATE + FOLIC ACID', '100mg/1.5mg', '1-0-0', 'After lunch', '30 days', 'Restores iron stores depleted by Ancylostoma duodenale'),
+    ],
+    'Wash hands before meals, wear shoes outdoors (prevents hookworm skin penetration!), trim fingernails short.',
+    'Stool Microscopy for Ova/Cysts, CBC (Hb, Eosinophils)',
+    'Urgent surgical assessment if abdominal distention, bilious vomiting, and obstipation (Ascaris worm bolus obstruction).'),
+
+  proto('ind-inf-enterobiasis', 'Enterobiasis (Pinworm / Threadworm Perianal Pruritus)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B80', 'CDC / IAP Helminth Protocol',
+    'Day 0 and mandatory Day 14 repeat Albendazole for the entire family/household.',
+    'Intense nocturnal perianal itching in children/family members, disturbed sleep',
+    [
+      rx('Tab.', 'Zentel 400 (All Household >2yrs)', 'ALBENDAZOLE', '400mg', '1 Tab Day 0 + REPEAT 1 Tab Day 14', 'At bedtime (14-day cycle catches newly hatched eggs)', 'Day 0 & Day 14', 'Give 200mg syrup for 1-2 yrs'),
+    ],
+    'Morning shower (wash away nocturnal perianal eggs), hot-wash all bedsheets & undergarments without shaking dust into air, trim nails.',
+    'Early morning Scotch-Tape Perianal Swab (if confirmation needed)',
+    undefined),
+
+  proto('ind-inf-strongyloidiasis', 'Strongyloidiasis (Eosinophilia & Steroid-Hyperinfection Guard)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B78.9', 'WHO / IDSA Strongyloides Guideline',
+    'Oral Ivermectin 2-day curative regimen mandatory BEFORE initiating chronic steroids/immunosuppression in endemic patients.',
+    'Chronic epigastric discomfort, migratory urticarial serpiginous wheals (larva currens), unexplained eosinophilia',
+    [
+      rx('Tab.', 'Ivecop 12 (200 mcg/kg/day)', 'IVERMECTIN', '12mg', '1 Tab ONCE daily x 2 consecutive days', 'Empty stomach with water', '2 days', 'Repeat after 2 weeks if immunocompromised'),
+    ],
+    'ALWAYS screen and empirically deworm before starting high-dose corticosteroids or Rituximab/biologics to prevent fatal Strongyloides hyperinfection.',
+    'Stool Concentration Baermann / Agar Plate Culture, CBC (Absolute Eosinophil Count), Strongyloides IgG',
+    'Life-threatening Gram-negative septicemia/meningitis if steroids given untreated.'),
+
+  proto('ind-inf-hydatid', 'Hydatid Cyst Disease (Echinococcosis Peri-Procedure Albendazole)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B67.90', 'WHO-IWGE Echinococcosis Guideline',
+    'Continuous high-dose Albendazole preoperative cyst-sterilizing therapy avoiding anaphylactic rupture.',
+    'Right upper quadrant dull heaviness, large hepatic/pulmonary unilocular cyst on ultrasound/CT',
+    [
+      rx('Tab.', 'Zentel 400', 'ALBENDAZOLE', '400mg', '1-0-1 (10-15 mg/kg/day)', 'Strictly WITH fatty meals continuously', '28 days pre-PAIR / post-op cycle', 'Monitor LFT and CBC every 2 weeks (transaminitis/neutropenia risk)'),
+    ],
+    'Avoid blunt abdominal trauma to cyst; refer specialized GI Surgery / Interventional Radiology for PAIR or pericystectomy.',
+    'Echinococcus IgG ELISA, Contrast CT Abdomen/Chest, LFT, CBC every 2 weeks',
+    'Never perform blind needle biopsy without PAIR/surgical cover (anaphylactic shock & peritoneal seeding).'),
+
+  proto('ind-inf-brucellosis', 'Human Brucellosis (Undulant Fever / Animal Contact)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A23.9', 'WHO / CDC Brucellosis Regimen',
+    'Dual 6-week intracellular bactericidal therapy (Doxycycline + Rifampicin or Streptomycin/Gentamicin) preventing relapse.',
+    'Prolonged undulating fever, drenching sweats, sacroiliac/hip pain, unpasteurized dairy or cattle contact',
+    [
+      rx('Cap.', 'Doxy-100', 'DOXYCYCLINE HYCLATE', '100mg', '1-0-1', 'After meals with full glass water', '42 days (6 full weeks)', 'Must combine with second agent to prevent high monotherapy relapse rate'),
+      rx('Cap.', 'R-Cin 600 (Rifampicin)', 'RIFAMPICIN', '600mg (or 15mg/kg)', '1-0-0', 'Empty stomach 1h before breakfast', '42 days (6 full weeks)', 'Check LFT; advise orange urine'),
+    ],
+    'Strictly boil/pasteurize raw milk before drinking; wear protective gloves during livestock parturition care.',
+    'Brucella Standard Agglutination Test (SAT >= 1:160), Blood Culture (extended incubation), IgM/IgG ELISA, LFT, Spine MRI if backache',
+    'Rule out Brucella spondylodiscitis or infective endocarditis before shortening therapy.'),
+
+  proto('ind-inf-melioidosis', 'Melioidosis (Outpatient Oral Eradication Phase)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A24.1', 'Darwin / ICMR Melioidosis Protocol India',
+    'Long 12-to-20 week Trimethoprim-Sulfamethoxazole oral eradication phase following IV Ceftazidime/Meropenem.',
+    'Discharged diabetic patient post Burkholderia pseudomallei pneumonia, splenic/prostatic abscess, or septicemia',
+    [
+      rx('Tab.', 'Septran DS (TMP-SMX 160/800)', 'CO-TRIMOXAZOLE DOUBLE STRENGTH', '160/800mg', '2-0-2 (weight >60kg: 320/1600mg BD)', 'After meals with plenty of water', '90-140 days (12-20 weeks)', 'Maintain Folic Acid 5mg OD alongside to prevent marrow suppression'),
+      rx('Tab.', 'Folvite 5mg', 'FOLIC ACID', '5mg', '1-0-0', 'Morning daily', '90-140 days', 'Marrow protection on prolonged TMP-SMX'),
+    ],
+    'Tight diabetes glycemic control is critical; avoid muddy floodwater exposure barefoot; zero premature drug stoppage.',
+    'Repeat Ultrasound Abdomen/Spleen, CBC (every 2-4 weeks), Serum Creatinine & K+ (hyperkalemia watch), CRP',
+    'Incomplete eradication carries high relapse mortality.'),
+
+  proto('ind-inf-ln-tb', 'Extrapulmonary TB — Tuberculous Lymphadenitis / Pleural Effusion (NTEP)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A18.2', 'NTEP Extra-Pulmonary TB Guideline India',
+    'Standard 2HRZE + 4HRE daily weight-band FDC regimen (+ Prednisolone ONLY if TB pericarditis/meningitis).',
+    'Painless matted cervical lymph nodes > 2 wks or exudative lymphocytic pleural effusion with evening fever',
+    [
+      rx('Tab.', 'AKT-4 / Forecox (HRZE)', 'RIFAMPICIN + ISONIAZID + PYRAZINAMIDE + ETHAMBUTOL', 'Weight-Band FDC', 'Single morning dose per NTEP weight band', 'Empty stomach 1h before breakfast', '56 days (followed by 4m HRE)', 'Paradoxical transient node enlargement can occur — continue ATT after excluding MDR'),
+      rx('Tab.', 'Benadon 40', 'PYRIDOXINE', '40mg', '1-0-0', 'After breakfast', '6 months', 'INH neuropathy prophylaxis'),
+    ],
+    'Enroll on Nikshay for nutrition DBT support & treatment adherence monitoring; avoid squeezing draining sinus tracts.',
+    'FNAC / Excision Biopsy + CBNAAT (GeneXpert), Chest X-Ray PA, Pleural Fluid ADA (>40 U/L) & Cytology, HIV, Baseline LFT',
+    'Add Dexamethasone/Prednisolone taper urgently if CNS Tuberculous Meningitis or TB Pericardial Effusion suspected.'),
+
+  proto('ind-inf-leprosy-mb', 'Multibacillary Leprosy (Hansen Disease — WHO/NLEP 12-Month MDT)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A30.9', 'NLEP / WHO Global Leprosy Strategy',
+    'Free standard WHO Multi-Drug Therapy (Rifampicin + Clofazimine + Dapsone) halting transmission after dose #1.',
+    'Hypopigmented anesthetic skin patches (>5 lesions), thickened ulnar/common peroneal nerves, glove/stocking numbness',
+    [
+      rx('Cap.', 'MDT-MB Blister Pack (Govt/NLEP)', 'RIFAMPICIN (600MG) + CLOFAZIMINE (300MG) + DAPSONE (100MG)', 'Monthly Supervised + Daily Self', 'Day 1 monthly (Rif 600 + Clofaz 300 + Dap 100) then Daily (Clofaz 50 + Dap 100)', 'After meals', '12 monthly blister packs', 'Verify G6PD before Dapsone; brownish Clofazimine skin tint is harmless & reversible'),
+    ],
+    'Daily inspection & soaking of anesthetic hands/feet + cushioned MCR footwear preventing trophic ulcers; household contacts examine skin.',
+    'Slit Skin Smear (Bacteriological Index), CBC (hemolysis check on Dapsone), LFT, Sensory & Motor Nerve Charting (VMT/ST)',
+    'NEW nerve pain, erythema/edema of patches, or sudden foot-drop/lagophthalmos = Type 1/2 Lepra Reaction (Start Prednisolone URGENTLY WITHOUT stopping MDT!).'),
+
+  proto('ind-inf-lepra-reaction', 'Type 1 Reversal / Type 2 ENL Lepra Reaction (Nerve-Saving Urgent)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A30.9', 'NLEP Nerve Function Impairment Protocol',
+    'Immediate tapering systemic Prednisolone preserving ulnar/median/peroneal/facial nerve function while continuing MDT.',
+    'Acute tender neuritis, inflamed swollen leprosy plaques, painful erythematous nodules (ENL), sudden claw hand / foot drop',
+    [
+      rx('Tab.', 'Wysolone 40mg (Standard 12-Wk WHO Taper)', 'PREDNISOLONE', '40mg -> Taper by 5-10mg every 2 wks', 'Single morning dose after food', 'After breakfast', '84 days (12 weeks taper)', 'Continue WHO MDT leprosy pills UNINTERRUPTED alongside steroid'),
+      rx('Tab.', 'Shelcal-500 + Pan-40', 'CALCIUM + VITAMIN D3 + PANTOPRAZOLE', '500mg + 40mg', '1-0-0 (PPI) / 0-1-0 (Ca)', 'Empty stomach / After lunch', '84 days', 'Prevent GI ulcer & steroid bone loss; add Albendazole deworming pre-steroid'),
+    ],
+    'Physiotherapy splinting for inflamed wrist/ankle, eye lubrication if lagophthalmos, do NOT stop antileprosy MDT.',
+    'Voluntary Muscle Testing (VMT), Semmes-Weinstein Monofilament Score, Fasting Blood Sugar (steroid watch), BP',
+    'Severe recurrent Type 2 ENL with iritis/orchitis needs specialist Clofazimine high-dose / Thalidomide (non-pregnant ONLY!).'),
+
+  proto('ind-inf-chickenpox', 'Varicella (Chickenpox) in Adolescents & Adults', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B01.9', 'CDC / API Adult Varicella Guideline',
+    'Early oral Acyclovir 800mg 5x/day within 24h of rash shortening illness and preventing varicella pneumonia.',
+    'Pleomorphic crops of dew-drop vesicles on erythematous base ("dew drop on rose petal"), fever, pruritus',
+    [
+      rx('Tab.', 'Acivir 800 DT (Within 24h of rash)', 'ACYCLOVIR', '800mg', '1 Tab 5 times daily (7AM-11AM-3PM-7PM-11PM)', 'Maintain high oral hydration', '7 days', 'Also beneficial in chronic lung/skin disorders & household secondary adult cases'),
+      rx('Tab.', 'Atarax 25 / Levocet 5', 'HYDROXYZINE / LEVOCETIRIZINE', '25mg', '0-0-1', 'At bedtime', '7 days', 'Prevents scratching & secondary staph scarring'),
+      rx('Lotion', 'Calamine + Diphenhydramine Lotion', 'CALAMINE TOPICAL LOTION', '100ml', 'Dab gently on unbroken vesicles TDS', 'Keep nails trimmed short', '7 days', 'NEVER give Aspirin in children/teens (Reye Syndrome risk!)'),
+    ],
+    'Isolate until ALL vesicles crust over; bathe gently; strictly NO Ibuprofen/Aspirin (associated with necrotizing fasciitis / Reye syndrome).',
+    'CBC, LFT, Chest X-Ray & Pulse Oximetry (mandatory if cough/tachypnea develops in adult varicella)',
+    'URGENT hospital admission for IV Acyclovir if cough/shortness of breath (Varicella Pneumonia), confusion, or immunocompromised host.'),
+
+  proto('ind-inf-mumps', 'Acute Viral Mumps Parotitis (Outbreak Supportive Care)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B26.9', 'IAP / IDSP Mumps Outbreak Protocol',
+    'Paracetamol analgesia, soft sour-free diet, warm/cool parotid compress, and complication surveillance.',
+    'Painful unilateral-to-bilateral parotid swelling lifting earlobe outward, earache on chewing, fever',
+    [
+      rx('Tab.', 'Dolo 650 (or Calpol Susp pediatric)', 'PARACETAMOL', '650mg', '1-1-1 SOS', 'After soft food', '5 days', 'Safe analgesic/antipyretic'),
+    ],
+    'Respiratory droplet isolation for 5 days post-parotid swelling onset. Offer soft bland food/khichdi (avoid sour pickles/citrus triggering painful salivation). Scrotal support if orchitis occurs.',
+    'Clinical diagnosis (Serum Amylase elevated; Serum Lipase if severe epigastric pain = pancreatitis rule-out)',
+    'Urgent evaluation for severe headache/neck stiffness (Mumps Meningitis), acute scrotal swelling (Epididymo-orchitis), or upper abdominal vomiting (Pancreatitis).'),
+
+  proto('ind-inf-hfmd', 'Hand, Foot, and Mouth Disease (HFMD — Paediatric Coxsackievirus)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B08.4', 'IAP Paediatric Infectious Care',
+    'Maintaining hydration through painful oral ulcers + topical soothing oral gel + weight-adjusted Paracetamol.',
+    'Child with fever, painful grey-yellow oral ulcers, oval vesicles on palms, soles & buttocks',
+    [
+      rx('Syr.', 'Calpol 250 / Drops (15mg/kg)', 'PARACETAMOL', '15mg/kg/dose', 'q6h-q8h SOS', '30 mins before soft cold feeds', '4 days', 'Pain & fever relief aiding oral fluid intake'),
+      rx('Lotion', 'Calamine Lotion', 'CALAMINE + ALOE LOTION', '100ml', 'Apply lightly on limb vesicles BD', 'Keep rash clean and dry', '5 days', 'Self-limiting rash heals in 7-10 days without scarring'),
+    ],
+    'Offer cold milkshakes, curd, tender coconut water, ORS popsicles (avoid hot/spicy/citrus). Avoid daycare/school until fever gone and blisters dry.',
+    'Clinical diagnosis; Urine output monitoring for dehydration assessment',
+    'Watch for refusal of all fluids (>8h dry diaper -> IV fluids) or myoclonus/lethargy (rare EV71 brainstem encephalitis).'),
+
+  proto('ind-inf-viral-hepa-e', 'Acute Viral Hepatitis A / Hepatitis E (Self-Limiting Hepatoprotective Care)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B15.9 / B17.2', 'INASL / AASLD Acute Viral Hepatitis Guideline',
+    'Strict avoidance of ALL hepatotoxins & herbal concoctions + adequate carbohydrate/fluid nutrition + antiemetic PRN.',
+    'Acute prodromal fever/anorexia followed by dark tea-colored urine, yellow sclera, right hypochondriac tenderness',
+    [
+      rx('Tab.', 'Emeset 4 (Avoid Metoclopramide/PCM high-dose)', 'ONDANSETRON', '4mg', '1-0-1 SOS', 'Before meals if persistent nausea', '5 days', 'Avoid Paracetamol > 1.5-2g/day and ALL herbal/Ayurvedic liver tonics'),
+      rx('Tab.', 'Ursocol 300 (ONLY if cholestatic pruritus)', 'URSODEOXYCHOLIC ACID', '300mg', '1-0-1', 'After meals', '14 days', 'Soothes cholestatic jaundice itching alongside Chlorpheniramine/Hydroxyzine'),
+    ],
+    'Boil drinking water cleanly; DO NOT starve patient ("fat-free starvation worsens recovery" — offer balanced digestible dal, roti, rice, sugarcane juice clean/home). ZERO alcohol and zero OTC painkillers.',
+    'Anti-HAV IgM, Anti-HEV IgM, HBsAg, Anti-HCV, Serial LFT (Bilirubin, SGOT, SGPT, Alkaline Phosphatase), PT / INR (Key Liver Failure Marker!)',
+    'DANGER SIGNS (Acute Liver Failure -> Urgent ICU/Liver Transplant Transfer): Rising INR > 1.5, drowsiness/asterixis (Hepatic Encephalopathy), hypoglycemia, OR Hepatitis E in PREGNANCY (high fulminant risk!).'),
+
+  proto('ind-inf-chronic-hepb', 'Chronic Hepatitis B (Immune Active — Entecavir / Tenofovir Suppression)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B18.1', 'INASL / AASLD Chronic Hepatitis B Guideline',
+    'High genetic-barrier oral nucleoside/tide analogue suppressing HBV DNA and preventing cirrhosis/HCC.',
+    'HBsAg positive > 6 months with elevated ALT > 2x ULN and HBV DNA > 2000-20,000 IU/mL',
+    [
+      rx('Tab.', 'Entavir 0.5 (or Tenvir 300 TDF)', 'ENTECAVIR / TENOFOVIR DF', '0.5mg', '1-0-0', 'Entecavir STRICTLY on empty stomach (2h before/after meal)', 'Ongoing long-term', 'Choose Tenofovir (TDF/TAF) if planning pregnancy or prior Lamivudine exposure'),
+    ],
+    'Screen and vaccinate all household contacts/spouse for HBsAg & Anti-HBs. Strictly avoid alcohol; 6-monthly liver ultrasound + AFP for HCC screening.',
+    'HBsAg, HBeAg/Anti-HBe, Quantitative HBV DNA PCR, LFT, FibroScan, Alpha-Fetoprotein (AFP) + USG Abdomen q6m, Renal Cr/PO4 (if TDF)',
+    'NEVER abruptly stop Entecavir/Tenofovir without hepatologist direction (severe fatal post-withdrawal hepatic flare!).'),
+
+  proto('ind-inf-hepc', 'Chronic Hepatitis C — Pan-Genotypic Direct-Acting Antiviral Cure', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B18.2', 'NVHCP India / AASLD-IDSA Hepatitis C Protocol',
+    '12-week fixed-dose Sofosbuvir 400mg + Velpatasvir 100mg achieving >95% SVR cure across all genotypes 1-6.',
+    'Anti-HCV antibody positive with detectable HCV RNA Viral Load, chronic transaminitis',
+    [
+      rx('Tab.', 'Velpanat / MyHep All (Epclusa)', 'SOFOSBUVIR (400MG) + VELPATASVIR (100MG)', '400mg/100mg', '1-0-0', 'Same time daily; separate PPIs strictly by >=4 hours', '84 days (12 full weeks)', 'Check drug interactions carefully (NEVER co-administer Amiodarone -> fatal bradycardia; avoid Carbamazepine/Phenytoin)'),
+    ],
+    'Complete 84 tablets without missing a dose; avoid alcohol; confirm SVR12 cure RNA test 12 weeks after treatment ends.',
+    'Quantitative HCV RNA PCR (Baseline & SVR12), LFT, CBC, Renal Profile, HBsAg (HBV reactivation check!), FibroScan / APRI Score',
+    'Decompensated cirrhosis (Child-Pugh B/C) requires adding Weight-Based Ribavirin under hepatology supervision.'),
+
+  proto('ind-inf-pid', 'Pelvic Inflammatory Disease (PID) — ICMR Syndromic Kit 6 / CDC Regimen', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'N73.9', 'NACO / CDC STI Treatment Guideline',
+    'Polymicrobial coverage (Gonorrhea Ceftriaxone IM + Chlamydia Doxycycline + Anaerobes Metronidazole) preventing tubal infertility.',
+    'Lower abdominal pelvic pain, mucopurulent cervical discharge, cervical motion & adnexal tenderness, fever',
+    [
+      rx('Inj.', 'Monocef 500mg IM (Stat on Day 1)', 'CEFTRIAXONE SODIUM', '500mg IM (1g if >=150kg)', 'Single IM Injection STAT', 'With Lignocaine diluent deep gluteal', 'Day 1', 'Covers Neisseria gonorrhoeae (paired with oral 14d below)'),
+      rx('Cap.', 'Doxy-100', 'DOXYCYCLINE HYCLATE', '100mg', '1-0-1', 'After meals with water', '14 days', 'Covers Chlamydia trachomatis'),
+      rx('Tab.', 'Flagyl 400 / Metrogyl 400', 'METRONIDAZOLE', '400mg', '1-0-1', 'After meals (No alcohol)', '14 days', 'Covers pelvic anaerobes & bacterial vaginosis'),
+    ],
+    'Concurrent evaluation & empiric treatment of sexual partner(s) compulsory; abstain from intercourse until full 14-day cure complete; urine pregnancy test first!',
+    'Urine Beta-hCG (rule out ectopic pregnancy!), High Vaginal & Endocervical Swab, Pelvis Ultrasound (rule out Tubo-Ovarian Abscess), HIV & VDRL Screen',
+    'Admit immediately for IV therapy if pregnant, surgical acute abdomen/appendicitis cannot be excluded, or tubo-ovarian abscess.'),
+
+  proto('ind-inf-syphilis', 'Early Syphilis (Primary Chancre / Secondary Rash) — CDC & NACO Gold Standard', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A51.9', 'CDC / NACO STI Protocol',
+    'Single intramuscular Benzathine Penicillin G (2.4 MU) or 14-day Doxycycline in non-pregnant penicillin-allergic adults.',
+    'Painless indurated genital ulcer (chancre), non-itchy palmar-plantar maculopapular rash, condyloma lata',
+    [
+      rx('Inj.', 'Penidure LA-24 (Benzathine Penicillin)', 'BENZATHINE BENZYLPENICILLIN G', '2.4 Million Units', 'Single Deep IM Dose (1.2 MU each buttock)', 'Test dose / resuscitation standby; NEVER IV!', 'Single Visit', 'Use Doxycycline 100mg BD x 14d ONLY if confirmed non-pregnant severe penicillin allergy'),
+    ],
+    'Warn regarding benign Jarisch-Herxheimer self-limited fever/chills within 24h (Paracetamol helps). Treat partner empirically & test for HIV co-infection.',
+    'RPR / VDRL Quantitative Titer (Baseline & follow at 3, 6, 12m), TPHA Confirmatory Test, HIV 1&2 ELISA, Hepatitis B/C',
+    'Pregnant patients allergic to Penicillin MUST undergo Penicillin desensitization — Doxycycline is contraindicated in pregnancy.'),
+
+  proto('ind-inf-vvc-recurrent', 'Vulvovaginal Candidiasis (Acute & Recurrent Vaginal Yeast Infection)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B37.3', 'CDC STI / IADVL Guideline',
+    'Single-dose oral Fluconazole 150mg or topical Clotrimazole vaginal pessary (topical ONLY in pregnancy).',
+    'Thick curdy white cottage-cheese vaginal discharge, intense vulvar pruritus, dysuria',
+    [
+      rx('Tab.', 'Forcan 150 / Zocon 150 (Avoid if Pregnant)', 'FLUCONAZOLE', '150mg', '1 Tab Single Dose STAT (Days 1, 4, 7 if severe/DM)', 'After meal', '1-7 days', 'In pregnancy use ONLY Clotrimazole 100mg Vaginal Pessary HS x 7 nights'),
+      rx('Pess.', 'Candid-V6 Pessary', 'CLOTRIMAZOLE VAGINAL', '100mg', '1 Pessary high vaginally at bedtime', 'Nightly x 6 nights', '6 days', 'Oil-based creams weaken latex condoms temporarily'),
+    ],
+    'Cotton breathable innerwear, avoid perfumed vaginal washes/douching, check fasting blood sugar in recurrent attacks (>= 4 episodes/year).',
+    'Wet Mount KOH Microscopy, Vaginal pH (< 4.5 normal in VVC), FBS / HbA1c if recurrent',
+    undefined),
+
+  proto('ind-inf-bv', 'Bacterial Vaginosis (BV) & Trichomoniasis Dual Syndromic Coverage', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'N76.0', 'CDC / NACO STI Guideline',
+    '7-day oral Metronidazole resolving fishy amine odor and preventing preterm birth risk.',
+    'Thin greyish-white homogenous vaginal discharge with fishy odor post-intercourse/menses',
+    [
+      rx('Tab.', 'Flagyl 400 / Metrogyl 400', 'METRONIDAZOLE', '400mg', '1-0-1', 'After meals (Strictly avoid alcohol)', '7 days', 'Also eradicates co-existing Trichomonas vaginalis; treat male partner if Trichomonas confirmed'),
+    ],
+    'Avoid vaginal douching (disrupts protective Lactobacillus flora); complete 7-day therapy.',
+    'Vaginal Wet Mount (Clue cells / Motile Trichomonads), Vaginal pH > 4.5, Whiff KOH Test',
+    undefined),
+
+  proto('ind-inf-oral-thrush', 'Oropharyngeal Candidiasis (Oral Thrush / Inhaled Steroid / Immunocompromised)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B37.0', 'IDSA Candidiasis Guideline',
+    'Topical Clotrimazole mouth paint (+/- oral Fluconazole for extensive/esophageal dysphagia).',
+    'Scrapable creamy white plaques on tongue/buccal mucosa leaving erythematous base, soreness',
+    [
+      rx('Lotion', 'Candid Mouth Paint 1%', 'CLOTRIMAZOLE 1% ORAL PAINT', '15ml', 'Apply inside mouth with clean finger QID after rinsing (No water/food 30m)', '4 times daily', '7-14 days', 'Swish & hold if possible; clean dentures nightly'),
+      rx('Tab.', 'Forcan 100 (If refractory / Dysphagia)', 'FLUCONAZOLE', '100mg', '1-0-0 (Day 1 200mg loading)', 'After meal', '7-14 days', 'Screen for undiagnosed Diabetes, recent antibiotics, inhaled steroid non-rinsing, or HIV'),
+    ],
+    'Always rinse and gargle plain water after steroid inhalers/rotacaps! Check blood glucose and screen immunity.',
+    'FBS / HbA1c, HIV Screening ELISA (especially if unexplained adult/esophageal thrush), CBC',
+    'Odynophagia (pain swallowing) suggests Esophageal Candidiasis — escalate to systemic Fluconazole 200-400mg/day.'),
+
+  proto('ind-inf-genital-hsv', 'Genital Herpes (First Episode & Suppression — HSV-2)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A60.0', 'CDC STI Herpes Protocol',
+    '7-to-10 day Acyclovir or Valacyclovir reducing viral shedding and painful ulcer duration.',
+    'Multiple tender grouped erythematous vesicles breaking into shallow painful genital ulcers with inguinal nodes',
+    [
+      rx('Tab.', 'Acivir 400 DT (or Valcivir 1000 BD)', 'ACYCLOVIR', '400mg', '1-1-1', 'After meals with hydration', '7-10 days', 'Extend if lesions not fully healed by Day 10; 5-day shorter course for recurrences'),
+      rx('Tab.', 'Dolo 650', 'PARACETAMOL', '650mg', '1-0-1 SOS', 'After food', '5 days', 'Sitz bath in warm saline comforts dysuria'),
+    ],
+    'Refrain from sexual contact while active prodrome/lesions present; consistent condom use lowers asymptomatic partner transmission.',
+    'HSV Tzanck/PCR Swab if available, Concurrent Syphilis (VDRL), HIV 1&2, Hepatitis B Screening',
+    'Active genital HSV lesions at labor delivery require Caesarean section prophylaxis discussion with OB/GYN.'),
+
+  proto('ind-inf-cellulitis', 'Acute Non-Purulent Bacterial Cellulitis / Erysipelas', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'L03.90', 'IDSA Skin & Soft Tissue Infection Guideline',
+    'Anti-streptococcal & MSSA beta-lactam therapy + strict limb elevation & tinea-pedis portal repair.',
+    'Spreading warm erythematous tender swollen shin/arm with poorly demarcated border & fever',
+    [
+      rx('Tab.', 'Augmentin 625 Duo (or Cephalexin 500 QID)', 'AMOXICILLIN + CLAVULANATE', '625mg', '1-1-1', 'With food', '7-10 days', 'Add Clindamycin 300mg TDS or TMP-SMX if purulent/MRSA abscess suspected'),
+      rx('Tab.', 'Chymoral Forte', 'TRYPSIN + CHYMOTRYPSIN', '100K AU', '1-1-1', '30 mins BEFORE food', '5 days', 'Accelerates soft tissue edema resolution'),
+      rx('Tab.', 'Dolo 650', 'PARACETAMOL', '650mg', '1-0-1 SOS', 'After food', '5 days', 'Fever and throbbing pain control'),
+    ],
+    'Outline border of redness with pen to monitor progression! Keep affected leg strictly elevated above heart level when resting; treat toe-web fungal cracks (Clotrimazole) so portal closes.',
+    'CBC, CRP, FBS / HbA1c (screen Diabetes!), Venous Doppler if DVT differential needed, Blood Culture if toxic/febrile',
+    'EMERGENCY SURGICAL CONSULT if pain out of proportion to exam, bullae, crepitus, skin anesthesia, or hypotension (Necrotizing Fasciitis!).'),
+
+  proto('ind-inf-diabetic-foot', 'Mild-to-Moderate Diabetic Foot Infection (DFI)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'E11.621', 'IWGDF / IDSA Diabetic Foot Guideline',
+    'Broad-spectrum polymicrobial therapy + urgent surgical debridement/offloading + strict glycemic control.',
+    'Non-healing plantar neuropathic ulcer with periwound erythema, purulent exudate, warm foot in diabetic',
+    [
+      rx('Tab.', 'Augmentin 625 Duo + Clindamycin (or Levoflox+Clinda)', 'AMOXICILLIN + CLAVULANATE', '625mg', '1-1-1', 'With food', '10-14 days', 'Add Metronidazole 400mg TDS if fetid necrotic/gangrenous tissue'),
+      rx('Oint.', 'T-Bact / Betadine Dressing (Clean Saline Wash First)', 'MUPIROCIN / POVIDONE-IODINE', 'Topical', 'Daily sterile saline moist dressing', 'Do NOT soak foot in hot/chemical water', 'Daily', 'Podiatry / General Surgery debridement of callus & slough is essential'),
+    ],
+    'MANDATORY TOTAL OFF-LOADING (therapeutic offloading sandal/crutch — never bear weight on plantar ulcer!). Strictly no barefoot walking indoors or temple visits.',
+    'Deep Tissue Curettage Culture (avoid superficial swab!), X-Ray Foot AP/Oblique (Osteomyelitis check / Probe-to-Bone test), Arterial Doppler Lower Limb (ABI), HbA1c, Renal Function',
+    'Urgent vascular/surgical admission if deep abscess, bone exposure, absent pedal pulses (CLI), spreading gas gangrene, or sepsis.'),
+
+  proto('ind-inf-infectious-mono', 'Infectious Mononucleosis (EBV Glandular Fever — Amoxicillin Safety Alert)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B27.90', 'CDC EBV Supportive Protocol',
+    'Supportive hydration & Paracetamol — strictly avoiding Ampicillin/Amoxicillin (precipitates diffuse maculopapular rash) & contact sports.',
+    'Adolescent/young adult with prolonged exudative tonsillopharyngitis, posterior cervical nodes, marked fatigue, splenomegaly',
+    [
+      rx('Tab.', 'Dolo 650', 'PARACETAMOL', '650mg', '1-0-1 SOS', 'After food', '5 days', 'STRICTLY AVOID Amoxicillin / Augmentin ("wrongly misdiagnosed Strep" triggers dramatic EBV rash!)'),
+    ],
+    'MANDATORY NO contact sports, gym lifting, or heavy straining for AT LEAST 4 WEEKS (splenic rupture prevention!). Plenty of fluids & throat lozenges/warm saline gargles.',
+    'CBC with Peripheral Smear (>10% Atypical Downey Lymphocytes), Heterophile Monospot / EBV VCA IgM, LFT (mild transaminitis), USG Abdomen (Splenomegaly)',
+    'Short steroid course ONLY if impending airway obstruction from massive tonsillar enlargement or severe autoimmune cytopenia.'),
+
+  proto('ind-inf-cat-bite', 'Cat / Rodent Bite Wound Infection (Pasteurella Rapid Coverage)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'W55.01', 'IDSA Animal Bite Guideline',
+    'Empirical Amoxicillin-Clavulanate 625mg covering Pasteurella multocida + Tetanus & Rabies PEP check.',
+    'Deep puncture bite on hand/forearm from cat/pet with rapid 12-24h throbbing redness',
+    [
+      rx('Tab.', 'Augmentin 625 Duo', 'AMOXICILLIN + CLAVULANATE', '625mg', '1-1-1', 'With meals', '5-7 days', 'First-line Pasteurella + anaerobe + Staph coverage (Doxycycline + Metronidazole if penicillin allergic)'),
+      rx('Inj.', 'Tetanus Toxoid (TT / Td)', 'TETANUS TOXOID', '0.5ml IM', '0.5ml Stat', 'Deltoid', 'Single dose', 'Assess Rabies PEP (Cat bites often transmit rabies — evaluate vaccination need!)'),
+    ],
+    'High-pressure saline irrigation; NEVER suture puncture wounds on hands/feet tightly; keep hand splinted & elevated.',
+    'Hand X-Ray if puncture over joint capsule/tendon sheath, Wound Culture if frank pus',
+    'Kanavel signs of flexor tenosynovitis (fusiform digit, flexed posture, passive extension pain) = emergency hand surgeon drainage.'),
+
+  proto('ind-inf-uti-complicated', 'Acute Pyelonephritis / Complicated Febrile UTI (Outpatient Step-Down)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'N10', 'IDSA Complicated UTI / Pyelonephritis Guideline',
+    'High renal-tissue-penetrating fluoroquinolone (Levofloxacin/Ciprofloxacin) or Cefixime per urine culture sensitivity.',
+    'High fever with chills/rigors, unilateral flank/CVA loin tenderness, dysuria, nausea',
+    [
+      rx('Tab.', 'Glevo 750 / Levomac 500', 'LEVOFLOXACIN HEMIHYDRATE', '500mg-750mg', '1-0-0', 'Same time daily; space 2h from Ca/Fe/antacids', '7-10 days', '750mg OD x 5-7d if CrCl normal (Nitrofurantoin DOES NOT reach renal parenchyma!)'),
+      rx('Tab.', 'Dolo 650', 'PARACETAMOL', '650mg', '1-0-1 SOS', 'After food', '4 days', 'Fever & loin ache'),
+      rx('Tab.', 'Emeset 4', 'ONDANSETRON', '4mg', '1-0-1 SOS', 'Before food if nausea', '3 days', 'Maintain >= 2.5L oral fluids'),
+    ],
+    'Tailor antibiotic promptly once 48h Urine Culture & Sensitivity returns. Repeat check if fever persists beyond 72h.',
+    'Urine Routine & Culture (MANDATORY prior to dosing!), CBC, Serum Creatinine, Ultrasound KUB (rule out obstructed infected stone/abscess!)',
+    'Immediate hospital admission for IV Ceftriaxone/Piperacillin-Tazobactam if pregnant, vomiting/unable to keep liquids, sepsis, or obstructing stone on USG.'),
+
+  proto('ind-inf-recurrent-boils', 'Recurrent Furunculosis / Carbuncle (Staphylococcal Nasal Decolonization)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'L02.91', 'IDSA SSTI MRSA Decolonization Protocol',
+    'Incision & drainage of fluctuant abscess + systemic beta-lactam/doxycycline + 5-day intranasal Mupirocin eradication.',
+    'Repeated painful fluctuant pus-filled skin boils in axilla, groin, buttocks, or neck',
+    [
+      rx('Tab.', 'Augmentin 625 Duo (or Doxy-100 if MRSA suspicion)', 'AMOXICILLIN + CLAVULANATE', '625mg', '1-1-1', 'With meals', '7 days', 'Drainage of fluctuant furuncle/carbuncle is primary cure; antibiotics for surrounding cellulitis'),
+      rx('Oint.', 'T-Bact 2% (Intranasal Swab)', 'MUPIROCIN OINTMENT', '5g Tube', 'Pea-sized swab inside both nostrils BD x 5 days', 'Gentle cotton applicator', '5 days', 'Clears Staphylococcus aureus nasal carriage stopping family recurrence'),
+    ],
+    'Screen fasting blood glucose (diabetes!), bathe with Chlorhexidine 4% surgical soap x 5 days, change towels & pillowcases daily without sharing.',
+    'Pus Culture & Sensitivity, FBS & HbA1c, CBC, HIV screen if severe refractory carbuncles',
+    undefined),
+
+  proto('ind-inf-fungal-nail', 'Onychomycosis (Fungal Nail Dystrophy — Toenail / Fingernail)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B35.1', 'IADVL / BAD Onychomycosis Guideline',
+    '12-week systemic Terbinafine (dermatophyte gold standard) or Itraconazole pulse therapy.',
+    'Thickened yellowish-brown brittle crumbling nail plates with subungual hyperkeratosis',
+    [
+      rx('Tab.', 'Tyza 250 / Sebifin 250', 'TERBINAFINE HYDROCHLORIDE', '250mg', '0-0-1', 'After dinner', '42 days (Fingernail) / 84 days (Toenail)', 'Check LFT at baseline & week 6; explain healthy nail takes 6-12 months to grow fully out'),
+    ],
+    'Keep feet dry, change cotton socks daily, disinfect nail clippers, wear open breathable footwear.',
+    'Nail Clipping KOH Mount & Fungal Culture (confirm before 3-month oral therapy!), Baseline LFT, FBS',
+    undefined),
+
+  proto('ind-inf-pityriasis-vers', 'Tinea Versicolor (Pityriasis Versicolor — "Chhaya / Summer Hypopigmentation")', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B36.0', 'IADVL Superficial Mycoses Protocol',
+    'Topical Ketoconazole 2% wash + short oral Fluconazole (avoid prolonged Terbinafine which fails against Malassezia!).',
+    'Slightly scaly hypopigmented or fawn-colored coalescing macules over chest, back, neck worsening in summer sweat',
+    [
+      rx('Lotion', 'Nizral 2% Solution (Ketomac)', 'KETOCONAZOLE 2% W/V SHAMPOO/WASH', '100ml', 'Apply lather to chest/back/neck for 10 mins daily then rinse', 'Before bath daily', '14 days', 'First-line safe topical regimen'),
+      rx('Tab.', 'Forcan 150 (300mg Single Dose Stat + Repeat Wk 2)', 'FLUCONAZOLE', '300mg (2x150mg)', '2 Tabs STAT Day 1, REPEAT Day 15', 'After food', 'Day 1 & Day 15', 'Sweating 1h post-Fluconazole helps deliver drug to stratum corneum; oral Terbinafine does NOT work!'),
+    ],
+    'Reassure patient that fungal organism dies in 2 weeks cleanly, while skin pigment recovery naturally takes 2-3 months!',
+    '10% KOH Skin Scraping ("Spaghetti and Meatballs" hyphae + yeast spores), Wood Lamp Exam (Yellow-Green fluorescence)',
+    undefined),
+
+  proto('ind-inf-measles-adult', 'Measles (Rubeola — Supportive + Vitamin A Retinoid Safeguard)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'B05.9', 'WHO / IAP Measles Protocol',
+    'WHO two-dose Vitamin A age-based prophylaxis reducing corneal blindness & pneumonia mortality + isolation.',
+    'High fever + Cough, Coryza, Conjunctivitis ("3 Cs") + Koplik spots + descending maculopapular rash from hairline',
+    [
+      rx('Cap.', 'Aquasol A / Vitamin A Concentrate', 'RETINOL (VITAMIN A)', '200,000 IU (>1yr) / 100,000 IU (6-12m)', '1 Dose Day 1 + 1 Dose Day 2', 'After feed', '2 days (Day 1 & Day 2)', 'Wait 4-6 wks for 3rd dose ONLY if xerophthalmia/Bitot spots present'),
+      rx('Tab.', 'Calpol 500 / Syr', 'PARACETAMOL', '500mg', '1-0-1 SOS', 'After food', '5 days', 'Airborne isolation x 4 days post-rash appearance'),
+    ],
+    'Maintain oral fluids, clean eyes gently with sterile saline swabs, notify local public health / IDSP unit; vaccinate susceptible household contacts within 72h with MMR.',
+    'Measles IgM Antibody (after Day 3 of rash), Clinical SpO2 Watch',
+    'Monitor closely for secondary bacterial pneumonia, croup, acute otitis media, or post-infectious encephalitis.'),
+
+  proto('ind-inf-pertussis', 'Pertussis (Whooping Cough — Azithromycin Containment)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A37.90', 'CDC / IAP Pertussis Guideline',
+    '5-day Azithromycin eradicating nasopharyngeal Bordetella pertussis and curbing household spread (even though cough lingers).',
+    'Prolonged paroxysmal staccato cough ending in inspiratory whoop or post-tussive vomiting >= 2 weeks',
+    [
+      rx('Tab.', 'Azithral 500', 'AZITHROMYCIN DIHYDRATE', '500mg (10mg/kg Day 1 then 5mg/kg)', '1-0-0 (500mg Day 1 -> 250mg Days 2-5)', 'Same time daily', '5 days', 'Prophylactically treat close household/infant contacts as well!'),
+    ],
+    'Warn parents cough ("100-day cough") recovers slowly over weeks despite bacterial clearance; isolate from unimmunized infants <= 6 months!',
+    'CBC (Marked Lymphocytosis), Nasopharyngeal Swab PCR for B. pertussis, Chest X-Ray (Shaggy heart border)',
+    'URGENT neonatal/infant hospitalization (< 4 months age) due to high risk of apnea, cyanosis, and pulmonary hypertension.'),
+
+  proto('ind-inf-dengue-warning', 'Febrile Thrombocytopenia / Dengue Warning-Sign Transition Order (Transfer Ready)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'A91', 'WHO / NVBDCP Dengue Group B Protocol',
+    'Pre-admission stabilization order banning NSAIDs/IM injections & initiating urgent IV crystalloid + CBC/PCV watch.',
+    'Dengue Day 4-6 with abdominal tenderness, repeated vomiting, mild mucosal gum ooze, dropping Platelets < 1 lakh',
+    [
+      rx('IVF.', 'Normal Saline 0.9% / Ringer Lactate', 'ISOTONIC CRYSTALLOID FLUID', '500ml', 'Start 5-7 ml/kg/hr x 1-2h while arranging IPD admission', 'Strict hourly vitals, urine output & hematocrit tracking', 'Immediate Inpatient Care', 'Titrate IV rate down promptly once Hematocrit stabilizes and oral intake resumes'),
+      rx('Tab.', 'Dolo 650 (or IV PCM if vomiting)', 'PARACETAMOL', '650mg', 'SOS fever > 100.5°F ONLY', 'Avoid NSAIDs/Steroids/IM injections/Platelet prophylactic transfusion unless bleeding or <10k!', 'Stat Transfer', 'Prophylactic random platelet transfusion WITHOUT active bleeding offers no benefit and risks fluid overload'),
+    ],
+    'URGENT INPATIENT ADMISSION REQUIRED. Monitor hourly BP, pulse pressure (narrowed <= 20 mmHg = shock!), capillary refill, urine output (>= 0.5ml/kg/hr), and Hematocrit.',
+    'Urgent CBC (Hb, Hct, Platelets q6-12h), Group & Crossmatch Blood/PRBC Standby, LFT, Coagulation Profile, Chest X-Ray / USG (Pleural Effusion/Ascites)',
+    'Warning: Narrow pulse pressure <= 20 mmHg or cold clammy skin = Dengue Shock Syndrome (immediate 10-20ml/kg crystalloid bolus + ICU).'),
+
+  proto('ind-inf-hepatitis-b-pep', 'Needle-Stick / Blood Exposure Post-Exposure Prophylaxis (HBV + HIV Triage)', 'INDIA_COMMON', 'Infectious & Tropical Medicine', 'Z20.5', 'NACO / CDC Occupational PEP Protocol',
+    'Immediate non-squeezing soap-water wash + time-critical (<2-72h) HIV PEP referral + HBV Vaccine / HBIG check.',
+    'Healthcare worker or patient presenting < 72 hours post hollow-bore needle stick or blood splash injury',
+    [
+      rx('Vacc.', 'Genevac-B / Engerix-B', 'HEPATITIS B VACCINE RECOMBINANT', '20mcg/1ml', '0.5-1ml Deltoid IM Day 0 (plus HBIG 0.06ml/kg IM within 24h if non-immune & source HBsAg+)', 'Today + 1m + 6m if Anti-HBs < 10', 'Today', 'Check Anti-HBs titer first if previously vaccinated'),
+      rx('Tab.', 'TLD (Tenofovir+Lamivudine+Dolutegravir) — NACO/HIV Nodal', 'TDF 300 + 3TC 300 + DTG 50', '1 Tab OD x 28d', 'Initiate IMMEDIATELY within 2h-72h if source HIV+ / High-Risk Unknown', 'After food', '28 full days', 'Never delay HIV PEP beyond 72 hours while awaiting full confirmation; stop only if source confirms HIV negative'),
+    ],
+    'DO NOT squeeze or cut wound or apply bleach/spirit vigorously! Wash gently with soap & running water; flush eyes/mouth with sterile normal saline.',
+    'Source & Exposed Baseline Tests: HIV 1&2 Rapid/ELISA, HBsAg, Anti-HBs Titer, Anti-HCV, CBC, LFT, Serum Creatinine, Urine Pregnancy Test (before PEP)',
+    'Time-critical window: Ideally initiate HIV PEP within 2 hours (maximum 72 hours post-exposure).'),
+];

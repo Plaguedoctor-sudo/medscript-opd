@@ -24,6 +24,7 @@ interface MfaSetupModalProps {
   isOpen: boolean;
   onClose: () => void;
   mfaEnabled: boolean;
+  pinRequired?: boolean;
   onStatusChange?: (enabled: boolean) => void;
 }
 
@@ -31,19 +32,21 @@ export function MfaSetupModal({
   isOpen,
   onClose,
   mfaEnabled,
+  pinRequired = false,
   onStatusChange,
 }: MfaSetupModalProps) {
-  // Setup Flow State
+  // Setup Flow State (secret/recovery codes are generated and held server-side)
   const [secret, setSecret] = useState('');
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
-  const [hashedBackupCodes, setHashedBackupCodes] = useState<string[]>([]);
+  const [enrollmentToken, setEnrollmentToken] = useState('');
   const [showManualKey, setShowManualKey] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedCodes, setCopiedCodes] = useState(false);
 
   // Verification & Disable State
   const [verificationCode, setVerificationCode] = useState('');
+  const [activationPin, setActivationPin] = useState('');
   const [disablePin, setDisablePin] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isVerifying, startVerifyingTransition] = useTransition();
@@ -53,6 +56,7 @@ export function MfaSetupModal({
 
   const handleClose = () => {
     setVerificationCode('');
+    setActivationPin('');
     setDisablePin('');
     setErrorMessage(null);
     setShowManualKey(false);
@@ -66,13 +70,13 @@ export function MfaSetupModal({
       setupMfaAction()
         .then((res) => {
           if (!ignore) {
-            if (res.success && res.secret && res.qrCodeDataUrl && res.backupCodes && res.hashedBackupCodes) {
+            if (res.success && res.enrollmentToken && res.secret && res.qrCodeDataUrl && res.backupCodes) {
+              setEnrollmentToken(res.enrollmentToken);
               setSecret(res.secret);
               setQrCodeDataUrl(res.qrCodeDataUrl);
               setBackupCodes(res.backupCodes);
-              setHashedBackupCodes(res.hashedBackupCodes);
             } else {
-              setErrorMessage('Failed to initialize MFA engine.');
+              setErrorMessage(res.error || 'Failed to initialize MFA engine.');
             }
           }
         })
@@ -151,14 +155,26 @@ export function MfaSetupModal({
 
   const handleVerifyAndEnable = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!enrollmentToken) {
+      setErrorMessage('MFA setup session expired. Please close and reopen 2FA setup.');
+      return;
+    }
     if (!verificationCode || verificationCode.length < 6) {
       setErrorMessage('Please enter the 6-digit code shown on your authenticator app.');
+      return;
+    }
+    if (pinRequired && !activationPin) {
+      setErrorMessage('Please re-enter your Doctor PIN or Login Password to authorize activation.');
       return;
     }
 
     setErrorMessage(null);
     startVerifyingTransition(async () => {
-      const res = await confirmAndEnableMfaAction(secret, verificationCode.trim(), hashedBackupCodes);
+      const res = await confirmAndEnableMfaAction(
+        enrollmentToken,
+        verificationCode.trim(),
+        activationPin.trim()
+      );
       if (res.success) {
         toast.show({
           title: 'Two-Factor Authentication Active',
@@ -176,7 +192,7 @@ export function MfaSetupModal({
   const handleDisableMfa = (e: React.FormEvent) => {
     e.preventDefault();
     if (!disablePin) {
-      setErrorMessage('Please enter your Doctor PIN to confirm deactivation.');
+      setErrorMessage('Please enter your Doctor PIN or Login Password to confirm deactivation.');
       return;
     }
 
@@ -190,6 +206,7 @@ export function MfaSetupModal({
           type: 'info',
         });
         setSecret('');
+        setEnrollmentToken('');
         onStatusChange?.(false);
         handleClose();
       } else {
@@ -250,7 +267,7 @@ export function MfaSetupModal({
                   MFA Protection Is Currently Active
                 </div>
                 <p className="text-xs text-emerald-800 leading-relaxed">
-                  Doctor logins are verified using both your Doctor PIN and a time-based 6-digit one-time passcode from your authenticator application.
+                  Doctor logins are verified using two factors: your Doctor credential (desk PIN or Login ID password) and a time-based 6-digit one-time passcode from your authenticator application.
                 </p>
               </div>
 
@@ -284,7 +301,7 @@ export function MfaSetupModal({
                     maxLength={8}
                     value={disablePin}
                     onChange={(e) => setDisablePin(e.target.value.replace(/[^\d]/g, ''))}
-                    placeholder="Enter Doctor PIN"
+                    placeholder="PIN or Login Password"
                     className="font-mono text-center tracking-widest bg-white"
                   />
                 </div>
@@ -443,9 +460,30 @@ export function MfaSetupModal({
                       />
                     </div>
 
+                    <div className="space-y-1.5">
+                      <Label htmlFor="activationPin" className="text-xs font-medium">
+                        {pinRequired
+                          ? 'Re-authenticate with Doctor PIN or Login Password'
+                          : 'Doctor PIN / Login Password (if credentials are configured)'}
+                      </Label>
+                      <Input
+                        id="activationPin"
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={8}
+                        value={activationPin}
+                        onChange={(e) => setActivationPin(e.target.value.replace(/[^\d]/g, ''))}
+                        placeholder="PIN or Login Password"
+                        className="font-mono text-center tracking-widest bg-white"
+                      />
+                      <p className="text-[10px] text-slate-500 leading-tight">
+                        Your PIN is verified on the server before 2FA is activated. A PIN is only required if one is configured.
+                      </p>
+                    </div>
+
                     <Button
                       type="submit"
-                      disabled={isVerifying || verificationCode.length < 6}
+                      disabled={isVerifying || verificationCode.length < 6 || (pinRequired && !activationPin)}
                       className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold h-10 gap-2 shadow-xs"
                     >
                       {isVerifying ? (

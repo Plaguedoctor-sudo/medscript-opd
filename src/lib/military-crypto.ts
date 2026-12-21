@@ -5,20 +5,55 @@
  * Compliant with DoD Zero-Trust, NIST SP 800-53 Rev 5 & FIPS 140-3
  */
 import crypto from 'crypto';
+import fs from 'fs';
 import { db, sqlite } from '@/db';
 import { prescriptions, labReports, emarRecords, ipdHandovers, patients, clinicSettings } from '@/db/schema';
 import { eq } from 'drizzle-orm';
-import { getSessionSecret } from '@/lib/auth';
+import { getClinicalSealKey } from '@/lib/key-domains';
 import { computeAuditTrailIntegrityHash } from '@/lib/audit';
 import { createSecurityAlert } from '@/lib/security-engine';
 import { verifyPrescriptionIntegrity, generatePrescriptionSignature } from '@/lib/prescription-security';
 import { FleetIntegrityReport, FleetIntegrityItem } from '@/types';
 
 function getMilitaryMasterSecret(): string {
+  // 1. Hardware Security Module (HSM) / TPM 2.0 Sealed Key Integration
+  const tpmKeyPath = process.env.TPM_SEALED_KEY_PATH || '/etc/medscript/sealed-keys/military.key';
+  try {
+    if (fs.existsSync(/*turbopackIgnore: true*/ tpmKeyPath)) {
+      const sealedKey = fs.readFileSync(/*turbopackIgnore: true*/ tpmKeyPath, 'utf8').trim();
+      if (sealedKey.length >= 16) {
+        return sealedKey;
+      }
+    }
+  } catch {
+    // Fallback to software environment or session secret
+  }
+
   if (process.env.MILITARY_SECURITY_KEY && process.env.MILITARY_SECURITY_KEY.trim().length >= 16) {
     return process.env.MILITARY_SECURITY_KEY.trim();
   }
-  return getSessionSecret();
+  return getClinicalSealKey();
+}
+
+function normalizeIsoTimestamp(ts?: Date | number | string | null): string {
+  if (!ts) return '';
+  if (ts instanceof Date) {
+    if (ts.getFullYear() > 3000) {
+      return new Date(Math.floor(ts.getTime() / 1000)).toISOString();
+    }
+    return ts.toISOString();
+  }
+  if (typeof ts === 'number') {
+    return new Date(ts).toISOString();
+  }
+  const d = new Date(ts);
+  if (!isNaN(d.getTime())) {
+    if (d.getFullYear() > 3000) {
+      return new Date(Math.floor(d.getTime() / 1000)).toISOString();
+    }
+    return d.toISOString();
+  }
+  return '';
 }
 
 /**
@@ -40,7 +75,7 @@ export function generateLabReportSeal(data: {
     `STATUS:${data.status.trim()}`,
     `TECH:${(data.technicianName || '').trim()}`,
     `RESULTS:${(data.results || '').trim()}`,
-    `TS:${data.reportedAt ? new Date(data.reportedAt).toISOString() : ''}`,
+    `TS:${normalizeIsoTimestamp(data.reportedAt)}`,
   ].join('||');
 
   return crypto
@@ -62,8 +97,11 @@ export function generateEmarDoseSeal(data: {
   prescribedBy?: string | null;
   scheduledTime: Date | number | string;
   administeredAt?: Date | number | string | null;
+  coSignerNurseName?: string | null;
+  wastedQuantity?: number | null;
+  wasteWitnessNurseName?: string | null;
 }): string {
-  const payload = [
+  const parts = [
     `EMAR:${data.id}`,
     `ADM:${data.admissionId}`,
     `MED:${data.medicationName.trim()}`,
@@ -71,9 +109,17 @@ export function generateEmarDoseSeal(data: {
     `STATUS:${data.status.trim()}`,
     `NURSE:${(data.nurseName || '').trim()}`,
     `RX_DOC:${(data.prescribedBy || '').trim()}`,
-    `SCHED:${new Date(data.scheduledTime).toISOString()}`,
-    `GIVEN:${data.administeredAt ? new Date(data.administeredAt).toISOString() : ''}`,
-  ].join('||');
+    `SCHED:${normalizeIsoTimestamp(data.scheduledTime)}`,
+    `GIVEN:${normalizeIsoTimestamp(data.administeredAt)}`,
+  ];
+
+  if (data.coSignerNurseName || data.wastedQuantity || data.wasteWitnessNurseName) {
+    parts.push(`CO_SIGNER:${(data.coSignerNurseName || '').trim()}`);
+    parts.push(`WASTE:${data.wastedQuantity != null ? data.wastedQuantity : ''}`);
+    parts.push(`WITNESS:${(data.wasteWitnessNurseName || '').trim()}`);
+  }
+
+  const payload = parts.join('||');
 
   return crypto
     .createHmac('sha256', getMilitaryMasterSecret())
@@ -278,6 +324,9 @@ export async function runMilitaryFleetIntegritySweep(): Promise<FleetIntegrityRe
         prescribedBy: emarRecords.prescribedBy,
         scheduledTime: emarRecords.scheduledTime,
         administeredAt: emarRecords.administeredAt,
+        coSignerNurseName: emarRecords.coSignerNurseName,
+        wastedQuantity: emarRecords.wastedQuantity,
+        wasteWitnessNurseName: emarRecords.wasteWitnessNurseName,
         digitalSealHash: emarRecords.digitalSealHash,
       })
       .from(emarRecords);
@@ -396,8 +445,7 @@ export async function runMilitaryFleetIntegritySweep(): Promise<FleetIntegrityRe
     let certTampered = 0;
     const certTamperedList: Array<{ id: number; identifier: string; reason: string }> = [];
 
-    const clinicRow = sqlite.prepare('SELECT session_secret FROM clinic_settings WHERE id = 1').get() as { session_secret?: string } | undefined;
-    const certSecret = clinicRow?.session_secret || 'medscript-cert-salt-2026';
+    const certSecret = getClinicalSealKey();
 
     for (const c of certRows) {
       if (!c.digital_seal_hash) {
@@ -477,142 +525,5 @@ export async function sealAllUnsealedRecords(): Promise<{
   sealedHandovers: number;
   sealedPrescriptions: number;
 }> {
-  let sealedLabs = 0;
-  let sealedEmar = 0;
-  let sealedHandovers = 0;
-  let sealedPrescriptions = 0;
-
-  // 1. Lab Reports
-  try {
-    const unsealedLabs = sqlite
-      .prepare("SELECT id, report_no, test_name, results, status, technician_name, reported_at FROM lab_reports WHERE digital_seal_hash IS NULL OR digital_seal_hash = ''")
-      .all() as Array<{
-        id: number;
-        report_no: string;
-        test_name: string;
-        results: string;
-        status: string;
-        technician_name?: string | null;
-        reported_at?: number | null;
-      }>;
-
-    for (const lab of unsealedLabs) {
-      const seal = generateLabReportSeal({
-        id: lab.id,
-        reportNo: lab.report_no,
-        testName: lab.test_name,
-        results: lab.results,
-        status: lab.status,
-        technicianName: lab.technician_name,
-        reportedAt: lab.reported_at,
-      });
-      sqlite.prepare("UPDATE lab_reports SET digital_seal_hash = ? WHERE id = ?").run(seal, lab.id);
-      sealedLabs += 1;
-    }
-  } catch (err) {
-    console.error('Error sealing legacy lab reports:', err);
-  }
-
-  // 2. eMAR records
-  try {
-    const unsealedEmar = sqlite
-      .prepare("SELECT id, admission_id, medication_name, dosage, status, nurse_name, prescribed_by, scheduled_time, administered_at FROM emar_records WHERE digital_seal_hash IS NULL OR digital_seal_hash = ''")
-      .all() as Array<{
-        id: number;
-        admission_id: number;
-        medication_name: string;
-        dosage: string;
-        status: string;
-        nurse_name?: string | null;
-        prescribed_by?: string | null;
-        scheduled_time: number;
-        administered_at?: number | null;
-      }>;
-
-    for (const emar of unsealedEmar) {
-      const seal = generateEmarDoseSeal({
-        id: emar.id,
-        admissionId: emar.admission_id,
-        medicationName: emar.medication_name,
-        dosage: emar.dosage,
-        status: emar.status,
-        nurseName: emar.nurse_name,
-        prescribedBy: emar.prescribed_by,
-        scheduledTime: emar.scheduled_time,
-        administeredAt: emar.administered_at,
-      });
-      sqlite.prepare("UPDATE emar_records SET digital_seal_hash = ? WHERE id = ?").run(seal, emar.id);
-      sealedEmar += 1;
-    }
-  } catch (err) {
-    console.error('Error sealing legacy eMAR records:', err);
-  }
-
-  // 3. IPD Handovers
-  try {
-    const unsealedHandovers = sqlite
-      .prepare("SELECT id, admission_id, handover_type, shift, outgoing_staff_name, incoming_staff_name, patient_condition, summary_notes, active_treatment_orders FROM ipd_handovers WHERE digital_seal_hash IS NULL OR digital_seal_hash = ''")
-      .all() as Array<{
-        id: number;
-        admission_id: number;
-        handover_type: string;
-        shift: string;
-        outgoing_staff_name: string;
-        incoming_staff_name: string;
-        patient_condition: string;
-        summary_notes: string;
-        active_treatment_orders?: string | null;
-      }>;
-
-    for (const ho of unsealedHandovers) {
-      const seal = generateHandoverSeal({
-        id: ho.id,
-        admissionId: ho.admission_id,
-        handoverType: ho.handover_type,
-        shift: ho.shift,
-        outgoingStaffName: ho.outgoing_staff_name,
-        incomingStaffName: ho.incoming_staff_name,
-        patientCondition: ho.patient_condition,
-        summaryNotes: ho.summary_notes,
-        activeTreatmentOrders: ho.active_treatment_orders,
-      });
-      sqlite.prepare("UPDATE ipd_handovers SET digital_seal_hash = ? WHERE id = ?").run(seal, ho.id);
-      sealedHandovers += 1;
-    }
-  } catch (err) {
-    console.error('Error sealing legacy handovers:', err);
-  }
-
-  // 4. Prescriptions
-  try {
-    const unsealedPrescriptions = sqlite
-      .prepare("SELECT p.id, p.patient_id, pt.reg_no, cs.doctor_reg_no, p.diagnosis, p.medications, p.created_at FROM prescriptions p LEFT JOIN patients pt ON pt.id = p.patient_id LEFT JOIN clinic_settings cs ON cs.id = 1 WHERE p.signature_hash IS NULL OR p.signature_hash = ''")
-      .all() as Array<{
-        id: number;
-        patient_id: number;
-        reg_no?: string | null;
-        doctor_reg_no?: string | null;
-        diagnosis?: string | null;
-        medications: string;
-        created_at: number;
-      }>;
-
-    for (const rx of unsealedPrescriptions) {
-      const sig = generatePrescriptionSignature({
-        id: rx.id,
-        patientId: rx.patient_id,
-        regNo: rx.reg_no,
-        doctorRegNo: rx.doctor_reg_no,
-        diagnosis: rx.diagnosis,
-        medications: rx.medications,
-        createdAt: rx.created_at,
-      });
-      sqlite.prepare("UPDATE prescriptions SET signature_hash = ? WHERE id = ?").run(sig, rx.id);
-      sealedPrescriptions += 1;
-    }
-  } catch (err) {
-    console.error('Error sealing legacy prescriptions:', err);
-  }
-
-  return { sealedLabs, sealedEmar, sealedHandovers, sealedPrescriptions };
+  throw new Error('RETROACTIVE_SEALING_DISABLED: historical records cannot be resealed after creation.');
 }

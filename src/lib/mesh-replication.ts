@@ -230,7 +230,7 @@ export function recordLocalDelta(
     for (const node of activeNodes) {
       insertOutbox.run(node.node_id, delta.deltaId, now);
     }
-  })();
+  }).immediate();
 
   return delta;
 }
@@ -415,7 +415,7 @@ export function applyInboundDeltas(
         Date.now(),
         sendingNodeId
       );
-  });
+  }).immediate;
 
   applyTx();
   result.updatedVectorClock = currentClock;

@@ -2,7 +2,16 @@
 
 import React from 'react';
 import { UserRole } from '@/lib/auth';
-import { Stethoscope, ClipboardList, ShieldCheck, HeartPulse, FlaskConical, ShieldAlert, Pill, Wrench } from 'lucide-react';
+import {
+  Stethoscope,
+  ClipboardList,
+  ShieldCheck,
+  HeartPulse,
+  FlaskConical,
+  ShieldAlert,
+  Pill,
+  Wrench,
+} from 'lucide-react';
 
 interface UserRoleBadgeProps {
   role: UserRole;
@@ -11,103 +20,101 @@ interface UserRoleBadgeProps {
   subRole?: string;
 }
 
+const ROLE_CONFIG: Record<
+  UserRole,
+  {
+    title: string;
+    subtitle: string;
+    pillClass: string;
+    iconBg: string;
+    dotColor: string;
+    Icon: React.ComponentType<{ className?: string }>;
+  }
+> = {
+  admin_doctor: {
+    title: 'Admin Doctor',
+    subtitle: 'Chief Medical Officer',
+    pillClass: 'bg-violet-50 text-violet-900 border-violet-200',
+    iconBg: 'bg-gradient-to-br from-violet-600 to-indigo-600 text-white',
+    dotColor: 'bg-violet-600',
+    Icon: ShieldAlert,
+  },
+  doctor: {
+    title: 'Doctor',
+    subtitle: 'Clinical',
+    pillClass: 'bg-sky-50 text-sky-900 border-sky-200',
+    iconBg: 'bg-gradient-to-br from-blue-600 to-sky-500 text-white',
+    dotColor: 'bg-sky-600',
+    Icon: Stethoscope,
+  },
+  nurse: {
+    title: 'Nurse',
+    subtitle: 'Inpatient Care',
+    pillClass: 'bg-rose-50 text-rose-900 border-rose-200',
+    iconBg: 'bg-gradient-to-br from-rose-600 to-pink-500 text-white',
+    dotColor: 'bg-rose-600',
+    Icon: HeartPulse,
+  },
+  lab_technician: {
+    title: 'Lab Technician',
+    subtitle: 'Pathology',
+    pillClass: 'bg-cyan-50 text-cyan-900 border-cyan-200',
+    iconBg: 'bg-gradient-to-br from-cyan-600 to-teal-500 text-white',
+    dotColor: 'bg-cyan-600',
+    Icon: FlaskConical,
+  },
+  pharmacist: {
+    title: 'Pharmacist',
+    subtitle: 'Central Pharmacy',
+    pillClass: 'bg-emerald-50 text-emerald-900 border-emerald-200',
+    iconBg: 'bg-gradient-to-br from-emerald-600 to-green-500 text-white',
+    dotColor: 'bg-emerald-600',
+    Icon: Pill,
+  },
+  manager: {
+    title: 'Hospital Manager',
+    subtitle: 'Operations & Stores',
+    pillClass: 'bg-orange-50 text-orange-900 border-orange-200',
+    iconBg: 'bg-gradient-to-br from-orange-500 to-amber-500 text-white',
+    dotColor: 'bg-orange-600',
+    Icon: Wrench,
+  },
+  receptionist: {
+    title: 'Receptionist',
+    subtitle: 'Front Desk & Tokens',
+    pillClass: 'bg-amber-50 text-amber-900 border-amber-200',
+    iconBg: 'bg-gradient-to-br from-amber-500 to-yellow-500 text-white',
+    dotColor: 'bg-amber-600',
+    Icon: ClipboardList,
+  },
+};
+
 export function UserRoleBadge({ role, securityEnabled = true, userName, subRole }: UserRoleBadgeProps) {
   if (!securityEnabled) {
     return (
-      <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shadow-2xs">
-        <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+      <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+        <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
         {userName ? `${userName} (Admin)` : 'Offline Sovereign EMR'}
       </span>
     );
   }
 
-  if (role === 'admin_doctor') {
-    return (
-      <span
-        title={`Active Role: Admin Doctor - Full System Authorities${subRole ? ` (${subRole})` : ''}`}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200 shadow-2xs"
-      >
-        <ShieldAlert className="w-3.5 h-3.5 text-purple-600" />
-        <span className="font-bold">{userName || 'Admin Doctor'}</span>
-        <span className="hidden xl:inline text-[10px] text-purple-500 font-normal">• Full Authority</span>
-      </span>
-    );
-  }
+  const cfg = ROLE_CONFIG[role] || ROLE_CONFIG.receptionist;
+  const Icon = cfg.Icon;
 
-  if (role === 'doctor') {
-    return (
-      <span
-        title={`Active Role: Doctor - Clinical OPD & IPD Authority${subRole ? ` (${subRole})` : ''}`}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-2xs"
-      >
-        <Stethoscope className="w-3.5 h-3.5 text-indigo-600" />
-        <span className="font-bold">{userName || 'Doctor'}</span>
-        <span className="hidden xl:inline text-[10px] text-indigo-500 font-normal">• Clinical</span>
-      </span>
-    );
-  }
-
-  if (role === 'nurse') {
-    return (
-      <span
-        title={`Active Role: Nurse - Inpatient Care & Vitals${subRole ? ` (${subRole})` : ''}`}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs"
-      >
-        <HeartPulse className="w-3.5 h-3.5 text-rose-600" />
-        <span className="font-bold">{userName || 'Nurse'}</span>
-        <span className="hidden xl:inline text-[10px] text-rose-500 font-normal">• Inpatient Care</span>
-      </span>
-    );
-  }
-
-  if (role === 'lab_technician') {
-    return (
-      <span
-        title={`Active Role: Lab Technician - Pathology & Diagnostics${subRole ? ` (${subRole})` : ''}`}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-2xs"
-      >
-        <FlaskConical className="w-3.5 h-3.5 text-cyan-600" />
-        <span className="font-bold">{userName || 'Lab Technician'}</span>
-        <span className="hidden xl:inline text-[10px] text-cyan-600 font-normal">• Pathology</span>
-      </span>
-    );
-  }
-
-  if (role === 'pharmacist') {
-    return (
-      <span
-        title={`Active Role: Pharmacist - Drug Dispensing & Stock Verification${subRole ? ` (${subRole})` : ''}`}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs"
-      >
-        <Pill className="w-3.5 h-3.5 text-emerald-600" />
-        <span className="font-bold">{userName || 'Pharmacist'}</span>
-        <span className="hidden xl:inline text-[10px] text-emerald-600 font-normal">• Dispensing</span>
-      </span>
-    );
-  }
-
-  if (role === 'manager') {
-    return (
-      <span
-        title={`Active Role: Hospital Manager - Facility, Instruments & Procurement${subRole ? ` (${subRole})` : ''}`}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 shadow-2xs"
-      >
-        <Wrench className="w-3.5 h-3.5 text-blue-600" />
-        <span className="font-bold">{userName || 'Hospital Manager'}</span>
-        <span className="hidden xl:inline text-[10px] text-blue-600 font-normal">• Stores & Assets</span>
-      </span>
-    );
-  }
-
-  // Default: receptionist / front desk
   return (
     <span
-      title={`Active Role: Front Desk & Reception - Patient Intake & Billing${subRole ? ` (${subRole})` : ''}`}
-      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80 shadow-2xs"
+      title={`Active Role: ${cfg.title} - ${cfg.subtitle}${subRole ? ` (${subRole})` : ''}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${cfg.pillClass}`}
     >
-      <ClipboardList className="w-3.5 h-3.5 text-amber-600" />
-      <span className="font-bold">{userName || 'Front Desk'}</span>
-      <span className="hidden xl:inline text-[10px] text-amber-600 font-normal">• Reception</span>
+      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dotColor}`} />
+      <span className={`w-4 h-4 rounded-full ${cfg.iconBg} flex items-center justify-center`}>
+        <Icon className="w-2.5 h-2.5" />
+      </span>
+      <span>{userName || cfg.title}</span>
+      <span className="hidden xl:inline text-[10px] opacity-75 font-medium">
+        • {cfg.subtitle}
+      </span>
     </span>
   );
 }

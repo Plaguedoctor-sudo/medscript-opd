@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toast";
 import { IdleAutoLock } from "@/components/IdleAutoLock";
@@ -8,15 +7,13 @@ import { MobileNavigation } from "@/components/MobileNavigation";
 import { getSecurityConfig, getCurrentUserRole, getCurrentUser } from "@/lib/auth";
 import { db } from "@/db";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+const geistSans = {
+  variable: "font-sans",
+};
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const geistMono = {
+  variable: "font-mono",
+};
 
 export const viewport: Viewport = {
   width: "device-width",

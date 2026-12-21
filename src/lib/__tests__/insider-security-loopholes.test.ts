@@ -168,4 +168,31 @@ describe('Insider Threat & Security Loophole Defenses', () => {
     const tamperedSeal = require('crypto').createHmac('sha256', secret).update(tamperedData).digest('hex');
     expect(tamperedSeal).not.toBe(seal);
   });
+
+  it('SEC-09: neutralizes CSV formula injection including leading whitespace vectors', async () => {
+    const { escapeCsvField } = await import('@/lib/csv-export');
+
+    // Standard formula injection
+    expect(escapeCsvField('=SUM(A1:A10)')).toBe('"\'=SUM(A1:A10)"');
+    expect(escapeCsvField('@SUM(1,2)')).toBe('"\'@SUM(1,2)"');
+    expect(escapeCsvField('+12345')).toBe('"\'+12345"');
+    expect(escapeCsvField('-12345')).toBe('"\'-12345"');
+
+    // Leading whitespace formula injection (spaces, tabs, newlines)
+    expect(escapeCsvField('   =SUM(A1:A10)')).toBe('"\'=SUM(A1:A10)"');
+    expect(escapeCsvField('\t@cmd|/c calc')).toBe('"\'@cmd|/c calc"');
+    expect(escapeCsvField('   |calc')).toBe('"\'|calc"');
+    expect(escapeCsvField('  %0A=cmd')).toBe('"\'%0A=cmd"');
+    expect(escapeCsvField('  +alert(1)')).toBe('"\'+alert(1)"');
+
+    // Safe standard strings
+    expect(escapeCsvField('Normal patient name')).toBe('"Normal patient name"');
+    expect(escapeCsvField('123456')).toBe('"123456"');
+    expect(escapeCsvField(null)).toBe('""');
+    expect(escapeCsvField(undefined)).toBe('""');
+
+    // Commas and quotes properly wrapped
+    expect(escapeCsvField('Paracetamol, 500mg')).toBe('"Paracetamol, 500mg"');
+    expect(escapeCsvField('Say "Hello"')).toBe('"Say ""Hello"""');
+  });
 });

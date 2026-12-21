@@ -20,7 +20,9 @@ import {
   X,
   Stethoscope,
   HeartPulse,
+  ShieldAlert,
 } from 'lucide-react';
+import { isControlledSubstance } from '@/lib/controlled-substances';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -64,6 +66,11 @@ export function NurseEmarSection({
   const [withholdTargetId, setWithholdTargetId] = useState<number | null>(null);
   const [withholdReason, setWithholdReason] = useState('');
 
+  // Controlled substance dual-witness state
+  const [witnessPin, setWitnessPin] = useState('');
+  const [wastedQty, setWastedQty] = useState<number>(0);
+  const [administerError, setAdministerError] = useState<string | null>(null);
+
   // Schedule modal form state
   const [medicationName, setMedicationName] = useState('');
   const [dosage, setDosage] = useState('');
@@ -78,10 +85,12 @@ export function NurseEmarSection({
     id: number,
     status: EmarStatus,
     extraNotes?: string,
-    nurseNameOverride?: string
+    nurseNameOverride?: string,
+    dualWitness?: { witnessPin?: string; wastedQuantity?: number }
   ) => {
+    setAdministerError(null);
     const finalNurseName = nurseNameOverride || administeringNurseName || currentStaffName || 'Staff Nurse';
-    const res = await updateEmarDoseStatusAction(id, status, admissionId, extraNotes, finalNurseName);
+    const res = await updateEmarDoseStatusAction(id, status, admissionId, extraNotes, finalNurseName, dualWitness);
     if (res.success) {
       setRecords((prev) =>
         prev.map((r) =>
@@ -92,6 +101,7 @@ export function NurseEmarSection({
                 nurseName: status === 'GIVEN' ? finalNurseName : r.nurseName,
                 administeredAt: status === 'GIVEN' ? new Date() : null,
                 notes: extraNotes || r.notes,
+                wastedQuantity: dualWitness?.wastedQuantity || r.wastedQuantity,
               }
             : r
         )
@@ -99,7 +109,12 @@ export function NurseEmarSection({
       setAdministerTargetId(null);
       setWithholdTargetId(null);
       setWithholdReason('');
+      setWitnessPin('');
+      setWastedQty(0);
+      setAdministerError(null);
       startTransition(() => router.refresh());
+    } else {
+      setAdministerError(res.error || 'Failed to update medication administration record.');
     }
   };
 
@@ -221,7 +236,15 @@ export function NurseEmarSection({
                     </td>
 
                     <td className="px-3 py-3">
-                      <div className="font-bold text-slate-900">{r.medicationName}</div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-slate-900">{r.medicationName}</span>
+                        {(r.isControlledSubstance || isControlledSubstance(r.medicationName)) && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-black bg-amber-100 text-amber-900 border border-amber-300">
+                            <ShieldAlert className="w-2.5 h-2.5 text-amber-600" />
+                            CONTROLLED
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] text-slate-600 font-medium">{r.dosage}</div>
                       {r.notes && <div className="text-[10px] text-slate-400 italic mt-0.5">{r.notes}</div>}
                     </td>
@@ -275,6 +298,17 @@ export function NurseEmarSection({
                               {formatDateTime(r.administeredAt)}
                             </div>
                           )}
+                          {r.coSignerNurseName && (
+                            <div className="text-[10px] text-amber-900 font-semibold flex items-center gap-1 mt-0.5">
+                              <ShieldCheck className="w-3 h-3 text-amber-600 shrink-0" />
+                              <span>Witness: {r.coSignerNurseName}</span>
+                            </div>
+                          )}
+                          {r.wastedQuantity && r.wastedQuantity > 0 ? (
+                            <div className="text-[10px] text-slate-500 italic mt-0.5">
+                              Discarded Waste: {r.wastedQuantity}
+                            </div>
+                          ) : null}
                         </div>
                       ) : (
                         <span className="text-[10px] text-slate-400 italic">Pending administration</span>
@@ -325,40 +359,109 @@ export function NurseEmarSection({
       )}
 
       {/* Administer Medication Nurse Confirmation Modal */}
-      {administerTargetId !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border space-y-3">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Confirm Bedside Administration
-            </h3>
-            <p className="text-xs text-slate-500">
-              Confirm patient identity, 5 rights of medication administration, and verify the administering nurse&apos;s name.
-            </p>
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Administering Nurse Name *</Label>
-              <Input
-                autoFocus
-                placeholder="Nurse Full Name"
-                value={administeringNurseName}
-                onChange={(e) => setAdministeringNurseName(e.target.value)}
-                className="text-xs font-semibold"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t">
-              <Button size="sm" variant="outline" onClick={() => setAdministerTargetId(null)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => handleStatusUpdate(administerTargetId, 'GIVEN', undefined, administeringNurseName)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-              >
-                Sign &amp; Record Administration
-              </Button>
+      {administerTargetId !== null && (() => {
+        const targetRecord = records.find((r) => r.id === administerTargetId);
+        const isControlled = targetRecord
+          ? (targetRecord.isControlledSubstance || isControlledSubstance(targetRecord.medicationName))
+          : false;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border space-y-3">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Confirm Bedside Administration
+              </h3>
+              <p className="text-xs text-slate-500">
+                Confirm patient identity, 5 rights of medication administration, and verify the administering nurse&apos;s name.
+              </p>
+
+              {administerError && (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-xs font-semibold">
+                  {administerError}
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Administering Nurse Name *</Label>
+                <Input
+                  autoFocus
+                  placeholder="Nurse Full Name"
+                  value={administeringNurseName}
+                  onChange={(e) => setAdministeringNurseName(e.target.value)}
+                  className="text-xs font-semibold"
+                />
+              </div>
+
+              {isControlled && (
+                <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl space-y-2 text-xs">
+                  <div className="flex items-center gap-1.5 text-amber-950 font-bold">
+                    <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>Controlled Substance / Narcotic Dual-Witness Required</span>
+                  </div>
+                  <p className="text-[11px] text-amber-800">
+                    Administration of <strong>{targetRecord?.medicationName}</strong> requires verification PIN from an independent co-signer nurse or attending doctor.
+                  </p>
+                  <div>
+                    <Label className="text-[11px] font-bold text-amber-950">Witness Nurse / Doctor PIN *</Label>
+                    <Input
+                      type="password"
+                      placeholder="Co-signer PIN"
+                      value={witnessPin}
+                      onChange={(e) => setWitnessPin(e.target.value)}
+                      className="bg-white border-amber-300 text-xs h-8 font-mono tracking-widest mt-0.5"
+                      maxLength={16}
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] font-medium text-amber-900">Discarded / Residual Waste Qty (optional)</Label>
+                    <Input
+                      type="number"
+                      step="any"
+                      placeholder="e.g. 0.5 ml or 25 mg discarded"
+                      value={wastedQty || ''}
+                      onChange={(e) => setWastedQty(parseFloat(e.target.value) || 0)}
+                      className="bg-white border-amber-300 text-xs h-8 mt-0.5"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setAdministerTargetId(null);
+                    setAdministerError(null);
+                    setWitnessPin('');
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    if (isControlled && !witnessPin.trim()) {
+                      setAdministerError('Co-signer witness PIN is required for controlled substance administration.');
+                      return;
+                    }
+                    handleStatusUpdate(
+                      administerTargetId,
+                      'GIVEN',
+                      undefined,
+                      administeringNurseName,
+                      isControlled ? { witnessPin: witnessPin.trim(), wastedQuantity: wastedQty } : undefined
+                    );
+                  }}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                >
+                  Sign &amp; Record Administration
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Withhold Reason Modal */}
       {withholdTargetId !== null && (

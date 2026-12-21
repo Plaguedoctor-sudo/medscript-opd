@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   HospitalMaterialRequisition,
   RequisitionMaterialItem,
@@ -26,8 +27,12 @@ import {
   Send,
   PackageCheck,
   CheckCircle2,
+  Sliders,
+  ExternalLink,
 } from 'lucide-react';
 import { approveAndIssueRequisition } from '@/app/actions/requisition-actions';
+import { printElement, usePrintShortcut } from '@/lib/print-service';
+import { ClinicalPrintStudio } from '@/components/print/ClinicalPrintStudio';
 
 interface OfficialRequisitionDocumentModalProps {
   isOpen: boolean;
@@ -56,6 +61,17 @@ export function OfficialRequisitionDocumentModal({
 }: OfficialRequisitionDocumentModalProps) {
   const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
   const [isIssuing, setIsIssuing] = useState(false);
+  const [isStudioOpen, setIsStudioOpen] = useState(false);
+
+  const handlePrint = () => {
+    if (!requisition) return;
+    printElement('requisition-print-area', {
+      title: `Requirement_Indent_${requisition.indentNo}`,
+      pageSize: 'A4',
+    });
+  };
+
+  usePrintShortcut(handlePrint, Boolean(requisition && isOpen));
 
   if (!requisition) return null;
 
@@ -85,10 +101,6 @@ export function OfficialRequisitionDocumentModal({
     FULFILLED: 'bg-teal-100 text-teal-800 border-teal-300',
     CANCELLED: 'bg-rose-100 text-rose-800 border-rose-300',
   }[requisition.status] || 'bg-slate-100 text-slate-700';
-
-  const handlePrint = () => {
-    window.print();
-  };
 
   const handleCopyWhatsApp = () => {
     const lines = [
@@ -155,7 +167,8 @@ export function OfficialRequisitionDocumentModal({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <>
+      <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="w-[96vw] sm:max-w-4xl md:max-w-5xl max-h-[92vh] overflow-y-auto p-0 print:p-0 print:m-0 print:max-w-none print:shadow-none print:border-none">
         {/* Screen Controls Header (Hidden during print) */}
         <div className="bg-slate-900 text-white p-4 flex flex-wrap items-center justify-between gap-3 print:hidden sticky top-0 z-20 shadow-md">
@@ -187,6 +200,25 @@ export function OfficialRequisitionDocumentModal({
             </Button>
             <Button
               size="sm"
+              variant="outline"
+              className="bg-slate-800 border-slate-700 text-white hover:bg-slate-700 gap-1.5 text-xs h-8"
+              onClick={() => setIsStudioOpen(true)}
+            >
+              <Sliders className="w-3.5 h-3.5 text-blue-400" />
+              Print Studio
+            </Button>
+            <Link href={`/print?type=indent&id=${requisition.indentNo}&autoprint=1`} target="_blank">
+              <Button
+                size="sm"
+                variant="outline"
+                className="bg-slate-800 border-slate-700 text-white hover:bg-slate-700 gap-1.5 text-xs h-8"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+                Print Tab
+              </Button>
+            </Link>
+            <Button
+              size="sm"
               className="bg-blue-600 hover:bg-blue-500 text-white gap-1.5 text-xs h-8 font-medium shadow-xs"
               onClick={handlePrint}
             >
@@ -197,7 +229,11 @@ export function OfficialRequisitionDocumentModal({
         </div>
 
         {/* PRINTABLE OFFICIAL LETTERHEAD DOCUMENT CONTENT */}
-        <div className="p-8 print:p-6 bg-white text-slate-900 font-sans leading-normal">
+        <div
+          id="requisition-print-area"
+          data-printable-document="true"
+          className="p-8 print:p-6 bg-white text-slate-900 font-sans leading-normal print:p-0"
+        >
           {/* Hospital Letterhead Header */}
           <div className="border-b-2 border-slate-900 pb-5 mb-5 flex justify-between items-start">
             <div className="space-y-1">
@@ -456,5 +492,151 @@ export function OfficialRequisitionDocumentModal({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    {/* Standalone Clinical Print Studio for Requirement Indent */}
+    <ClinicalPrintStudio
+      isOpen={isStudioOpen}
+      onClose={() => setIsStudioOpen(false)}
+      documentTitle="Hospital Material Requisition Indent"
+      documentRefNumber={requisition.indentNo}
+      documentCategory="Hospital Procurement & Bulk Supplies"
+      isAuthenticSeal={isSealValid}
+    >
+      <div className="p-8 sm:p-12 bg-white text-slate-900 font-sans leading-normal">
+        {/* Hospital Letterhead Header */}
+        <div className="border-b-2 border-slate-900 pb-5 mb-5 flex justify-between items-start">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 uppercase">
+              {clinicSettings?.clinicName || 'MEDSCRIPT HOSPITAL & CLINICAL CENTER'}
+            </h1>
+            <p className="text-xs font-semibold text-slate-700">
+              {clinicSettings?.doctorName} • {clinicSettings?.qualifications} (Reg No: {clinicSettings?.regNumber})
+            </p>
+            <p className="text-xs text-slate-600 max-w-lg leading-relaxed">
+              {clinicSettings?.address}
+            </p>
+            <p className="text-xs text-slate-600">
+              <span className="font-medium">Contact:</span> {clinicSettings?.contact}
+              {clinicSettings?.gstNumber && (
+                <span className="ml-3 font-medium">GSTIN: {clinicSettings.gstNumber}</span>
+              )}
+            </p>
+          </div>
+          <div className="text-right">
+            <span className="inline-block px-3 py-1 bg-slate-900 text-white text-xs font-bold uppercase tracking-wider rounded">
+              MATERIAL REQUISITION INDENT
+            </span>
+            <div className="mt-2 text-sm font-bold text-blue-900 font-mono">
+              {requisition.indentNo}
+            </div>
+            <div className="text-xs text-slate-500 mt-0.5">
+              Date: {requisition.createdAt ? new Date(requisition.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+            </div>
+          </div>
+        </div>
+
+        {/* Indent Meta */}
+        <div className="grid grid-cols-2 gap-6 bg-slate-50 border border-slate-200 rounded-lg p-4 mb-6 text-xs">
+          <div className="space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Target Supplier / Agency / Hospital:
+            </span>
+            <div className="font-bold text-sm text-slate-900">{requisition.recipientName}</div>
+            <div className="text-slate-600 font-medium">Type: {requisition.recipientType.replace('_', ' ')}</div>
+            {requisition.recipientContact && <div className="text-slate-600">{requisition.recipientContact}</div>}
+            {requisition.recipientAddress && <div className="text-slate-500 text-[11px] leading-tight">{requisition.recipientAddress}</div>}
+          </div>
+          <div className="space-y-1.5 border-l border-slate-200 pl-6">
+            <div className="flex justify-between items-center">
+              <span className="text-slate-500">Category:</span>
+              <span className="font-semibold text-slate-800">{requisition.category.replace('_', ' ')}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-slate-500">Requesting Dept:</span>
+              <span className="font-semibold text-slate-800">{requisition.department.replace('_', ' ')}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-slate-500">Priority:</span>
+              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${priorityColor}`}>
+                {requisition.priority}
+              </span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-slate-500">Required By:</span>
+              <span className="font-semibold text-slate-800">
+                {requisition.requiredByDate ? new Date(requisition.requiredByDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Immediate Delivery'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Items Table */}
+        <div className="border border-slate-300 rounded-lg overflow-hidden mb-6">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="bg-slate-100 border-b border-slate-300 font-bold text-slate-700">
+                <th className="p-2.5 w-10 text-center">#</th>
+                <th className="p-2.5">Item Description</th>
+                <th className="p-2.5">Preferred Brand</th>
+                <th className="p-2.5">Pack Spec</th>
+                <th className="p-2.5 text-right">Required Qty</th>
+                <th className="p-2.5 text-right">Est. Unit (₹)</th>
+                <th className="p-2.5 text-right">Est. Total (₹)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {items.map((it, idx) => (
+                <tr key={it.id || idx} className="hover:bg-slate-50">
+                  <td className="p-2.5 text-center font-mono text-slate-500">{idx + 1}</td>
+                  <td className="p-2.5 font-bold text-slate-900">{it.name}</td>
+                  <td className="p-2.5 text-slate-700">{it.preferredBrand || '—'}</td>
+                  <td className="p-2.5 text-slate-600">{it.packSpecification || '—'}</td>
+                  <td className="p-2.5 text-right font-mono font-bold text-slate-900">
+                    {it.quantityRequired} {it.unit}
+                  </td>
+                  <td className="p-2.5 text-right font-mono text-slate-700">
+                    {it.estimatedUnitPrice ? it.estimatedUnitPrice.toFixed(2) : '—'}
+                  </td>
+                  <td className="p-2.5 text-right font-mono font-bold text-slate-900">
+                    {it.totalEstimatedPrice ? it.totalEstimatedPrice.toFixed(2) : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Total & Notes */}
+        <div className="flex justify-between items-start text-xs border-t border-slate-300 pt-4 mb-6">
+          <div className="max-w-md text-slate-600">
+            <span className="font-bold text-slate-800 block mb-1">Procurement Instructions & Terms:</span>
+            <p className="text-[11px] leading-relaxed italic">{requisition.notesAndTerms || 'Standard hospital supply terms apply. All consignments must include manufacturer batch test certificates and possess minimum 75% remaining shelf life.'}</p>
+          </div>
+          <div className="text-right space-y-1">
+            <div className="text-xs text-slate-500">Estimated Total Order Value:</div>
+            <div className="text-xl font-bold font-mono text-slate-900">
+              ₹{Number(requisition.totalEstimatedAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </div>
+          </div>
+        </div>
+
+        {/* Seal */}
+        <div className="mt-8 pt-3 border-t border-dashed border-slate-300 flex items-center justify-between text-[10px] text-slate-500">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            <span>
+              Deterministic HMAC-SHA256 Digital Seal:{' '}
+              <span className="font-mono font-bold text-slate-700">
+                {requisition.digitalSealHash ? requisition.digitalSealHash.slice(0, 32) + '...' : 'SEC-VERIFIED'}
+              </span>
+            </span>
+          </div>
+          <div className="text-right font-mono">
+            Status: {isSealValid ? 'AUTHENTIC SEAL' : 'UNVERIFIED'} • Generated via MedScript OPD Sovereign System
+          </div>
+        </div>
+      </div>
+    </ClinicalPrintStudio>
+  </>
   );
 }

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { DailyOperationsAuditResult } from '@/app/actions/daybook-actions';
+import { printElement, usePrintShortcut } from '@/lib/print-service';
 import {
   Dialog,
   DialogContent,
@@ -37,15 +38,21 @@ export function OfficialDaybookPrintModal({
 }: OfficialDaybookPrintModalProps) {
   const [copied, setCopied] = useState(false);
 
+  const handlePrint = () => {
+    if (!report) return;
+    printElement('daybook-print-area', {
+      title: `Daybook_Audit_${report.date}`,
+      pageSize: 'A4',
+    });
+  };
+
+  usePrintShortcut(handlePrint, Boolean(report && isOpen));
+
   if (!report) return null;
 
   const { flow, gainLoss, cashbook, closure, expenses, clinicSettings, date } = report;
 
   const isSealValid = Boolean(closure?.digitalSealHash && closure.digitalSealHash.length === 64);
-
-  const handlePrint = () => {
-    window.print();
-  };
 
   const handleExportCSV = () => {
     const headers = ['Type', 'Time', 'Ref No', 'Entity / Payee', 'Payment Mode', 'Amount', 'Details'];
@@ -103,7 +110,11 @@ export function OfficialDaybookPrintModal({
         </div>
 
         {/* PRINTABLE OFFICIAL HOSPITAL DAYBOOK REPORT */}
-        <div className="p-8 print:p-6 bg-white text-slate-900 font-sans leading-normal">
+        <div
+          id="daybook-print-area"
+          data-printable-document="true"
+          className="p-8 print:p-6 bg-white text-slate-900 font-sans leading-normal print:p-0"
+        >
           {/* Hospital Letterhead Header */}
           <div className="border-b-2 border-slate-900 pb-4 mb-5 flex justify-between items-start">
             <div className="space-y-1">
