@@ -26,8 +26,6 @@ sqlite.pragma('secure_delete = ON');
 // 2. Prevent temporary tables, index sorts, and intermediate queries from touching unencrypted disk (CWE-312)
 sqlite.pragma('temp_store = MEMORY');
 
-runMigrations(sqlite);
-
 // Physical Database Compartmentalization (NIST SP 800-53 / ISO 27799 / Zero-Trust)
 // Isolates edge medical devices and physical CCTV surveillance streams into separate compartments
 import {
@@ -1886,6 +1884,10 @@ try {
       log_output TEXT
     );
   `);
+
+  // Versioned migrations must run after the base tables above exist; several
+  // of them add columns to tables created in this schema block.
+  runMigrations(sqlite);
 
   // Seed default prescription templates if empty
   const tmplCount = sqlite.prepare('SELECT COUNT(*) as count FROM prescription_templates').get() as { count: number } | undefined;
