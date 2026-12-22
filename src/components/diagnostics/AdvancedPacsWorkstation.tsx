@@ -927,7 +927,7 @@ export function AdvancedPacsWorkstation({ record, priorRecords = [], onClose }: 
                       </div>
 
                       <div className="p-2 bg-slate-900 border border-slate-800 rounded">
-                        <div className="font-semibold text-purple-300">Calcaneus (Boehler's Angle):</div>
+                        <div className="font-semibold text-purple-300">Calcaneus (Boehler&apos;s Angle):</div>
                         <p className={boehlerResult?.isFractureSuspected ? 'text-rose-300' : 'text-emerald-300'}>
                           {boehlerResult?.message}
                         </p>
@@ -935,7 +935,7 @@ export function AdvancedPacsWorkstation({ record, priorRecords = [], onClose }: 
                     </div>
                   ) : (
                     <p className="text-[11px] text-slate-400 italic">
-                      Use the "Angle" tool on the left toolbar and click 3 points on the image to measure Cobb or Boehler's
+                      Use the &quot;Angle&quot; tool on the left toolbar and click 3 points on the image to measure Cobb or Boehler&apos;s
                       angle.
                     </p>
                   )}

@@ -797,7 +797,7 @@ export function MedicalCertificateModal({
                 <div className="py-12 text-center text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">
                   <Award className="w-8 h-8 mx-auto mb-2 text-slate-400" />
                   <p className="font-semibold text-xs text-slate-700">No medical certificates issued yet</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">Use the "Issue Certificate" tab to create one.</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Use the &quot;Issue Certificate&quot; tab to create one.</p>
                 </div>
               ) : (
                 <div className="space-y-3">

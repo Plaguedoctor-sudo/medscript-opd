@@ -706,7 +706,7 @@ export function PatientParameterTrends({
                   )}
                   {hoveredPoint.notes && (
                     <div className="text-[11px] text-slate-300 italic pt-1 border-t border-slate-800 mt-1">
-                      "{hoveredPoint.notes}"
+                      &quot;{hoveredPoint.notes}&quot;
                     </div>
                   )}
                 </div>
