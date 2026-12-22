@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * State-Level Actor & Sovereign Dignitary Cyber-Physical Defense Subsystem
  * Standards: DoD 5200.01 (Multi-Level Security), CNSSI 1253, DoD Directive 5210.41 (TPI),
  *            NIST SP 800-53 Rev 5 (AC-3, SC-7, SI-4), IEC 60601-1-8 (Medical Telemetry Integrity)

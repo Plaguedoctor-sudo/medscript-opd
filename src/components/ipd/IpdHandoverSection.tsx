@@ -2,7 +2,7 @@
 
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * Inpatient Shift & Round Handover System
  * Supports structured Clinical Round Handovers (Doctors) and Shift-to-Shift Handovers (Nurses).
  * Enables seamless inpatient visibility across shifts with explicit doctor and nurse attribution.

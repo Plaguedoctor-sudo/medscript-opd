@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * Military Level Security & Cryptographic Integrity Subsystem
  * Compliant with DoD Zero-Trust, NIST SP 800-53 Rev 5 & FIPS 140-3
  */

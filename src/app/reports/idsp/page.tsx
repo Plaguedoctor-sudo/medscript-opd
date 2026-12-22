@@ -362,7 +362,7 @@ export default function IdspSurveillancePage() {
             <div className="space-y-1">
               <p className="font-semibold text-slate-700">Official Weekly IDSP Presumptive Surveillance Return</p>
               <p className="text-[10px]">
-                Certified true and verified by Medical Officer in charge • Generated automatically from MedScript EMR
+                Attested by Medical Officer in charge • Generated from MedScript EMR
               </p>
             </div>
 

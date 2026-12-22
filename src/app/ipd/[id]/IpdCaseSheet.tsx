@@ -1013,7 +1013,7 @@ export function IpdCaseSheet({
           <div>
             <div className="flex items-center gap-2 text-[11px] text-slate-500 font-medium">
               <ShieldCheck className="w-4 h-4 text-purple-600" />
-              <span>Certified Inpatient Medical Record</span>
+              <span>Digitally Sealed Inpatient Medical Record</span>
             </div>
             <div className="text-[10px] text-slate-400 mt-0.5 font-mono">
               IPD Admission Seal: {admission.admissionNo}

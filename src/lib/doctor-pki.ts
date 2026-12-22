@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * Asymmetric Doctor Public Key Infrastructure (PKI) & Statutory Digital Signature Engine.
  * Conforms to:
  * - India Information Technology Act 2000 (Section 3: Digital Signature Standards)

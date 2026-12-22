@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * Asymmetric Doctor Public Key Infrastructure & Statutory Non-Repudiation Test Suite.
  * Standards: IT Act 2000 Section 3, BSA 2023 Section 65B, FIPS 186-5 (ECDSA P-256).
  */

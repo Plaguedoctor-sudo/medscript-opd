@@ -398,7 +398,7 @@ Thank you for visiting ${settings?.clinicName || 'our clinic'}.`;
           <div className="space-y-1">
             <div className="flex items-center gap-1.5 font-bold text-slate-700">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              MedScript EMR Certified Electronic Receipt
+              MedScript EMR Electronic Receipt
             </div>
             <p className="text-[10px]">
               Computer-generated receipt • Valid without physical signature • {formatDate(invoice.createdAt)}

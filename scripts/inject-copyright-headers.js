@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * MedScript OPD - Statutory Copyright Header Injector
- * Prepends a legally binding proprietary copyright notice to all core source modules.
+ * MedScript OPD - SPDX License Header Injector
+ * Prepends an Apache-2.0 license notice to core source modules.
  * Run once; idempotent — will not double-inject if header already present.
  */
 
@@ -14,17 +14,15 @@ const AUTHOR = 'Plaguedoctor-sudo';
 const EMAIL = 'veidmne9@anonaddy.me';
 
 const TS_HEADER = `/**
- * Copyright (c) ${YEAR} ${AUTHOR} <${EMAIL}>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
- * Unauthorized reproduction, reverse engineering, or redistribution is strictly prohibited.
+ * Copyright (c) ${YEAR} ${AUTHOR} <${EMAIL}>
+ * SPDX-License-Identifier: Apache-2.0
  * See LICENSE at project root for full terms.
  */
 `;
 
 const TSX_HEADER = `/**
- * Copyright (c) ${YEAR} ${AUTHOR} <${EMAIL}>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
- * Unauthorized reproduction, reverse engineering, or redistribution is strictly prohibited.
+ * Copyright (c) ${YEAR} ${AUTHOR} <${EMAIL}>
+ * SPDX-License-Identifier: Apache-2.0
  * See LICENSE at project root for full terms.
  */
 `;

@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * Physical Database Compartmentalization & Threat Isolation Test Suite.
  * Validates DoD STIG / NIST SP 800-53 multi-tier database segregation:
  * 1. Core Clinical OPD & Patient PHI Compartment

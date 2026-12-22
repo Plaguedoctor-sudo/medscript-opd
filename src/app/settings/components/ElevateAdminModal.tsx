@@ -81,7 +81,7 @@ export function ElevateAdminModal({ open, onOpenChange }: ElevateAdminModalProps
                   className="h-9 text-xs font-mono"
                 />
                 <p className="text-[11px] text-slate-500">
-                  Accepts your configured consultation desk Doctor PIN (e.g. 1234) or your administrative staff login password.
+                  Accepts your configured consultation desk Doctor PIN or your administrative staff login password.
                 </p>
               </div>
             </div>

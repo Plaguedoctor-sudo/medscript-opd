@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Proprietary-red.svg" alt="License: Proprietary"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
   <a href="https://nextjs.org"><img src="https://img.shields.io/badge/Next.js-16.3-black.svg" alt="Next.js"></a>
-  <a href="https://react.dev"><img src="https://img.shields.io/badge/React-19.2-61dafb.svg" alt="React 19"></a>
+  <a href="https://react.dev"><img src="https://img.shields.io/badge/React-19.3-61dafb.svg" alt="React 19"></a>
   <a href="https://www.sqlite.org"><img src="https://img.shields.io/badge/SQLite-WAL%20Mode-003B57.svg" alt="SQLite WAL"></a>
   <a href="https://flatpak.org"><img src="https://img.shields.io/badge/Flatpak-Linux%20Package-4a90d9.svg" alt="Flatpak"></a>
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS-success.svg" alt="Platforms">
@@ -123,13 +123,13 @@ MedScript OPD conforms to the Freedesktop and Flathub packaging specifications:
 ./scripts/build-flatpak.sh
 
 # Run via Flatpak
-flatpak run io.github.medscript.MedScriptOPD
+flatpak run io.github.Plaguedoctor_sudo.MedScriptOPD
 ```
 The application will appear in your desktop application menu with native icons and isolated sandbox storage.
 
 ---
 
-### Option 2: Linux Native & Background Autostart
+### Option 3: Linux Native & Background Autostart
 
 ```bash
 # 1. Run in current terminal (opens browser automatically)
@@ -149,7 +149,7 @@ systemctl --user stop medscript     # Stop server
 
 ---
 
-### Option 3: Windows (1-Click Standalone Desktop Window)
+### Option 4: Windows (1-Click Standalone Desktop Window)
 
 1. Download or clone this repository.
 2. Double-click **`start-windows.bat`**.
@@ -160,7 +160,7 @@ systemctl --user stop medscript     # Stop server
 
 ---
 
-### Option 4: Clinic Local Area Network (LAN) / Tablets
+### Option 5: Clinic Local Area Network (LAN) / Tablets
 
 Allow nursing stations, receptionists, or doctors on iPads/Android tablets to connect over clinic Wi-Fi:
 
@@ -171,7 +171,7 @@ The launcher displays your exact local network URL (e.g., `http://192.168.1.45:3
 
 ---
 
-### Option 5: Docker Container
+### Option 6: Docker Container
 
 Deploy with Docker or Docker Compose on local clinic servers, Home Assistant, or NAS:
 
@@ -228,49 +228,43 @@ npm run package:release
 MedScript OPD employs defense-in-depth security to protect patient data and ensure clinical workflow integrity:
 
 ### Disk Encryption
-- **Linux**: Enable full-disk encryption during OS installation (LUKS2 for ext4, FileVault 2 for macOS, BitLocker for Windows).
-- **Recommendation**: Use TPM 2.0 hardware encryption for automatic key protection and sealed storage.
-- **Backup strategy**: Encrypted backups stored in `./backups/` with detached GPG signatures for integrity verification.
+- **Linux**: Enable full-disk encryption during OS installation (LUKS2 for ext4, FileVault 2 for macOS, BitLocker for Windows), or provision the optional LUKS2 vault via `scripts/setup-luks-vault.sh` / `scripts/enroll-tpm2.sh`.
+- **Backups**: Encrypted backup archives are written under `./backups/` (`chmod 700`).
 
 ### Software Updates & Patch Management
-- **Automated dependency auditing**: `npm run audit:ci` runs on every pull request, blocking merges with unresolved High or Critical CVEs.
-- **Dependabot**: Daily dependency scanning for CVE advisories (configured in `.github/dependabot.yml`).
-- **Release cadence**: Security patches released within 48 hours for Critical severity (CVSS 9.0-10.0), 7 days for High severity (CVSS 7.0-8.9).
-- **Manual update check**: Run `npm audit` regularly to check for vulnerable dependencies.
+- **Automated dependency auditing**: `npm run audit:ci` checks production dependencies against High/Critical CVEs.
+- **Dependabot**: Daily npm scanning and weekly GitHub Actions scanning configured in `.github/dependabot.yml`.
+- **Manual update check**: Run `npm audit` regularly to inspect dependencies.
 
 ### Hardened HTTP Security Headers
 - `Strict-Transport-Security: max-age=31536000; includeSubDomains`
-- `X-Frame-Options: DENY` - prevents clickjacking attacks
-- `X-Content-Type-Options: nosniff` - prevents MIME-type sniffing
-- `Content-Security-Policy: default-src 'self'; style-src 'self'; img-src 'self'; script-src 'none'` - mitigates XSS risks
-- Anti-caching headers for all patient record endpoints
+- `X-Frame-Options: DENY` — mitigates clickjacking
+- `X-Content-Type-Options: nosniff` — prevents MIME-type sniffing
+- Nonce-based `Content-Security-Policy` in `src/proxy.ts` (`default-src 'self'`, `'strict-dynamic'` scripts, `object-src 'none'`, `frame-ancestors 'none'`)
+- Anti-caching (`no-store`) headers on sensitive responses
 
 ### Consultation Desk Access Control
-- **PIN authentication**: 6-digit minimum PIN with brute-force rate limiting (5 failed attempts → 5-minute lockout)
-- **Inactivity auto-lock**: Configurable timeout (5, 10, 15, 30, or 60 minutes) with 30-second warning countdown
-- **POSIX 0600 permissions**: SQLite database files and backup directories restricted to owner-only access
-- **Session timeout**: Automatic logout after period of inactivity
+- **PIN & Credential Authentication**: Configurable desk PIN (4-digit default minimum, configurable higher in Security Settings) with brute-force rate limiting (5 failed attempts → 5-minute lockout), plus `scrypt` password authentication for staff accounts.
+- **Inactivity auto-lock**: Configurable timeout (5, 10, 15, 30, or 60 minutes) with a 30-second warning countdown.
+- **POSIX 0600 permissions**: SQLite database files (`0600`) and backup directories (`0700`) restricted to owner-only access.
+- **Session timeout**: Shift expiration and idle session invalidation.
 
-### Immutable Audit Trail
-- Timestamped logging of all logins, patient creations, prescription amendments, deletions, and data exports
-- Append-only log files with root-owned protection
-- Log integrity verification via SHA-256 hash checking
-- Retention policy: 7 years minimum for clinical audit records
+### Chained Local Audit Trail
+- Timestamped logging of logins, patient creations, prescription amendments, deletions, and data exports
+- Local append-only hash/WORM audit verification utilities (`npm run audit:verify`, `npm run audit:worm:verify`)
 
-### Supply Chain Integrity
-- **CycloneDX SBOM**: Every production build generates an official SBOM (`bom.json`) per NIST SP 800-218
-- **Software Composition Analysis**: Automated SCA on every PR via `npm run audit:ci`
-- **Dependency pinning**: Exact versions locked in `package-lock.json`; no semver ranges in production
-- **GPG signature verification**: Release packages signed and verified during installation
+### Supply Chain Integrity & Certification Status
+- **CycloneDX SBOM**: Production builds generate a CycloneDX SBOM (`bom.json`) via `@cyclonedx/cyclonedx-npm`.
+- **Software Composition Analysis**: Automated checks via `npm run audit:ci`, CodeQL, Codacy, and Snyk.
+- **Dependency pinning**: Versions locked in `package-lock.json`.
+- **External Certifications**: No third-party penetration test, validated FIPS 140-3 module certificate, or NHA ABDM production empanelment has been issued (see `security/FINAL-GO-NO-GO.md`).
 
 ### Vulnerability Reporting
 If you discover a security vulnerability in MedScript OPD:
 
 1. **Do NOT report via public GitHub issues**
-2. Email security maintainers at: `security@medscript.org`
-3. Or open a private [GitHub Security Advisory](https://github.com/Plaguedoctor-sudo/medscript-opd/security/advisories)
-4. Include: vulnerability description, attack vector, reproduction steps, OS/environment details
-5. Acknowledgement within 24 hours; patch coordination prior to public disclosure
+2. Open a private [GitHub Security Advisory](https://github.com/Plaguedoctor-sudo/medscript-opd/security/advisories) or email `veidmne9@anonaddy.me`
+3. Include: vulnerability description, attack vector, reproduction steps, and OS/environment details
 
 For full details, please read the [SECURITY.md](SECURITY.md) policy document.
 
@@ -278,12 +272,13 @@ For full details, please read the [SECURITY.md](SECURITY.md) policy document.
 
 ## 🤝 Contributing
 
-Contributions are warmly welcomed! Please read our [CONTRIBUTING.md](CONTRIBUTING.md) guide before submitting pull requests.
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting pull requests.
 
 ---
 
-## 📄 Intellectual Property & Licensing
+## 📄 Licensing & Disclaimers
 
-MedScript OPD is proprietary clinical software.  
-Copyright © 2026 **Plaguedoctor-sudo** (MBBS, Reg No: REG-0000000). All Rights Reserved.  
-Commercial reproduction, reverse engineering, redistribution, or unauthorized deployment without prior written permission is strictly prohibited. For complete terms, see [LICENSE](LICENSE) and [regulatory dossiers](regulatory/).
+MedScript OPD is open-source software licensed under the **Apache License, Version 2.0**.  
+Copyright © 2026 **Plaguedoctor-sudo**. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for complete terms.
+
+This software is provided as-is for clinical documentation workflow support; licensed practitioners remain solely responsible for independent clinical judgment, regulatory compliance, and formal NHA/statutory certifications in their deployment environment.

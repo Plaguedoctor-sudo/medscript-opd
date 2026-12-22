@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  */
 import { decryptPhi, encryptPhiV4 } from './crypto-storage';
 import { currentPhiKeyVersion, readPhiKeyVersion } from './phi-kms';

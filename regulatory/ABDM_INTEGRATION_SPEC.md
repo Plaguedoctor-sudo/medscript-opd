@@ -5,15 +5,13 @@ This specification outlines the technical steps to certify and register **MedScr
 
 ---
 
-### 1. Developer Registration
+### 1. Developer Registration (Target Production Workflow)
+To pursue formal NHA ABDM certification in a clinic deployment:
 1. Navigate to the **ABDM Sandbox Portal**: [https://sandbox.abdm.gov.in](https://sandbox.abdm.gov.in).
-2. Register as a **Health Facility / Healthcare Technology Provider**:
-   - Organization Name: `Authorized Clinic / MedScript Healthcare Technologies`
-   - Clinical Contact: `Plaguedoctor-sudo (MBBS, Reg No: REG-0000000)`
-   - Contact Email: `veidmne9@anonaddy.me` | Phone: `+91 0000000000`
-3. ABDM generates Sandbox API credentials:
-   - `CLIENT_ID`: ABDM Client Identifier
-   - `CLIENT_SECRET`: Secure client secret for generating bearer gateway tokens.
+2. Register your own **Health Facility / Healthcare Technology Provider** organization and clinical contact details.
+3. Obtain Sandbox API credentials (`CLIENT_ID`, `CLIENT_SECRET`) for generating gateway tokens.
+
+> **Status**: MedScript OPD currently implements offline schema structures, FHIR R4 bundle serialization, and a local sandbox test harness (`src/lib/abdm/`). It is **not** pre-certified by NHA; live gateway integration requires your own registered facility credentials and formal NHA exit interview.
 
 ---
 

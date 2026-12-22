@@ -1,10 +1,9 @@
 {
   "title": "MedScript OPD - Offline-First Outpatient Prescription & Electronic Medical Records (EMR) System",
-  "description": "MedScript OPD is a sovereign, offline-first Electronic Medical Records (EMR) and clinical prescription system designed for independent physicians and outpatient clinics. It features cryptographic prescription integrity sealing, real-time drug-drug interaction surveillance, ICD-10 diagnostic coding, role-based clinical access control, and FHIR R4 health data interoperability. Built for complete data sovereignty — patient records never leave the clinic premises.",
+  "description": "MedScript OPD is an offline-first Electronic Medical Records (EMR) and outpatient clinical prescription application built with Next.js and local SQLite. It includes local HMAC-SHA256 tamper-evidence sealing for prescriptions, drug interaction alerts, ICD-10 diagnostic lookup, role-based access control, and HL7 FHIR R4 bundle export utilities.",
   "creators": [
     {
       "name": "Plaguedoctor-sudo",
-      "affiliation": "Authorized Clinic, Maharashtra, India",
       "orcid": "",
       "gnd": ""
     }
@@ -23,16 +22,15 @@
     "Healthcare IT",
     "SQLite",
     "Next.js",
-    "TypeScript",
-    "India"
+    "TypeScript"
   ],
   "license": {
-    "id": "other-closed"
+    "id": "Apache-2.0"
   },
-  "access_right": "closed",
+  "access_right": "open",
   "upload_type": "software",
   "publication_date": "2026-09-27",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "language": "eng",
   "related_identifiers": [
     {
@@ -41,5 +39,5 @@
       "scheme": "url"
     }
   ],
-  "notes": "Copyright (c) 2026 Plaguedoctor-sudo. All Rights Reserved. Proprietary and Confidential. MCI/MMC Registration No: REG-0000000. Authorized Clinic, Maharashtra, India."
+  "notes": "Licensed under the Apache License, Version 2.0 (see LICENSE)."
 }

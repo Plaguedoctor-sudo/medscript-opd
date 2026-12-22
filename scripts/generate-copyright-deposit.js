@@ -30,18 +30,13 @@ const CORE_FILES = [
 ];
 
 const HEADER = `================================================================================
-STATUTORY COMPUTER SOFTWARE SOURCE CODE DEPOSIT
-REGISTRAR OF COPYRIGHTS, COPYRIGHT OFFICE, NEW DELHI, INDIA
-FORM XIV | THE COPYRIGHT ACT, 1957
+SOURCE CODE SNAPSHOT BUNDLE — MEDSCRIPT OPD
 ================================================================================
-TITLE OF WORK: MedScript OPD (v1.1.1)
-CLASS OF WORK: Computer Software / Literary Work
-AUTHOR & APPLICANT: Plaguedoctor-sudo, MBBS
-REGISTRATION NUMBER (MCI/MMC): REG-0000000
-ORGANIZATION / CLINIC: Authorized Clinic, Maharashtra, India
-DATE OF DEPOSIT: ${new Date().toISOString().split('T')[0]}
+TITLE OF WORK: MedScript OPD (v1.2.0)
+LICENSE: Apache License 2.0 (see LICENSE)
+MAINTAINER: Plaguedoctor-sudo <veidmne9@anonaddy.me>
+DATE OF GENERATION: ${new Date().toISOString().split('T')[0]}
 LANGUAGE: TypeScript, React, Next.js, SQLite SQL
-ENVIRONMENT: POSIX Linux, Single-Tenant Embedded Runtime, Flatpak Container
 ================================================================================
 
 TABLE OF DEPOSITED MODULES:
@@ -64,7 +59,7 @@ for (const relPath of CORE_FILES) {
 
   outputContent += `\n/* ============================================================================\n`;
   outputContent += ` * MODULE: ${relPath}\n`;
-  outputContent += ` * LINES: ${lines.length} | COPYRIGHT (C) 2026 PLAGUEDOCTOR-SUDO\n`;
+  outputContent += ` * LINES: ${lines.length} | APACHE-2.0 — COPYRIGHT (C) 2026 PLAGUEDOCTOR-SUDO\n`;
   outputContent += ` * ============================================================================ */\n\n`;
 
   lines.forEach((line, idx) => {
@@ -74,8 +69,8 @@ for (const relPath of CORE_FILES) {
 }
 
 outputContent += `\n/* ============================================================================\n`;
-outputContent += ` * END OF STATUTORY SOURCE CODE DEPOSIT\n`;
-outputContent += ` * APPLICANT: PLAGUEDOCTOR-SUDO | ALL RIGHTS RESERVED\n`;
+outputContent += ` * END OF SOURCE CODE SNAPSHOT BUNDLE\n`;
+outputContent += ` * LICENSED UNDER APACHE-2.0 — MAINTAINER: PLAGUEDOCTOR-SUDO\n`;
 outputContent += ` * ============================================================================ */\n`;
 
 fs.writeFileSync(OUTPUT_FILE, outputContent, 'utf8');

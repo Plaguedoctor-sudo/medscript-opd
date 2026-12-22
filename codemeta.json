@@ -1,34 +1,21 @@
 # CODEMETA.json — Standard Software Metadata for Research & Archival
-# Used by: Zenodo, Software Heritage, GitHub Citation, OpenAIRE, DataCite
 {
   "@context": "https://doi.org/10.5063/schema/codemeta-2.0",
   "@type": "SoftwareSourceCode",
   "name": "MedScript OPD",
-  "version": "1.1.1",
-  "description": "Sovereign offline-first Electronic Medical Records (EMR) and clinical prescription system for independent physicians and outpatient clinics. Features cryptographic prescription integrity sealing, real-time drug interaction surveillance, ICD-10 diagnostic coding, role-based access control, and FHIR R4 health data interoperability.",
+  "version": "1.2.0",
+  "description": "Offline-first Electronic Medical Records (EMR) and outpatient prescription management system built with Next.js and local SQLite. Features local HMAC-SHA256 prescription tamper-evidence seals, drug interaction alerts, ICD-10 lookup, role-based access control, and HL7 FHIR R4 bundle export.",
   "license": "https://github.com/Plaguedoctor-sudo/medscript-opd/blob/main/LICENSE",
   "codeRepository": "https://github.com/Plaguedoctor-sudo/medscript-opd",
   "dateCreated": "2026-09-08",
-  "dateModified": "2026-09-27",
+  "dateModified": "2026-12-22",
   "datePublished": "2026-09-27",
-  "isAccessibleForFree": false,
+  "isAccessibleForFree": true,
   "author": [
     {
       "@type": "Person",
       "name": "Plaguedoctor-sudo",
-      "jobTitle": "Physician & Software Author",
-      "affiliation": {
-        "@type": "Organization",
-        "name": "Authorized Clinic",
-        "address": {
-          "@type": "PostalAddress",
-          "streetAddress": "Clinic Address",
-          "addressLocality": "Clinic City",
-          "addressRegion": "Maharashtra",
-          "postalCode": "443201",
-          "addressCountry": "IN"
-        }
-      },
+      "jobTitle": "Software Maintainer",
       "email": "veidmne9@anonaddy.me"
     }
   ],
@@ -49,7 +36,7 @@
     "Next.js 16",
     "SQLite"
   ],
-  "operatingSystem": "Linux",
+  "operatingSystem": "Linux, Windows, macOS",
   "applicationCategory": "HealthcareApplication",
   "keywords": [
     "EMR",
@@ -62,11 +49,10 @@
     "ICD-10",
     "FHIR R4",
     "ABDM",
-    "India",
     "Offline-First"
   ],
   "softwareRequirements": "Node.js >= 20",
   "developmentStatus": "active",
   "referencePublication": "",
-  "citation": "Plaguedoctor-sudo (2026). MedScript OPD: Sovereign Offline-First EMR & Prescription System (v1.1.1). Authorized Clinic, India."
+  "citation": "Plaguedoctor-sudo (2026). MedScript OPD: Offline-First EMR & Prescription System (v1.2.0). https://github.com/Plaguedoctor-sudo/medscript-opd"
 }

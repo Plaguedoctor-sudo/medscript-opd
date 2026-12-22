@@ -294,7 +294,7 @@ export function MilitarySecurityCommandCenter({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs uppercase tracking-widest font-mono opacity-80">
-                    Healthcare Threat &amp; Incident Matrix (ISO 27799 / DISHA)
+                    Local Security Posture &amp; Incident Matrix
                   </span>
                   <Badge className={`font-mono text-xs px-2.5 py-0.5 font-bold ${getDefconBadge(defcon.level)}`}>
                     SECURITY LEVEL {defcon.level}
@@ -425,7 +425,7 @@ export function MilitarySecurityCommandCenter({
                   </span>
                 </div>
                 <CardDescription className="text-xs text-slate-400">
-                  Hardware-level full partition encryption protecting database &amp; backups against physical theft
+                  Optional full-partition LUKS2 vault status (when provisioned via host vault scripts)
                 </CardDescription>
               </div>
             </div>
@@ -476,7 +476,7 @@ export function MilitarySecurityCommandCenter({
                     Fleet-Wide Cryptographic Integrity Sweep
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    FIPS 140-3 &amp; NIST SP 800-53 Merkle/HMAC-SHA256 data tampering verifier
+                    Local HMAC-SHA256 &amp; Merkle chain tampering check (Node.js crypto; non-FIPS unless configured with a validated FIPS provider)
                   </CardDescription>
                 </div>
               </div>
@@ -578,7 +578,7 @@ export function MilitarySecurityCommandCenter({
                     Host IP Quarantine &amp; Blacklist
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Autonomous deep payload inspection (WAF/IDS) perimeter drop list
+                    Application-layer payload heuristic inspection &amp; IP blocklist
                   </CardDescription>
                 </div>
               </div>
@@ -673,7 +673,7 @@ export function MilitarySecurityCommandCenter({
                   Active Threat Hunting & Post-Breach IOC Scanner
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  MITRE ATT&CK® & FFRDC deep forensic inspection: detects audit ledger gaps, session anomalies, unsealed clinical records, and exfiltration patterns
+                  Local forensic audit log &amp; integrity scanner: checks audit ledger gaps, session anomalies, unsealed clinical records, and anomaly patterns
                 </CardDescription>
               </div>
             </div>
@@ -790,7 +790,7 @@ export function MilitarySecurityCommandCenter({
               </div>
               <div>
                 <CardTitle className="text-base font-bold text-slate-900">
-                  Mission Cyber Resilience Drills (Security Testing)
+                  Security Verification Drills (Local Input &amp; Quarantine Tests)
                 </CardTitle>
                 <CardDescription className="text-xs">
                   Trigger controlled synthetic exploits to verify automated quarantine, alert dispatch, and defense escalation

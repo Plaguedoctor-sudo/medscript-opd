@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * Healthcare Standard Cryptographic Integrity Subsystem
  * Compliant with ABDM, DISHA, HIPAA, and ISO 27799 / ISO 27001
  */

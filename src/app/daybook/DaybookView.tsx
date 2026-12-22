@@ -298,7 +298,7 @@ export function DaybookView({
             </div>
             <div>
               <p className="font-bold text-emerald-900 dark:text-emerald-200">
-                Daybook Sealed & Certified {closure.closedAt ? `on ${new Date(closure.closedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''} by {closure.auditedByName}
+                Daybook Digitally Sealed {closure.closedAt ? `on ${new Date(closure.closedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''} by {closure.auditedByName}
               </p>
               <p className="text-xs text-emerald-700 dark:text-emerald-400 font-mono mt-0.5">
                 Digital Seal: {closure.digitalSealHash ? closure.digitalSealHash.slice(0, 32) : ''}...

@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * Military-Grade FIPS 140-3 Cryptographic Integrity, In-Memory Zeroization & Multi-Level Security Subsystem
  * Standards: FIPS 140-3, DoD STIG High Baseline, NIST SP 800-53 Rev 5, CNSSI 1253, DoD Directive 5210.41
  */

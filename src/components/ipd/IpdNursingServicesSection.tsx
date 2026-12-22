@@ -2,7 +2,7 @@
 
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * Inpatient Nursing Procedures & Clinical Services Log
  * Explicitly records and displays Administering Nurse and Round Attending Doctor names
  * for Oxygen Therapy, Airway Suctioning, Surgical Drainage Care, and other bedside interventions.

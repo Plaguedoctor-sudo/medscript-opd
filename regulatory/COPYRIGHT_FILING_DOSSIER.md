@@ -1,7 +1,7 @@
-# Form XIV Copyright Application Dossier (Government of India)
-## Under Rule 70 of the Copyright Rules, 2013 | Copyright Act, 1957
+# Form XIV Copyright Application Template (Reference Only)
+## Copyright Rules, 2013 | Copyright Act, 1957 (India)
 
-This document contains the exact pre-filled particulars required for submitting an online application for **Computer Software Copyright** on the official portal of the Registrar of Copyrights, New Delhi ([https://copyright.gov.in](https://copyright.gov.in)).
+*(Reference template only — fill in your own legal name, clinic address, and registration details if filing an independent application. MedScript OPD in this repository is published under the Apache License, Version 2.0.)*
 
 ---
 

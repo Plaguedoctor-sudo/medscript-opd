@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * Military Threat Sentinel & Intrusion Detection System (IDS / WAF)
  * Standards: DISA STIG, DoD Cyber Command Readiness, NIST SP 800-53 Rev 5
  */

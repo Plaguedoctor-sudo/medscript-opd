@@ -360,7 +360,7 @@ export function LoginForm({
                 Hardened Sovereign Setup • Default Credentials Permanently Eliminated
               </div>
               <p className="leading-relaxed text-amber-800">
-                In strict compliance with NIST SP 800-218 and OWASP security standards, MedScript OPD does not ship with default or demo passwords. Please initialize your sovereign Chief Medical Officer / Admin Doctor credentials.
+                MedScript OPD does not ship with default administrator passwords. Please initialize your Chief Medical Officer / Admin Doctor credentials.
               </p>
             </div>
 

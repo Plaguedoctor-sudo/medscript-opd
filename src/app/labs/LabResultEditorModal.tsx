@@ -2,7 +2,7 @@
 
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * Exclusive Lab Technician Diagnostic Results Editor.
  */
 

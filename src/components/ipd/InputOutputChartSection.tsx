@@ -1,9 +1,8 @@
 'use client';
 
 /**
- * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
- * Unauthorized reproduction, reverse engineering, or redistribution is strictly prohibited.
+ * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>
+ * SPDX-License-Identifier: Apache-2.0
  * See LICENSE at project root for full terms.
  */
 

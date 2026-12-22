@@ -39,20 +39,19 @@ const now = new Date();
 const isoTime = now.toISOString();
 
 const certificate = `================================================================================
-     CRYPTOGRAPHIC PROOF OF EXISTENCE CERTIFICATE
-     MedScript OPD - Proprietary Clinical Software
+     CRYPTOGRAPHIC PROOF OF EXISTENCE MANIFEST
+     MedScript OPD - Open-Source Clinical Software (Apache-2.0)
 ================================================================================
 
-CERTIFICATE DETAILS
-───────────────────
+MANIFEST DETAILS
+────────────────
 Title         : MedScript OPD (Offline-First EMR & Prescription System)
-Version       : 1.1.1
-Author        : Plaguedoctor-sudo, MBBS
-MMC Reg. No.  : REG-0000000
-Organization  : Authorized Clinic, Maharashtra, India
-Contact       : veidmne9@anonaddy.me | +91 0000000000
-Certificate   : Generated ${isoTime}
-Algorithm     : SHA-256 (FIPS 180-4)
+Version       : 1.2.0
+Maintainer    : Plaguedoctor-sudo
+Contact       : veidmne9@anonaddy.me
+License       : Apache License 2.0 (see LICENSE)
+Generated     : ${isoTime}
+Algorithm     : SHA-256 (Node.js crypto)
 
 MASTER FINGERPRINT (SHA-256 of all source files)
 ─────────────────────────────────────────────────
@@ -68,26 +67,20 @@ HOW TO VERIFY INTEGRITY
 Run this script again on the source tree:
   node scripts/generate-proof-of-existence.js
 
-If the "MASTER FINGERPRINT" matches the value above, the source code is identical
-to what was certified by Plaguedoctor-sudo on ${isoTime}.
+If the "MASTER FINGERPRINT" matches the value above, the source code matches
+the digest generated on ${isoTime}.
 
-LEGAL SIGNIFICANCE
-──────────────────
-This certificate, combined with:
-  1. Git commit history (timestamped cryptographic DAG)
-  2. Internet Archive snapshot: https://web.archive.org/web/20260927140317/https://github.com/Plaguedoctor-sudo/medscript-opd
-  3. Software Heritage Archive: https://archive.softwareheritage.org (Save ID: 2508155)
-  4. Proprietary LICENSE file in repository root
-
-...constitutes prima facie evidence of authorship, creation date, and sole
-proprietorship under the Copyright Act, 1957 (India) and the Berne Convention.
+ARCHIVAL REFERENCES
+───────────────────
+  1. Git commit history: https://github.com/Plaguedoctor-sudo/medscript-opd
+  2. Apache-2.0 LICENSE file in repository root
 
 PER-FILE HASH MANIFEST (${fileHashes.length} files)
 ─────────────────────────────────────────────────────
 ${fileHashes.map(f => `${f.hash}  ${f.file}`).join('\n')}
 
 ================================================================================
-Copyright (c) 2026 Plaguedoctor-sudo. All Rights Reserved.
+Copyright (c) 2026 Plaguedoctor-sudo. Licensed under the Apache License, Version 2.0.
 ================================================================================
 `;
 

@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * Edge Devices & Physical Security Compartments Bridge
  * Unifies access to the isolated Medical Device Telemetry Compartment and
  * the isolated CCTV Surveillance Compartment.

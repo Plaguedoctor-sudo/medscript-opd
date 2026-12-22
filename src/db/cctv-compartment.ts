@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * CCTV Physical Surveillance Database Compartment
  * Physically isolates high-bandwidth physical security camera registries, incident triggers,
  * and NVR video recording chunk metadata from core clinical PHI and ICU patient vitals.

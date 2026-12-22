@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Plaguedoctor-sudo <veidmne9@anonaddy.me>. All Rights Reserved.
- * MedScript OPD - Proprietary Clinical Software.
+ * MedScript OPD (Apache-2.0).
  * Shared in-memory zeroization primitive (NIST SP 800-88 / DoD 5220.22-M 3-pass).
  */
 import crypto from 'crypto';

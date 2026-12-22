@@ -82,10 +82,10 @@ Before submitting a Pull Request, ensure that:
    ```bash
    git push origin feature/your-feature-name
    ```
-4. Open a Pull Request against the `master` branch of `medscript/medscript-opd`.
+4. Open a Pull Request against the `main` branch of `Plaguedoctor-sudo/medscript-opd`.
 5. Clearly describe what changed and link any relevant issues.
 
 ---
 
 ## Intellectual Property & Contributor Terms
-By contributing to MedScript OPD, you acknowledge and agree that all intellectual property, copyright, and patentable inventions in your contributions are assigned to Plaguedoctor-sudo pursuant to the [Proprietary Software License](LICENSE).
+Contributions submitted to MedScript OPD are licensed under the Apache License, Version 2.0, pursuant to Section 5 of [LICENSE](LICENSE).

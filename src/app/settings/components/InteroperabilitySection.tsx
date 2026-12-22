@@ -56,14 +56,14 @@ export function InteroperabilitySection() {
                 <Globe className="w-5 h-5" />
               </div>
               <div>
-                <CardTitle className="text-xl">Interoperability &amp; National Standards (HL7® FHIR® &amp; ABDM)</CardTitle>
+                <CardTitle className="text-xl">Interoperability &amp; Data Format Utilities (HL7® FHIR® R4 &amp; ABDM Schema)</CardTitle>
                 <CardDescription className="text-xs">
-                  Global and national health data exchange compliant with HL7 FHIR Release 4 and Ayushman Bharat Digital Mission (ABDM).
+                  Local HL7 FHIR R4 JSON export and ABDM M1–M3 sandbox/schema utilities (not NHA-certified for production HIE without facility registration and exit interview).
                 </CardDescription>
               </div>
             </div>
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 self-start sm:self-auto">
-              <Share2 className="w-3.5 h-3.5" /> FHIR R4 &amp; ABDM Active
+              <Share2 className="w-3.5 h-3.5" /> FHIR R4 &amp; ABDM Schema
             </span>
           </div>
         </CardHeader>
@@ -83,10 +83,10 @@ export function InteroperabilitySection() {
             <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1">
               <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                ABDM Milestones 1, 2 &amp; 3
+                ABDM M1–M3 Schema &amp; Sandbox Tools
               </div>
               <p className="text-slate-600 text-[11px] leading-relaxed">
-                ABHA ID verification, Health Information Provider (HIP) care context linkages, and certified NRCES Composition document bundles.
+                ABHA format/sandbox verification, HIP care context linkage builders, and NRCES-structured Composition bundle generators (requires facility registration &amp; NHA certification for live production HIE).
               </p>
             </div>
 
@@ -109,7 +109,7 @@ export function InteroperabilitySection() {
                 Live FHIR R4 REST API Endpoints
               </h4>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                External electronic health record systems or national health exchanges can query certified FHIR R4 data in real time:
+                Authenticated local/LAN clients can query FHIR R4-formatted JSON endpoints:
               </p>
             </div>
 

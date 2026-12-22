@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.Plaguedoctor_sudo.MedScriptOPD</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MIT</project_license>
+  <project_license>Apache-2.0</project_license>
   <name>MedScript OPD</name>
   <summary>Offline-first outpatient prescription and electronic medical records system</summary>
 
