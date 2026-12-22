@@ -8,7 +8,7 @@ import { db } from "@/db";
 import { clinicSettings, patients, prescriptions } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { ClinicSettings, SafeClinicSettings } from "@/types";
+import { SafeClinicSettings } from "@/types";
 import { requireRole } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { encryptPhi, decryptPhi } from "@/lib/crypto-storage";
@@ -17,7 +17,21 @@ export async function getSettings(): Promise<SafeClinicSettings | null> {
   await requireRole(['doctor'], '/settings');
   const settings = await db.query.clinicSettings.findFirst();
   if (!settings) return null;
-  const { pinHash, staffPinHash, mfaSecret, mfaBackupCodes, sessionSecret, whatsappCloudToken, cloudSyncApiKey, ...safe } = settings;
+  const {
+    pinHash: _pinHash,
+    staffPinHash: _staffPinHash,
+    mfaSecret: _mfaSecret,
+    mfaBackupCodes: _mfaBackupCodes,
+    sessionSecret: _sessionSecret,
+    whatsappCloudToken,
+    cloudSyncApiKey,
+    ...safe
+  } = settings;
+  void _pinHash;
+  void _staffPinHash;
+  void _mfaSecret;
+  void _mfaBackupCodes;
+  void _sessionSecret;
   return {
     ...safe,
     hasWhatsappToken: Boolean(whatsappCloudToken),
@@ -162,7 +176,7 @@ export async function saveSettings(formData: FormData): Promise<SafeClinicSettin
 }
 
 export async function seedDemoData(): Promise<void> {
-  const role = await requireRole(['admin_doctor'], '/settings');
+  await requireRole(['admin_doctor'], '/settings');
   const clinicData = {
     doctorName: "Dr. Rajesh Sharma",
     qualifications: "MBBS, MD (General Medicine)",
@@ -687,7 +701,7 @@ export async function regenerateSslCertificatesAction(): Promise<{ success: bool
 
     await logAuditEvent({
       action: 'SYSTEM_CONFIG_UPDATED',
-      actorRole: role.toUpperCase() as any,
+      actorRole: role === 'admin_doctor' ? 'ADMIN_DOCTOR' : 'DOCTOR',
       details: 'Clinic SSL Certificates regenerated with updated network SAN addresses',
       status: 'SUCCESS',
     });

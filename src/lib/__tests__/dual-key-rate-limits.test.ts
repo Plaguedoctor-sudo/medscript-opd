@@ -3,10 +3,13 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 describe('dual-key credential rate limiting', () => {
-  const source = fs.readFileSync(
-    path.join(process.cwd(), 'src/app/login/actions.ts'),
-    'utf8'
-  );
+  const loginDir = path.join(process.cwd(), 'src/app/login');
+  const libDir = path.join(loginDir, '_lib');
+  const files = [
+    path.join(loginDir, 'actions.ts'),
+    ...fs.readdirSync(libDir).filter((f) => f.endsWith('.ts')).map((f) => path.join(libDir, f)),
+  ];
+  const source = files.map((file) => fs.readFileSync(file, 'utf8')).join('\n');
 
   it('checks both client IP and target credential key on every credential path', () => {
     expect(source).toContain("checkDualRateLimit(clientIp, 'pin:master')");

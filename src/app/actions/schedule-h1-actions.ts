@@ -6,7 +6,6 @@ import { logAuditEvent } from '@/lib/audit';
 import {
   recordScheduleH1Dispensation,
   getLowStockAlerts,
-  isScheduleH1Drug,
 } from '@/lib/pharmacy/schedule-h1';
 import { ScheduleH1Record } from '@/types';
 
@@ -57,15 +56,32 @@ export async function getScheduleH1RegisterAction(limit = 50): Promise<{
         ORDER BY dispense_date DESC
         LIMIT ?
       `)
-      .all(limit) as any[];
+      .all(limit) as Array<{
+        id: number;
+        dispense_date: number;
+        patient_id: number | null;
+        patient_name: string;
+        patient_contact: string;
+        patient_address: string | null;
+        prescribing_doctor_name: string;
+        prescribing_doctor_reg_no: string;
+        drug_name: string;
+        batch_number: string;
+        expiry_date: string;
+        quantity_dispensed: number;
+        unit: string;
+        dispensed_by_pharmacist: string;
+        prescription_ref: string | null;
+        verified_seal: string;
+      }>;
 
     const records: ScheduleH1Record[] = rows.map((r) => ({
       id: r.id,
       dispenseDate: new Date(r.dispense_date),
-      patientId: r.patient_id,
+      patientId: r.patient_id ?? undefined,
       patientName: r.patient_name,
       patientContact: r.patient_contact,
-      patientAddress: r.patient_address,
+      patientAddress: r.patient_address ?? undefined,
       prescribingDoctorName: r.prescribing_doctor_name,
       prescribingDoctorRegNo: r.prescribing_doctor_reg_no,
       drugName: r.drug_name,
@@ -74,7 +90,7 @@ export async function getScheduleH1RegisterAction(limit = 50): Promise<{
       quantityDispensed: r.quantity_dispensed,
       unit: r.unit,
       dispensedByPharmacist: r.dispensed_by_pharmacist,
-      prescriptionRef: r.prescription_ref,
+      prescriptionRef: r.prescription_ref ?? undefined,
       verifiedSeal: r.verified_seal,
     }));
 

@@ -1,6 +1,6 @@
 'use server';
 
-import { requireRole, isDoctor } from '@/lib/auth';
+import { requireRole } from '@/lib/auth';
 import { sqlite } from '@/db';
 import { logAuditEvent } from '@/lib/audit';
 import {
@@ -74,7 +74,48 @@ export async function getWhoChecklistsAction(admissionId: number): Promise<{
   try {
     const row = sqlite
       .prepare('SELECT * FROM who_surgical_checklists WHERE admission_id = ? ORDER BY id DESC LIMIT 1')
-      .get(admissionId) as any;
+      .get(admissionId) as {
+        id: number;
+        admission_id: number;
+        patient_id: number;
+        surgery_name: string;
+        ot_number: string;
+        operating_surgeon: string;
+        anesthesiologist: string;
+        scrub_nurse: string;
+        sign_in_patient_confirmed: number;
+        sign_in_site_marked: number;
+        sign_in_anesthesia_safety_check: number;
+        sign_in_pulse_oximeter_active: number;
+        sign_in_allergy_confirmed: number;
+        sign_in_difficult_airway_risk: number;
+        sign_in_aspiration_risk: number;
+        sign_in_blood_loss_risk_estimated_ml: number | null;
+        sign_in_completed_at: number | null;
+        sign_in_signed_by: string | null;
+        time_out_team_introduced: number;
+        time_out_patient_identified: number;
+        time_out_procedure_confirmed: number;
+        time_out_incision_site_confirmed: number;
+        time_out_antibiotic_prophylaxis_given: number;
+        time_out_antibiotic_name: string | null;
+        time_out_anticipated_surgeon_notes: string | null;
+        time_out_anticipated_anesthesia_notes: string | null;
+        time_out_sterility_confirmed: number;
+        time_out_imaging_displayed: number;
+        time_out_completed_at: number | null;
+        time_out_signed_by: string | null;
+        sign_out_nurse_verbally_confirmed: number;
+        sign_out_instrument_count_correct: number;
+        sign_out_sponge_needle_count_correct: number;
+        sign_out_specimen_labeled_accurately: number;
+        sign_out_equipment_issues_addressed: string | null;
+        sign_out_recovery_plan_surgeon_notes: string | null;
+        sign_out_recovery_plan_anesthesia_notes: string | null;
+        sign_out_completed_at: number | null;
+        sign_out_signed_by: string | null;
+        created_at: number;
+      } | undefined;
 
     if (!row) {
       return { success: true };

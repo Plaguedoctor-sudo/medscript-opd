@@ -275,8 +275,8 @@ export function evaluateClinicalAlerts(
 /**
  * Parses standard HL7 v2.x ORU^R01 / PCD-01 message (IHE Patient Care Device profile)
  */
-export function parseHl7Pcd01Telemetry(hl7Text: string): Record<string, any> {
-  const result: Record<string, any> = {};
+export function parseHl7Pcd01Telemetry(hl7Text: string): Record<string, number> {
+  const result: Record<string, number> = {};
   const lines = hl7Text.trim().split(/\r?\n/);
 
   for (const line of lines) {
@@ -318,7 +318,7 @@ export function parseHl7Pcd01Telemetry(hl7Text: string): Record<string, any> {
  */
 export function generateRealisticTelemetryTick(
   deviceType: string,
-  current: any = {},
+  current: Record<string, number> = {},
   scenario: 'STABLE' | 'SEPSIS' | 'ARDS' | 'ARRHYTHMIA' = 'STABLE'
 ) {
   const jitter = (range: number) => (Math.random() - 0.5) * range;

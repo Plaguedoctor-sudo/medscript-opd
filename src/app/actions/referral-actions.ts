@@ -1,11 +1,10 @@
 'use server';
 
-import { requireRole, isDoctor } from '@/lib/auth';
+import { requireRole } from '@/lib/auth';
 import { sqlite } from '@/db';
 import { logAuditEvent } from '@/lib/audit';
 import {
   computeReferralSeal,
-  verifyReferralSeal,
 } from '@/lib/clinical/referral-letter';
 import { SpecialistReferralLetter } from '@/types';
 
@@ -99,14 +98,33 @@ export async function getPatientReferralsAction(patientId: number): Promise<{
         WHERE patient_id = ?
         ORDER BY referral_date DESC
       `)
-      .all(patientId) as any[];
+      .all(patientId) as Array<{
+        id: number;
+        patient_id: number;
+        patient_name: string;
+        patient_age_gender: string;
+        patient_phone: string | null;
+        referral_date: number;
+        urgency: SpecialistReferralLetter['urgency'];
+        referring_doctor_name: string;
+        referring_doctor_reg_no: string;
+        target_specialty: string;
+        target_hospital_or_doctor: string;
+        provisional_diagnosis: string;
+        clinical_summary: string;
+        vital_signs: string;
+        current_medications: string;
+        relevant_investigations: string;
+        reason_for_referral: string;
+        digital_seal: string;
+      }>;
 
     const referrals: SpecialistReferralLetter[] = rows.map((r) => ({
       id: r.id,
       patientId: r.patient_id,
       patientName: r.patient_name,
       patientAgeGender: r.patient_age_gender,
-      patientPhone: r.patient_phone,
+      patientPhone: r.patient_phone ?? undefined,
       referralDate: new Date(r.referral_date),
       urgency: r.urgency,
       referringDoctorName: r.referring_doctor_name,

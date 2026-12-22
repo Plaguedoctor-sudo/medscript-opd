@@ -6,7 +6,6 @@
 
 import { sqlite } from '@/db';
 import { DRUG_LIBRARY, DrugItem } from '@/lib/drug-library';
-import { PharmacyInventoryItem } from '@/types';
 
 export interface InStockBatch {
   id: number;
@@ -69,7 +68,25 @@ export interface GenericSearchResult {
   totalStockAvailable: number;
 }
 
-function rowToBatch(r: any): InStockBatch {
+interface PharmacyInventoryRow {
+  id: number;
+  medicine_name: string;
+  brand_name?: string | null;
+  generic_name?: string | null;
+  category: string;
+  batch_no: string;
+  expiry_date?: string | null;
+  quantity_in_stock?: number | null;
+  min_threshold?: number | null;
+  purchase_cost?: number | null;
+  mrp?: number | null;
+  selling_price?: number | null;
+  rack_location?: string | null;
+  barcode?: string | null;
+  schedule_type?: string | null;
+}
+
+function rowToBatch(r: PharmacyInventoryRow): InStockBatch {
   const now = new Date();
   const todayStr = now.toISOString().split('T')[0];
   const ninetyDaysLater = new Date(now.getTime() + 90 * 86400 * 1000).toISOString().split('T')[0];
@@ -184,7 +201,7 @@ export function searchBrandWithGenericInterchangeability(query: string): BrandSe
         genericPattern,
         namePattern,
         ...drug.brandNames.map((b) => b.toLowerCase())
-      );
+      ) as PharmacyInventoryRow[];
 
     const allBatches = inventoryRows.map(rowToBatch);
 
@@ -255,7 +272,7 @@ export function searchBrandWithGenericInterchangeability(query: string): BrandSe
         WHERE lower(brand_name) LIKE ? OR lower(generic_name) LIKE ? OR lower(medicine_name) LIKE ?
         ORDER BY expiry_date ASC
       `)
-      .all(`%${clean.toLowerCase()}%`, `%${clean.toLowerCase()}%`, `%${clean.toLowerCase()}%`);
+      .all(`%${clean.toLowerCase()}%`, `%${clean.toLowerCase()}%`, `%${clean.toLowerCase()}%`) as PharmacyInventoryRow[];
 
     const allBatches = rows.map(rowToBatch);
     const exactBrandStock = allBatches.filter(
@@ -329,7 +346,7 @@ export function searchGenericWithBrandAvailability(query: string): GenericSearch
         genericPattern,
         namePattern,
         ...drug.brandNames.map((b) => b.toLowerCase())
-      );
+      ) as PharmacyInventoryRow[];
 
     const allBatches = inventoryRows.map(rowToBatch);
 
@@ -402,7 +419,7 @@ export function searchGenericWithBrandAvailability(query: string): GenericSearch
         WHERE lower(generic_name) LIKE ? OR lower(medicine_name) LIKE ?
         ORDER BY brand_name ASC, expiry_date ASC
       `)
-      .all(`%${genericName.toLowerCase()}%`, `%${genericName.toLowerCase()}%`);
+      .all(`%${genericName.toLowerCase()}%`, `%${genericName.toLowerCase()}%`) as PharmacyInventoryRow[];
 
     const allBatches = rows.map(rowToBatch);
     const brandMap = new Map<string, InStockBatch[]>();
@@ -455,7 +472,7 @@ export function searchMedicineByBarcode(barcodeOrBatch: string): InStockBatch[] 
       WHERE barcode = ? OR lower(batch_no) = ? OR lower(medicine_name) = ?
       ORDER BY expiry_date ASC
     `)
-    .all(clean, clean.toLowerCase(), clean.toLowerCase());
+    .all(clean, clean.toLowerCase(), clean.toLowerCase()) as PharmacyInventoryRow[];
 
   return rows.map(rowToBatch);
 }

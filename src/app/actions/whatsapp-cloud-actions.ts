@@ -1,7 +1,7 @@
 'use server';
 
 import { db } from '@/db';
-import { clinicSettings, prescriptions, patients } from '@/db/schema';
+import { prescriptions, patients } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { requirePermission, getCurrentUserRole, isDoctor } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';

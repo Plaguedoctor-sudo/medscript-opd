@@ -19,7 +19,6 @@ import {
   RequisitionDepartment,
   RequisitionRecipientType,
   RequisitionItemCategory,
-  PharmacyInventoryItem,
 } from '@/types';
 import { calculateRequisitionDigitalSeal } from '@/lib/requisition-security';
 
@@ -126,7 +125,7 @@ export async function getMaterialRequisitions(params?: {
         recipientName: r.recipient_name,
         recipientContact: r.recipient_contact,
         recipientAddress: r.recipient_address,
-        category: r.category as any,
+        category: r.category as HospitalMaterialRequisition['category'],
         priority: r.priority as RequisitionPriority,
         department: r.department as RequisitionDepartment,
         itemsJson: r.items_json,
@@ -218,7 +217,32 @@ export async function getMaterialRequisitionById(idOrIndentNo: number | string):
 
     const row = sqlite
       .prepare('SELECT * FROM hospital_material_requisitions WHERE id = ? OR indent_no = ? COLLATE NOCASE')
-      .get(numId, String(rawVal)) as any;
+      .get(numId, String(rawVal)) as {
+        id: number;
+        indent_no: string;
+        title: string;
+        recipient_type: RequisitionRecipientType;
+        recipient_name: string;
+        recipient_contact: string | null;
+        recipient_address: string | null;
+        category: HospitalMaterialRequisition['category'];
+        priority: RequisitionPriority;
+        department: RequisitionDepartment;
+        items_json: string;
+        total_estimated_amount: number;
+        required_by_date: string | null;
+        status: RequisitionStatus;
+        notes_and_terms: string | null;
+        digital_seal_hash: string | null;
+        requested_by_name: string;
+        requested_by_role: string;
+        approved_by_name: string | null;
+        approved_at: number | null;
+        issued_at: number | null;
+        received_date: string | null;
+        created_at: number | null;
+        updated_at: number | null;
+      } | undefined;
 
     if (!row) {
       return { requisition: null, clinicSettings: null };
@@ -261,7 +285,15 @@ export async function getMaterialRequisitionById(idOrIndentNo: number | string):
 
     const clinic = sqlite
       .prepare('SELECT clinic_name, doctor_name, qualifications, reg_number, address, contact, gst_number FROM clinic_settings WHERE id = 1')
-      .get() as any;
+      .get() as {
+        clinic_name: string | null;
+        doctor_name: string | null;
+        qualifications: string | null;
+        reg_number: string | null;
+        address: string | null;
+        contact: string | null;
+        gst_number: string | null;
+      } | undefined;
 
     return {
       requisition,
@@ -433,7 +465,24 @@ export async function updateMaterialRequisition(
   try {
     const existing = sqlite
       .prepare('SELECT * FROM hospital_material_requisitions WHERE id = ?')
-      .get(id) as any;
+      .get(id) as {
+        id: number;
+        indent_no: string;
+        status: RequisitionStatus;
+        title: string;
+        recipient_type: RequisitionRecipientType;
+        recipient_name: string;
+        recipient_contact: string | null;
+        recipient_address: string | null;
+        category: HospitalMaterialRequisition['category'];
+        priority: RequisitionPriority;
+        department: RequisitionDepartment;
+        items_json: string;
+        required_by_date: string | null;
+        notes_and_terms: string | null;
+        requested_by_name: string;
+        created_at: number;
+      } | undefined;
 
     if (!existing) {
       return { success: false, error: 'Requisition not found.' };
@@ -541,7 +590,17 @@ export async function approveAndIssueRequisition(
   try {
     const req = sqlite
       .prepare('SELECT * FROM hospital_material_requisitions WHERE id = ?')
-      .get(id) as any;
+      .get(id) as {
+        id: number;
+        indent_no: string;
+        title: string;
+        recipient_name: string;
+        items_json: string;
+        total_estimated_amount: number;
+        approved_by_name: string | null;
+        approved_at: number | null;
+        issued_at: number | null;
+      } | undefined;
 
     if (!req) {
       return { success: false, error: 'Requisition not found.' };
@@ -688,7 +747,13 @@ export async function receiveAndInwardRequisitionItems(data: {
   try {
     const req = sqlite
       .prepare('SELECT * FROM hospital_material_requisitions WHERE id = ?')
-      .get(data.requisitionId) as any;
+      .get(data.requisitionId) as {
+        id: number;
+        indent_no: string;
+        status: RequisitionStatus;
+        recipient_name: string;
+        items_json: string;
+      } | undefined;
 
     if (!req) {
       return { success: false, error: 'Requisition not found.' };

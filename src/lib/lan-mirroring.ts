@@ -1,31 +1,7 @@
 import crypto from 'crypto';
-import tls from 'tls';
-import https from 'https';
 import fs from 'fs';
 import path from 'path';
 import { sqlite } from '@/db';
-
-/** Secure logging - avoids leaking sensitive data in production */
-function secureLog(message: string, context?: Record<string, unknown>): void {
-  const safeMessage = message.replace(/[\x00-\x1f\x7f-\xff]/g, '_');
-  if (process.env.NODE_ENV === 'production') {
-    // In production, only log non-sensitive metadata
-    console.info(`[SECURE-CHANNEL] ${safeMessage}`);
-  } else {
-    console.info(message, context || {});
-  }
-}
-
-function secureError(error: unknown): string {
-  if (error instanceof Error) {
-    // Strip stack traces in production to avoid leaking internal structure
-    if (process.env.NODE_ENV === 'production') {
-      return error.message;
-    }
-    return error.message;
-  }
-  return String(error);
-}
 import { logAuditEvent } from '@/lib/audit';
 import { safeCompare } from '@/lib/auth';
 
@@ -759,7 +735,7 @@ export function checkMtlsAuthentication(
     try {
       // Access TLS properties via the socket context (set by TLS middleware)
       // Pattern matched by existing commented code in route handlers
-      const peerCertPem = (request as any)?.tls?.peerCertPem;
+      const peerCertPem = (request as unknown as { tls?: { peerCertPem?: string } })?.tls?.peerCertPem;
       if (peerCertPem) {
         const fingerprint = crypto.createHash('sha256').update(peerCertPem.trim()).digest('hex');
         return { authenticated: true, clientFingerprint: fingerprint, useMtls: true, certPem: peerCertPem };

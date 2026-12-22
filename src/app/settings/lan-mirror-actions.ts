@@ -1,6 +1,6 @@
 'use server';
 
-import { requirePermission, isDoctor, getCurrentUserRole, getCurrentUser } from '@/lib/auth';
+import { requirePermission, isDoctor, getCurrentUser } from '@/lib/auth';
 import {
   getLanMirrorConfig,
   saveLanMirrorConfig,
@@ -74,7 +74,7 @@ export async function testPeerConnectionAction(): Promise<{
 }
 
 export async function triggerManualSyncAction(): Promise<{ success: boolean; message: string }> {
-  const role = await requirePermission('settings:clinic', '/settings');
+  await requirePermission('settings:clinic', '/settings');
   const config = getLanMirrorConfig();
 
   if (!config.peerUrl) {

@@ -7,7 +7,7 @@
  * - PM-JAY: Health Benefit Package (HBP 2.2) Insurance Claim Readiness
  */
 
-import { FhirBundle, FhirComposition, FhirPatient, FhirPractitioner, FhirMedicationRequest, FhirCondition } from '@/lib/fhir/fhir-converter';
+import { FhirBundle, FhirComposition } from '@/lib/fhir/fhir-converter';
 import { validateAbhaFormat } from '@/lib/abdm/abdm-client';
 
 export interface AbdmValidationReport {
@@ -156,7 +156,7 @@ export function validateM3FhirDocumentBundle(bundle: FhirBundle): AbdmValidation
     description: "Root FHIR resource is 'Bundle'",
     passed: isBundle,
     severity: 'BLOCKER',
-    error: !isBundle ? `Expected resourceType 'Bundle', got '${(bundle as any)?.resourceType}'` : undefined,
+    error: !isBundle ? `Expected resourceType 'Bundle', got '${String((bundle as unknown as { resourceType?: string })?.resourceType)}'` : undefined,
   });
 
   // Check 2: Bundle Type must be 'document'
@@ -187,7 +187,7 @@ export function validateM3FhirDocumentBundle(bundle: FhirBundle): AbdmValidation
     description: 'Entry[0] is a Composition resource (NRCES Document Bundle Profile)',
     passed: isComposition,
     severity: 'BLOCKER',
-    error: !isComposition ? `Entry[0] must be 'Composition', got '${(firstResource as any)?.resourceType}'` : undefined,
+    error: !isComposition ? `Entry[0] must be 'Composition', got '${String((firstResource as unknown as { resourceType?: string })?.resourceType)}'` : undefined,
   });
 
   // Check 5: Composition status is 'final'
@@ -211,7 +211,7 @@ export function validateM3FhirDocumentBundle(bundle: FhirBundle): AbdmValidation
   });
 
   // Check 7: Practitioner Resource in Bundle
-  const practitionerEntry = bundle.entry?.find((e) => (e.resource as any)?.resourceType === 'Practitioner');
+  const practitionerEntry = bundle.entry?.find((e) => (e.resource as { resourceType?: string })?.resourceType === 'Practitioner');
   const hasPractitioner = Boolean(practitionerEntry);
   checks.push({
     code: 'M3-FHIR-07',
@@ -222,7 +222,7 @@ export function validateM3FhirDocumentBundle(bundle: FhirBundle): AbdmValidation
   });
 
   // Check 8: Patient Resource in Bundle
-  const patientEntry = bundle.entry?.find((e) => (e.resource as any)?.resourceType === 'Patient');
+  const patientEntry = bundle.entry?.find((e) => (e.resource as { resourceType?: string })?.resourceType === 'Patient');
   const hasPatient = Boolean(patientEntry);
   checks.push({
     code: 'M3-FHIR-08',
@@ -234,7 +234,7 @@ export function validateM3FhirDocumentBundle(bundle: FhirBundle): AbdmValidation
 
   // Check 9: MedicationRequest or Condition resources
   const hasClinicalEntries = bundle.entry?.some((e) => {
-    const rt = (e.resource as any)?.resourceType;
+    const rt = (e.resource as { resourceType?: string })?.resourceType;
     return rt === 'MedicationRequest' || rt === 'Condition';
   });
   checks.push({

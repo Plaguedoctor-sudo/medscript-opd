@@ -55,7 +55,25 @@ export function getRecentCrashCartAudits(limit = 10): CrashCartAuditRecord[] {
         ORDER BY audit_date DESC, id DESC
         LIMIT ?
       `)
-      .all(limit) as any[];
+      .all(limit) as Array<{
+        id: number;
+        audit_date: number;
+        shift: CrashCartAuditRecord['shift'];
+        cart_location: string;
+        seal_number: string;
+        seal_intact: number;
+        defibrillator_test_passed: number;
+        laryngoscope_blades_tested: number;
+        suction_machine_tested: number;
+        oxygen_cylinder_pressure_psi: number;
+        ambubag_tested: number;
+        expired_drugs_found: number;
+        expired_drugs_details: string | null;
+        missing_items_reported: string | null;
+        audited_by_nurse: string;
+        verified_by_doctor: string | null;
+        status: CrashCartAuditRecord['status'];
+      }>;
 
     return rows.map((r) => ({
       id: r.id,
@@ -70,10 +88,10 @@ export function getRecentCrashCartAudits(limit = 10): CrashCartAuditRecord[] {
       oxygenCylinderPressurePsi: r.oxygen_cylinder_pressure_psi,
       ambubagTested: Boolean(r.ambubag_tested),
       expiredDrugsFound: Boolean(r.expired_drugs_found),
-      expiredDrugsDetails: r.expired_drugs_details,
-      missingItemsReported: r.missing_items_reported,
+      expiredDrugsDetails: r.expired_drugs_details ?? undefined,
+      missingItemsReported: r.missing_items_reported ?? undefined,
       auditedByNurse: r.audited_by_nurse,
-      verifiedByDoctor: r.verified_by_doctor,
+      verifiedByDoctor: r.verified_by_doctor ?? undefined,
       status: r.status,
     }));
   } catch {

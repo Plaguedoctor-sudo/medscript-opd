@@ -122,15 +122,15 @@ export function syncCctvCompartmentSeed(sourceSqlite?: Database.Database): void 
             INSERT OR IGNORE INTO hospital_cctv_cameras (id, name, zone, location, stream_url, status, resolution, fps, has_ptz, privacy_masking, motion_detection_enabled, ip_address, last_ping_at, created_at, updated_at)
             VALUES (@id, @name, @zone, @location, @stream_url, @status, @resolution, @fps, @has_ptz, @privacy_masking, @motion_detection_enabled, @ip_address, @last_ping_at, @created_at, @updated_at)
           `);
-          const tx = cctvSqlite.transaction((camRows: any[]) => {
+          const tx = cctvSqlite.transaction((camRows: Record<string, unknown>[]) => {
             for (const r of camRows) insertCam.run(r);
           });
-          tx(rows);
+          tx(rows as Record<string, unknown>[]);
         }
       } catch {}
     }
-  } catch (err: any) {
-    console.warn('[COMPARTMENT:CCTV] Seed sync notice:', err.message);
+  } catch (err: unknown) {
+    console.warn('[COMPARTMENT:CCTV] Seed sync notice:', err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -146,8 +146,8 @@ export function attachCctvCompartment(mainSqlite: Database.Database): void {
       mainSqlite.exec(`ATTACH DATABASE '${sanitizedPath}' AS cctv;`);
     }
     syncCctvCompartmentSeed(mainSqlite);
-  } catch (err: any) {
-    console.warn('[COMPARTMENT:CCTV] Could not attach CCTV database to main connection:', err.message);
+  } catch (err: unknown) {
+    console.warn('[COMPARTMENT:CCTV] Could not attach CCTV database to main connection:', err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -161,8 +161,8 @@ export function purgeExpiredCctvIncidents(retentionDays = 90): { purgedCount: nu
       .prepare('DELETE FROM hospital_cctv_incidents WHERE acknowledged = 1 AND created_at < ?')
       .run(cutoffTimestamp);
     return { purgedCount: res.changes };
-  } catch (err: any) {
-    console.error('[COMPARTMENT:CCTV] Failed to purge expired incidents:', err.message);
+  } catch (err: unknown) {
+    console.error('[COMPARTMENT:CCTV] Failed to purge expired incidents:', err instanceof Error ? err.message : String(err));
     return { purgedCount: 0 };
   }
 }
@@ -198,12 +198,12 @@ export function getCctvCompartmentDiagnostics() {
       activeIncidents: incidentCountRow?.count || 0,
       recordings: recordingCountRow?.count || 0,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       compartment: 'CCTV_PHYSICAL_SURVEILLANCE',
       status: 'COMPARTMENT_ERROR',
       databaseFile: cctvDbPath,
-      error: err.message,
+      error: err instanceof Error ? err.message : String(err),
     };
   }
 }

@@ -83,7 +83,13 @@ export async function getDailyOperationsReport(
         )
         ORDER BY pt.created_at DESC
       `)
-      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as any[];
+      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as Array<{
+        medicine_name: string;
+        category: string | null;
+        quantity: number;
+        remarks: string | null;
+        purchase_cost: number | null;
+      }>;
 
     const inwardItems: MaterialFlowItem[] = inwardRows.map((r) => ({
       name: r.medicine_name,
@@ -103,7 +109,15 @@ export async function getDailyOperationsReport(
         WHERE dispatch_date = ?
         ORDER BY created_at DESC
       `)
-      .all(targetDate) as any[];
+      .all(targetDate) as Array<{
+        asset_name: string;
+        category: string;
+        quantity: number;
+        unit: string;
+        target_department: string;
+        recipient_staff: string;
+        dispatch_no: string;
+      }>;
 
     const dispatchedItems: MaterialFlowItem[] = dispatchRows.map((r) => ({
       name: r.asset_name,
@@ -126,7 +140,13 @@ export async function getDailyOperationsReport(
         )
         ORDER BY pt.created_at DESC
       `)
-      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as any[];
+      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as Array<{
+        medicine_name: string;
+        category: string | null;
+        quantity: number;
+        remarks: string | null;
+        purchase_cost: number | null;
+      }>;
 
     let totalCogs = 0;
     const consumedItems: MaterialFlowItem[] = dispensedRows.map((r) => {
@@ -155,7 +175,14 @@ export async function getDailyOperationsReport(
         )
         ORDER BY pt.created_at DESC
       `)
-      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as any[];
+      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as Array<{
+        type: string;
+        medicine_name: string;
+        category: string | null;
+        quantity: number;
+        remarks: string | null;
+        purchase_cost: number | null;
+      }>;
 
     let expiredLoss = 0;
     let damagedLoss = 0;
@@ -206,7 +233,14 @@ export async function getDailyOperationsReport(
         )
         ORDER BY inv.created_at DESC
       `)
-      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as any[];
+      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as Array<{
+        id: number;
+        invoice_no: string;
+        total_amount: number | null;
+        payment_method: string | null;
+        created_at: number | null;
+        patient_name: string | null;
+      }>;
 
     let invoiceCash = 0;
     let invoiceUpi = 0;
@@ -236,7 +270,7 @@ export async function getDailyOperationsReport(
         type: 'INFLOW_INVOICE',
         referenceNo: inv.invoice_no,
         entityName: inv.patient_name || 'Walk-in Patient',
-        paymentMethod: inv.payment_method || 'Cash',
+        paymentMethod: (inv.payment_method || 'Cash') as MoneyTransactionItem['paymentMethod'],
         amount: amt,
         details: 'Invoice Payment Received',
       });
@@ -254,7 +288,15 @@ export async function getDailyOperationsReport(
         )
         ORDER BY dep.created_at DESC
       `)
-      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as any[];
+      .all(startOfDayMs, endOfDayMs, startOfDaySec, endOfDaySec) as Array<{
+        id: number;
+        receipt_no: string;
+        amount: number | null;
+        payment_method: string | null;
+        type: string | null;
+        created_at: number | null;
+        patient_name: string | null;
+      }>;
 
     let depositCash = 0;
     let depositUpi = 0;
@@ -280,7 +322,7 @@ export async function getDailyOperationsReport(
         type: 'INFLOW_DEPOSIT',
         referenceNo: dep.receipt_no,
         entityName: dep.patient_name || 'Admitted Patient',
-        paymentMethod: dep.payment_method || 'Cash',
+        paymentMethod: (dep.payment_method || 'Cash') as MoneyTransactionItem['paymentMethod'],
         amount: amt,
         details: `IPD ${dep.type || 'Deposit'} Received`,
       });
@@ -294,7 +336,19 @@ export async function getDailyOperationsReport(
         WHERE expense_date = ?
         ORDER BY created_at DESC
       `)
-      .all(targetDate) as any[];
+      .all(targetDate) as Array<{
+        id: number;
+        voucher_no: string;
+        expense_date: string;
+        category: string;
+        description: string;
+        amount: number;
+        payment_method: string;
+        paid_to: string;
+        approved_by: string | null;
+        receipt_ref: string | null;
+        created_at: number | null;
+      }>;
 
     const expensesList: HospitalCashExpense[] = expenseRows.map((r) => ({
       id: r.id,
@@ -303,9 +357,9 @@ export async function getDailyOperationsReport(
       category: r.category as HospitalExpenseCategory,
       description: r.description,
       amount: r.amount,
-      paymentMethod: r.payment_method,
+      paymentMethod: r.payment_method as HospitalCashExpense['paymentMethod'],
       paidTo: r.paid_to,
-      approvedBy: r.approved_by,
+      approvedBy: r.approved_by || '',
       receiptRef: r.receipt_ref,
       createdAt: r.created_at ? new Date(r.created_at) : null,
     }));
@@ -387,7 +441,35 @@ export async function getDailyOperationsReport(
     // Check if today already has a verified closure
     const closureRow = sqlite
       .prepare('SELECT * FROM hospital_daybook_closures WHERE closure_date = ?')
-      .get(targetDate) as any;
+      .get(targetDate) as {
+        id: number;
+        closure_date: string;
+        opening_cash: number;
+        cash_inflow: number;
+        upi_inflow: number;
+        card_inflow: number;
+        total_revenue: number;
+        total_cogs: number;
+        gross_trading_gain: number;
+        expired_loss: number;
+        damaged_loss: number;
+        total_expenses: number;
+        net_day_gain: number;
+        expected_closing_cash: number;
+        actual_cash_counted: number;
+        cash_variance: number;
+        items_inwarded_count: number;
+        items_dispatched_count: number;
+        items_consumed_count: number;
+        items_wasted_count: number;
+        closure_status: HospitalDaybookClosure['closureStatus'];
+        digital_seal_hash: string;
+        audited_by_name: string;
+        audited_by_role: string;
+        notes: string | null;
+        closed_at: number | null;
+        created_at: number | null;
+      } | undefined;
 
     let closure: HospitalDaybookClosure | null = null;
     if (closureRow) {
@@ -442,7 +524,15 @@ export async function getDailyOperationsReport(
     // Clinic settings for official letterhead
     const clinic = sqlite
       .prepare('SELECT clinic_name, doctor_name, qualifications, reg_number, address, contact, gst_number FROM clinic_settings WHERE id = 1')
-      .get() as any;
+      .get() as {
+        clinic_name: string | null;
+        doctor_name: string | null;
+        qualifications: string | null;
+        reg_number: string | null;
+        address: string | null;
+        contact: string | null;
+        gst_number: string | null;
+      } | undefined;
 
     return {
       date: targetDate,
@@ -567,7 +657,11 @@ export async function deleteHospitalExpense(
   const user = await getCurrentUser();
 
   try {
-    const exp = sqlite.prepare('SELECT * FROM hospital_cash_expenses WHERE id = ?').get(id) as any;
+    const exp = sqlite.prepare('SELECT * FROM hospital_cash_expenses WHERE id = ?').get(id) as {
+      id: number;
+      voucher_no: string;
+      amount: number;
+    } | undefined;
     if (!exp) return { success: false, error: 'Expense voucher not found.' };
 
     sqlite.prepare('DELETE FROM hospital_cash_expenses WHERE id = ?').run(id);

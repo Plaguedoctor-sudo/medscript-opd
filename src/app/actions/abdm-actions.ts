@@ -19,7 +19,7 @@ import { logAuditEvent } from '@/lib/audit';
 export async function verifyPatientAbhaAction(
   abhaIdentifier: string
 ): Promise<{ success: boolean; data?: AbhaVerificationResponse; error?: string }> {
-  const role = await requirePermission('patient:view');
+  await requirePermission('patient:view');
 
   const validation = validateAbhaFormat(abhaIdentifier);
   if (!validation.valid) {
@@ -79,7 +79,7 @@ export async function linkPatientCareContextAction(
  * Server action to export a certified ABDM FHIR R4 Document Bundle.
  */
 export async function exportAbdmBundleAction(prescriptionId: number) {
-  const role = await requirePermission('prescription:view');
+  await requirePermission('prescription:view');
 
   const rx = await db.query.prescriptions.findFirst({
     where: eq(prescriptions.id, prescriptionId),

@@ -1,7 +1,7 @@
 'use server';
 
 import crypto from 'crypto';
-import { requirePermission, isDoctor } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { sqlite } from '@/db';
 import { logAuditEvent } from '@/lib/audit';
 import {

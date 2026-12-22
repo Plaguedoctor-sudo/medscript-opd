@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useTransition, useEffect } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { loginWithCredentials, loginWithPin, setupInitialAdminAccount, loginWithCredentialsForm, loginWithPinForm } from './actions';
+import { useSearchParams } from 'next/navigation';
+import { loginWithCredentials, loginWithPin, setupInitialAdminAccount } from './actions';
 import { SafeStaffUser, UserRole } from '@/types';
 import {
   KeyRound,
@@ -56,7 +56,6 @@ export function LoginForm({
   initialStaffUsers = [],
   setupRequired = false,
   pinConfigured = true,
-  staffPinConfigured = false,
   isDoctorPinActive24h = false,
   isStaffPinActive24h = false,
   doctorPinHoursRemaining = 0,
@@ -64,7 +63,6 @@ export function LoginForm({
   initialRedirectUrl = '/',
   initialError = '',
 }: LoginFormProps) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const redirectUrl = searchParams?.get('redirect') || initialRedirectUrl || '/';
 

@@ -12,7 +12,7 @@ import { eq } from 'drizzle-orm';
 import { getClinicalSealKey } from '@/lib/key-domains';
 import { computeAuditTrailIntegrityHash } from '@/lib/audit';
 import { createSecurityAlert } from '@/lib/security-engine';
-import { verifyPrescriptionIntegrity, generatePrescriptionSignature } from '@/lib/prescription-security';
+import { verifyPrescriptionIntegrity } from '@/lib/prescription-security';
 import { FleetIntegrityReport, FleetIntegrityItem } from '@/types';
 
 function getMilitaryMasterSecret(): string {

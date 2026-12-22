@@ -273,11 +273,11 @@ export function getSystemComponents(): SystemComponent[] {
           ELSE 4 
         END,
         packageName ASC
-    `).all() as any[];
+    `).all() as Array<Omit<SystemComponent, 'changelog' | 'requiresRestart'> & { changelog?: string | null; requiresRestart: number }>;
 
     return rows.map((r) => ({
       ...r,
-      changelog: r.changelog ? JSON.parse(r.changelog) : [],
+      changelog: r.changelog ? (JSON.parse(r.changelog) as string[]) : [],
       requiresRestart: Boolean(r.requiresRestart),
     }));
   } catch (err) {
@@ -292,7 +292,6 @@ export function getSystemComponents(): SystemComponent[] {
 export async function checkForComponentUpdates(): Promise<UpgradeCheckResult> {
   ensureComponentsSeeded();
   const now = Date.now();
-  const timestampIso = new Date(now).toISOString();
 
   // Apt-style stdout log generation
   const aptLogLines = [
@@ -356,7 +355,7 @@ export function createPreUpgradeSnapshot(): string {
   const backupPath = path.join(backupsDir, `pre-upgrade-snapshot-${timestamp}.db`);
   const currentDbPath = process.env.DATABASE_PATH || path.resolve(process.cwd(), 'sqlite.db');
 
-  if (fs.existsSync(currentDbPath)) {
+  if (fs.existsSync(/*turbopackIgnore: true*/ currentDbPath)) {
     fs.copyFileSync(currentDbPath, backupPath);
     try {
       fs.chmodSync(backupPath, 0o600);
@@ -376,7 +375,14 @@ export async function upgradeSingleComponent(
   ensureComponentsSeeded();
   const component = sqlite
     .prepare('SELECT * FROM system_components WHERE id = ?')
-    .get(componentId) as any;
+    .get(componentId) as {
+      id: string;
+      name: string;
+      package_name: string;
+      status: ComponentStatus;
+      installed_version: string;
+      available_version: string;
+    } | undefined;
 
   if (!component) {
     return {
@@ -472,7 +478,7 @@ export async function upgradeAllComponents(performedBy = 'Administrator'): Promi
   ensureComponentsSeeded();
   const pending = sqlite
     .prepare("SELECT * FROM system_components WHERE status != 'UP_TO_DATE' OR installed_version != available_version")
-    .all() as any[];
+    .all() as Array<{ id: string; package_name: string; installed_version: string; available_version: string }>;
 
   const logs: string[] = [
     `$ medscript-apt upgrade -y`,
@@ -563,7 +569,7 @@ export function getUpgradeHistory(limit = 20): UpgradeLogRecord[] {
       FROM system_upgrade_logs l
       ORDER BY l.id DESC
       LIMIT ?
-    `).all(limit) as any[];
+    `).all(limit) as Array<Omit<UpgradeLogRecord, 'timestamp'> & { timestamp: number | string }>;
 
     return rows.map((r) => ({
       ...r,

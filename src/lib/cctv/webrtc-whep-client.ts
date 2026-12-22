@@ -1,4 +1,4 @@
-import { CctvCamera, CctvPtzAction, CctvPtzState, CctvStreamMetrics, CctvStreamProtocol } from '@/types';
+import { CctvCamera, CctvPtzAction, CctvPtzState, CctvStreamMetrics } from '@/types';
 
 /**
  * Standard presets for hospital clinical surveillance
@@ -152,7 +152,7 @@ export interface WhepSessionCallbacks {
 export class CctvWhepClient {
   private pc: RTCPeerConnection | null = null;
   private whepResourceUrl: string | null = null;
-  private statsTimer: any = null;
+  private statsTimer: ReturnType<typeof setInterval> | null = null;
   private lastBytesReceived = 0;
   private lastStatsTimestamp = 0;
   private currentMetrics: CctvStreamMetrics = {
@@ -271,11 +271,12 @@ export class CctvWhepClient {
         type: 'answer',
         sdp: answerSdp,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       this.updateState('failed');
-      this.callbacks?.onError?.(err);
+      const error = err instanceof Error ? err : new Error(String(err));
+      this.callbacks?.onError?.(error);
       this.disconnect();
-      throw err;
+      throw error;
     }
   }
 

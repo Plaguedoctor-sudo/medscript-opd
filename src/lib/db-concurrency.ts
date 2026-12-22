@@ -14,14 +14,15 @@ export async function withBusyRetry<T>(
   while (true) {
     try {
       return await fn();
-    } catch (err: any) {
+    } catch (err: unknown) {
       attempt++;
+      const errObj = err as { code?: string; message?: string } | null;
       const isBusy =
-        err?.code === 'SQLITE_BUSY' ||
-        (typeof err?.message === 'string' &&
-          (err.message.includes('database is locked') ||
-            err.message.includes('SQLITE_BUSY') ||
-            err.message.includes('busy')));
+        errObj?.code === 'SQLITE_BUSY' ||
+        (typeof errObj?.message === 'string' &&
+          (errObj.message.includes('database is locked') ||
+            errObj.message.includes('SQLITE_BUSY') ||
+            errObj.message.includes('busy')));
 
       if (isBusy && attempt <= maxRetries) {
         const delay = baseDelayMs * Math.pow(2, attempt - 1) + Math.floor(Math.random() * 25);

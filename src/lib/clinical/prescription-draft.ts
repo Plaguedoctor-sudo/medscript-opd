@@ -11,9 +11,9 @@ export interface PrescriptionDraftData {
   clinicalHistory?: string;
   diagnosis?: string;
   vitals?: Record<string, string>;
-  medications?: any[];
+  medications?: Array<Record<string, unknown>>;
   advice?: string;
-  labTests?: any[];
+  labTests?: Array<Record<string, unknown> | string>;
   followUpDate?: string;
 }
 

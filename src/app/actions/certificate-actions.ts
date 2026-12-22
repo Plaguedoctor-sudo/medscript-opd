@@ -1,12 +1,12 @@
 'use server';
 
 import { db, sqlite } from '@/db';
-import { medicalCertificates, patients, clinicSettings } from '@/db/schema';
+import { medicalCertificates, patients } from '@/db/schema';
 import { eq, desc } from 'drizzle-orm';
 import { requirePermission, isDoctor, getCurrentUser } from '@/lib/auth';
 import { getClinicalSealKey } from '@/lib/key-domains';
 import { logAuditEvent } from '@/lib/audit';
-import { MedicalCertificate, MedicalCertificateType } from '@/types';
+import { MedicalCertificate, MedicalCertificateType, Patient, SafeClinicSettings } from '@/types';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
 
@@ -45,16 +45,39 @@ export async function getCertificateByAnyIdAction(
 ): Promise<{
   success: boolean;
   certificate?: MedicalCertificate;
-  patient?: any;
-  settings?: any;
+  patient?: Patient;
+  settings?: SafeClinicSettings;
   error?: string;
 }> {
   await requirePermission('patient:view');
   try {
     const isNum = !isNaN(Number(idOrNo));
+    type CertificateRow = MedicalCertificate & {
+      certificate_no: string;
+      patient_id: number;
+      doctor_id: number | null;
+      doctor_name: string;
+      doctor_reg_no: string | null;
+      start_date: string | null;
+      end_date: string | null;
+      rest_days: number | null;
+      referral_hospital: string | null;
+      referral_specialist: string | null;
+      treatment_details: string | null;
+      identification_marks: string | null;
+      fitness_status: string | null;
+      vaccine_details: string | null;
+      disability_percentage: number | null;
+      cause_of_death_primary: string | null;
+      cause_of_death_secondary: string | null;
+      date_time_of_event: string | null;
+      extra_data: string | null;
+      issued_at: number;
+      digital_seal_hash: string | null;
+    };
     const certRow = sqlite
       .prepare('SELECT * FROM medical_certificates WHERE id = ? OR certificate_no = ?')
-      .get(isNum ? Number(idOrNo) : -1, String(idOrNo)) as any | undefined;
+      .get(isNum ? Number(idOrNo) : -1, String(idOrNo)) as CertificateRow | undefined;
 
     if (!certRow) {
       return { success: false, error: 'Certificate record not found.' };
@@ -81,16 +104,16 @@ export async function getCertificateByAnyIdAction(
       causeOfDeathSecondary: certRow.cause_of_death_secondary,
       dateTimeOfEvent: certRow.date_time_of_event,
       extraData: certRow.extra_data,
-      issuedAt: certRow.issued_at,
+      issuedAt: certRow.issued_at ? new Date(certRow.issued_at) : null,
       digitalSealHash: certRow.digital_seal_hash,
     };
 
     const patient = sqlite
       .prepare('SELECT id, reg_no, name, age, gender, phone, allergies, blood_group, created_at FROM patients WHERE id = ?')
-      .get(cert.patientId);
+      .get(cert.patientId) as Patient | undefined;
     const settings = sqlite
       .prepare('SELECT id, doctor_name, qualifications, reg_number, clinic_name, address, contact, logo_url FROM clinic_settings LIMIT 1')
-      .get();
+      .get() as SafeClinicSettings | undefined;
 
     return { success: true, certificate: cert, patient, settings };
   } catch (err: unknown) {
@@ -109,7 +132,7 @@ export async function getAllCertificatesAction(
       FROM medical_certificates mc
       LEFT JOIN patients p ON p.id = mc.patient_id
     `;
-    const params: any[] = [];
+    const params: string[] = [];
     if (searchQuery && searchQuery.trim()) {
       const q = `%${searchQuery.trim().toLowerCase()}%`;
       sql += ` WHERE lower(mc.certificate_no) LIKE ? OR lower(p.name) LIKE ? OR lower(mc.diagnosis) LIKE ? OR lower(mc.type) LIKE ?`;
@@ -117,7 +140,33 @@ export async function getAllCertificatesAction(
     }
     sql += ` ORDER BY mc.id DESC LIMIT 100`;
 
-    const rows = sqlite.prepare(sql).all(...params) as any[];
+    type CertificateListRow = MedicalCertificate & {
+      certificate_no: string;
+      patient_id: number;
+      doctor_id: number | null;
+      doctor_name: string;
+      doctor_reg_no: string | null;
+      start_date: string | null;
+      end_date: string | null;
+      rest_days: number | null;
+      referral_hospital: string | null;
+      referral_specialist: string | null;
+      treatment_details: string | null;
+      identification_marks: string | null;
+      fitness_status: string | null;
+      vaccine_details: string | null;
+      disability_percentage: number | null;
+      cause_of_death_primary: string | null;
+      cause_of_death_secondary: string | null;
+      date_time_of_event: string | null;
+      extra_data: string | null;
+      issued_at: number;
+      digital_seal_hash: string | null;
+      patient_name?: string;
+      patient_age?: number;
+      patient_gender?: string;
+    };
+    const rows = sqlite.prepare(sql).all(...params) as CertificateListRow[];
     return {
       certificates: rows.map((r) => ({
         ...r,
@@ -140,7 +189,7 @@ export async function getAllCertificatesAction(
         causeOfDeathSecondary: r.cause_of_death_secondary,
         dateTimeOfEvent: r.date_time_of_event,
         extraData: r.extra_data,
-        issuedAt: r.issued_at,
+        issuedAt: r.issued_at ? new Date(r.issued_at) : null,
         digitalSealHash: r.digital_seal_hash,
         patientName: r.patient_name,
         patientAge: r.patient_age,
@@ -203,7 +252,7 @@ export async function verifyCertificateDigitalSealAction(
     const isValid = bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
 
     // Redact sensitive clinical diagnostic fields for unauthenticated/public QR verifiers (CWE-359 Anti-Harvesting)
-    let user: any = null;
+    let user: Awaited<ReturnType<typeof getCurrentUser>> = null;
     try {
       user = await getCurrentUser();
     } catch {

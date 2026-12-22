@@ -10,10 +10,8 @@ import crypto from 'crypto';
 import fs from 'fs';
 import { sqlite } from '@/db';
 import { UserRole, DeviceTelemetryValidationResult, StateEnclavePatientRecord } from '@/types';
-import { SecurityClassification } from '@/lib/military-fips';
 import { logAuditEvent } from '@/lib/audit';
 import { createSecurityAlert } from '@/lib/security-engine';
-import { quarantineIp } from '@/lib/military-sentinel';
 
 // ============================================================================
 // 1. CRYPTOGRAPHIC KEY DERIVATION FOR SOVEREIGN ENCLAVE
@@ -175,8 +173,12 @@ export async function admitStateActorEnclave(
     });
 
     return { success: true, aliasCode };
-  } catch (err: any) {
-    return { success: false, aliasCode: '', error: err.message || 'Database error during enclave enrollment' };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      aliasCode: '',
+      error: err instanceof Error ? err.message : 'Database error during enclave enrollment',
+    };
   }
 }
 
@@ -207,7 +209,27 @@ export function getStateActorEnclaveRecord(
   try {
     const row = sqlite
       .prepare('SELECT * FROM state_enclave_records WHERE patient_id = ? LIMIT 1')
-      .get(patientId) as any;
+      .get(patientId) as {
+        id: number;
+        patient_id: number;
+        classification: StateEnclavePatientRecord['classification'];
+        compartment_tag: string;
+        alias_code: string;
+        iv: string;
+        auth_tag: string;
+        encrypted_identity: string;
+        assigned_ward: string;
+        assigned_bed: string;
+        attending_cmo_id: number;
+        attending_cmo_name: string;
+        security_officer_name: string;
+        device_lockdown_active: number;
+        cctv_blackout_active: number;
+        tpi_mandatory_for_meds: number;
+        status: StateEnclavePatientRecord['status'];
+        created_at: number;
+        updated_at: number;
+      } | undefined;
 
     if (!row) return null;
 
@@ -317,7 +339,7 @@ export function validateDeviceTelemetryKinetic(
   previousTelemetry?: DeviceTelemetryInput | null,
   isStateActorBed = false
 ): DeviceTelemetryValidationResult {
-  const { heartRate, spo2, systolicBp, diastolicBp, respiratoryRate, bodyTemperature } = telemetry;
+  const { heartRate, spo2, systolicBp, diastolicBp } = telemetry;
   let anomalyDetected = false;
   let kineticThreatFlag = false;
   let reason = '';
@@ -533,7 +555,10 @@ export async function dischargeStateActorEnclave(
     });
 
     return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err.message || 'Database error during enclave discharge' };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Database error during enclave discharge',
+    };
   }
 }

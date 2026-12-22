@@ -6,8 +6,8 @@
  * - Milestone 3 (M3): Health Information User / Provider FHIR Health Data Exchange
  */
 
-import { patientToFhir, prescriptionToFhirBundle, prescriptionToAbdmDocumentBundle, FhirBundle } from '@/lib/fhir/fhir-converter';
-import { maskAbhaId, maskPhoneNumber } from '@/lib/phi-sanitizer';
+import { prescriptionToAbdmDocumentBundle, FhirBundle } from '@/lib/fhir/fhir-converter';
+import { maskPhoneNumber } from '@/lib/phi-sanitizer';
 
 export interface AbhaValidationResult {
   valid: boolean;

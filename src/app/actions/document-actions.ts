@@ -4,7 +4,7 @@ import { db, sqlite } from '@/db';
 import { openPatientDocument, sealPatientDocument } from '@/lib/document-crypto';
 import { patientDocuments } from '@/db/schema';
 import { eq, desc, and } from 'drizzle-orm';
-import { requirePermission, getCurrentUser, getCurrentUserRole, isDoctor, requireRole } from '@/lib/auth';
+import { requirePermission, getCurrentUser, isDoctor, requireRole } from '@/lib/auth';
 import { assertClinicalMutationsAllowed } from '@/lib/lockdown-guard';
 import { logAuditEvent } from '@/lib/audit';
 import { PatientDocument, PatientDocumentType } from '@/types';

@@ -676,7 +676,7 @@ export function extractPatientParameterTrends(params: {
       const canonical = getOrCreateCanonical(
         key,
         def ? def.displayName : res.parameter,
-        def ? def.category : (report.category as any) || 'Other Investigations',
+        def ? def.category : (report.category as Parameters<typeof getOrCreateCanonical>[2]) || 'Other Investigations',
         res.unit || def?.standardUnit || '',
         res.referenceRange || def?.defaultRefRange || ''
       );

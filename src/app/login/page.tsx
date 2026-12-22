@@ -1,6 +1,5 @@
 import { Suspense } from 'react';
-import { getSecurityConfig, isAuthenticated } from '@/lib/auth';
-import { redirect } from 'next/navigation';
+import { getSecurityConfig } from '@/lib/auth';
 import Link from 'next/link';
 import { ShieldCheck, Loader2, Wifi } from 'lucide-react';
 import { LoginForm } from './LoginForm';
@@ -12,7 +11,6 @@ export default async function LoginPage({
   searchParams: Promise<{ redirect?: string; switch?: string; error?: string }>;
 }) {
   const {
-    securityEnabled,
     doctorName,
     clinicName,
     pinConfigured,
@@ -22,10 +20,8 @@ export default async function LoginPage({
     doctorPinHoursRemaining,
     staffPinHoursRemaining,
   } = await getSecurityConfig();
-  const authenticated = await isAuthenticated();
   const params = await searchParams;
   const redirectTarget = params?.redirect || '/';
-  const isSwitchingAccount = params?.switch === 'true';
   const initialError = params?.error;
 
   const [staffUsers, setupStatus] = await Promise.all([

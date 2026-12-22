@@ -24,7 +24,7 @@ export interface WormEntry extends WormEvent {
 
 export function wormDirectory(): string {
   const configured = process.env.MEDSCRIPT_AUDIT_WORM_DIR?.trim();
-  return path.resolve(configured || path.join(process.cwd(), 'security', 'audit-worm'));
+  return path.resolve(/*turbopackIgnore: true*/ configured || path.join(process.cwd(), 'security', 'audit-worm'));
 }
 
 function logPath(directory: string): string {

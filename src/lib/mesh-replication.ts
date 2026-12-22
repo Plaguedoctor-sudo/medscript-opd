@@ -1,6 +1,5 @@
 import crypto from 'crypto';
 import { sqlite } from '@/db';
-import { logAuditEvent } from '@/lib/audit';
 import {
   MeshNode,
   MeshDelta,
@@ -131,7 +130,6 @@ export function getLocalNodeIdentity(): {
     .prepare('SELECT clinic_name, lan_mirror_node_name FROM clinic_settings WHERE id = 1')
     .get() as { clinic_name?: string; lan_mirror_node_name?: string } | undefined;
 
-  const clinicName = settings?.clinic_name || 'Main Hospital';
   const nodeName = settings?.lan_mirror_node_name || 'Branch Central Desk';
 
   // Deterministic local node ID based on name or env

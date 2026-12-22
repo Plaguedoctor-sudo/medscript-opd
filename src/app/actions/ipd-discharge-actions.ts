@@ -1,7 +1,7 @@
 'use server';
 
 import { db, sqlite } from '@/db';
-import { ipdDischarges, ipdNursingNotes, ipdAdmissions, patients, clinicSettings } from '@/db/schema';
+import { ipdDischarges, ipdNursingNotes, ipdAdmissions } from '@/db/schema';
 import { eq, desc } from 'drizzle-orm';
 import { requirePermission, isDoctor, isNurse } from '@/lib/auth';
 import { getClinicalSealKey } from '@/lib/key-domains';

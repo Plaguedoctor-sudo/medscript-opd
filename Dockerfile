@@ -21,11 +21,14 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=3000
+ENV PHI_PER_RECORD_DEK=true
 
-# Install runtime dependencies for SQLite
-RUN apk add --no-cache su-exec bash
+# Install runtime dependencies for SQLite and TLS certificate generation
+RUN apk add --no-cache su-exec bash openssl
 
 COPY --from=builder /app/package*.json ./
+COPY --from=builder /app/.nvmrc ./
+COPY --from=builder /app/server.js ./
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
@@ -34,8 +37,8 @@ COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/next.config.ts ./
 COPY --from=builder /app/tsconfig.json ./
 
-# Create data directory volume
-RUN mkdir -p /app/data /app/backups && chmod 700 /app/backups
+# Create data, backup, certificate, and security directories
+RUN mkdir -p /app/data /app/backups /app/certificates /app/security && chmod 700 /app/backups /app/security
 
 ENV DATABASE_PATH=/app/data/sqlite.db
 

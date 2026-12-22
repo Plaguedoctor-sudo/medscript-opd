@@ -90,7 +90,10 @@ export async function saveGrowthRecordAction(data: {
 export async function getPatientGrowthRecordsAction(patientId: number): Promise<{
   success: boolean;
   records: PediatricGrowthRecord[];
-  curves: { weight: any[]; height: any[] };
+  curves: {
+    weight: ReturnType<typeof getGrowthReferenceCurves>;
+    height: ReturnType<typeof getGrowthReferenceCurves>;
+  };
   error?: string;
 }> {
   await requirePermission('patient:view');
@@ -106,7 +109,23 @@ export async function getPatientGrowthRecordsAction(patientId: number): Promise<
         WHERE patient_id = ?
         ORDER BY age_months ASC
       `)
-      .all(patientId) as any[];
+      .all(patientId) as Array<{
+        id: number;
+        patient_id: number;
+        recorded_at: number;
+        age_months: number;
+        weight_kg: number;
+        height_cm: number;
+        head_circumference_cm: number | null;
+        bmi: number;
+        weight_for_age_z_score: number;
+        height_for_age_z_score: number;
+        bmi_for_age_z_score: number;
+        percentile_weight: number;
+        percentile_height: number;
+        notes: string | null;
+        recorded_by_doctor: string;
+      }>;
 
     const patient = sqlite.prepare('SELECT gender FROM patients WHERE id = ?').get(patientId) as { gender?: string } | undefined;
     const gender = (patient?.gender as 'Male' | 'Female') || 'Male';
@@ -118,14 +137,14 @@ export async function getPatientGrowthRecordsAction(patientId: number): Promise<
       ageMonths: r.age_months,
       weightKg: r.weight_kg,
       heightCm: r.height_cm,
-      headCircumferenceCm: r.head_circumference_cm,
+      headCircumferenceCm: r.head_circumference_cm ?? undefined,
       bmi: r.bmi,
       weightForAgeZScore: r.weight_for_age_z_score,
       heightForAgeZScore: r.height_for_age_z_score,
       bmiForAgeZScore: r.bmi_for_age_z_score,
       percentileWeight: r.percentile_weight,
       percentileHeight: r.percentile_height,
-      notes: r.notes,
+      notes: r.notes ?? undefined,
       recordedByDoctor: r.recorded_by_doctor,
     }));
 
@@ -163,7 +182,24 @@ export async function getOrInitImmunizationScheduleAction(
         WHERE patient_id = ?
         ORDER BY due_age_months ASC, dose_number ASC
       `)
-      .all(patientId) as any[];
+      .all(patientId) as Array<{
+        id: number;
+        patient_id: number;
+        vaccine_name: string;
+        vaccine_code: string;
+        dose_number: number;
+        due_age_months: number;
+        scheduled_date: number;
+        administered_date: number | null;
+        status: PatientImmunization['status'];
+        batch_number: string | null;
+        manufacturer: string | null;
+        administered_by: string | null;
+        site: string | null;
+        route: string | null;
+        adverse_reaction: string | null;
+        reminder_sent: number;
+      }>;
 
     if (rows.length === 0) {
       const birth = approxBirthDate || new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
@@ -195,7 +231,7 @@ export async function getOrInitImmunizationScheduleAction(
 
       rows = sqlite
         .prepare('SELECT * FROM patient_immunizations WHERE patient_id = ? ORDER BY due_age_months ASC, dose_number ASC')
-        .all(patientId) as any[];
+        .all(patientId) as typeof rows;
     }
 
     const immunizations: PatientImmunization[] = rows.map((r) => ({
@@ -208,12 +244,12 @@ export async function getOrInitImmunizationScheduleAction(
       scheduledDate: new Date(r.scheduled_date),
       administeredDate: r.administered_date ? new Date(r.administered_date) : null,
       status: r.status,
-      batchNumber: r.batch_number,
-      manufacturer: r.manufacturer,
-      administeredBy: r.administered_by,
-      site: r.site,
-      route: r.route,
-      adverseReaction: r.adverse_reaction,
+      batchNumber: r.batch_number ?? undefined,
+      manufacturer: r.manufacturer ?? undefined,
+      administeredBy: r.administered_by ?? undefined,
+      site: r.site ?? undefined,
+      route: r.route ?? undefined,
+      adverseReaction: r.adverse_reaction ?? undefined,
       reminderSent: Boolean(r.reminder_sent),
     }));
 

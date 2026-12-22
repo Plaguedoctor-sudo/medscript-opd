@@ -385,7 +385,6 @@ export async function toggleLockRecording(
   actorRole = 'DOCTOR'
 ): Promise<{ success: boolean; message: string }> {
   try {
-    const now = Date.now();
     cctvSqlite
       .prepare(`
         UPDATE hospital_cctv_recordings 
@@ -506,7 +505,7 @@ export function getCctvRecordings(filters?: {
   limit?: number;
 }): CctvRecording[] {
   let query = 'SELECT * FROM hospital_cctv_recordings WHERE 1=1';
-  const params: any[] = [];
+  const params: Array<string | number> = [];
 
   if (filters?.zone && filters.zone !== 'ALL') {
     query += ' AND zone = ?';

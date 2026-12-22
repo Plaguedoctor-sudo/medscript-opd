@@ -54,7 +54,7 @@ export function getHospitalBeds(wardId?: number): HospitalBed[] {
         admitted_at, attending_doctor, notes
       FROM hospital_beds
     `;
-    const params: any[] = [];
+    const params: Array<number | string> = [];
 
     if (wardId) {
       query += ` WHERE ward_id = ?`;

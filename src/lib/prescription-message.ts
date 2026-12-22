@@ -1,4 +1,4 @@
-import { ClinicSettings, Medication, Patient, Prescription } from '@/types';
+import { ClinicSettings, Medication, Prescription } from '@/types';
 import { formatDate } from '@/lib/utils';
 import { formatDigitalSealCode } from '@/lib/seal-formatter';
 import { logClinicalAuditAction } from '@/app/login/actions';

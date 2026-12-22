@@ -136,15 +136,15 @@ export function syncTelemetryCompartmentSeed(sourceSqlite?: Database.Database): 
             INSERT OR IGNORE INTO medical_devices (id, device_id, name, device_type, model, serial_number, location_ward, assigned_bed, current_admission_id, status, ip_address, mac_address, protocol, battery_percent, last_telemetry_at, config, created_at)
             VALUES (@id, @device_id, @name, @device_type, @model, @serial_number, @location_ward, @assigned_bed, @current_admission_id, @status, @ip_address, @mac_address, @protocol, @battery_percent, @last_telemetry_at, @config, @created_at)
           `);
-          const tx = telemetrySqlite.transaction((deviceRows: any[]) => {
+          const tx = telemetrySqlite.transaction((deviceRows: Record<string, unknown>[]) => {
             for (const r of deviceRows) insertStmt.run(r);
           });
-          tx(rows);
+          tx(rows as Record<string, unknown>[]);
         }
       } catch {}
     }
-  } catch (err: any) {
-    console.warn('[COMPARTMENT:TELEMETRY] Seed sync notice:', err.message);
+  } catch (err: unknown) {
+    console.warn('[COMPARTMENT:TELEMETRY] Seed sync notice:', err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -160,8 +160,8 @@ export function attachTelemetryCompartment(mainSqlite: Database.Database): void 
       mainSqlite.exec(`ATTACH DATABASE '${sanitizedPath}' AS telemetry;`);
     }
     syncTelemetryCompartmentSeed(mainSqlite);
-  } catch (err: any) {
-    console.warn('[COMPARTMENT:TELEMETRY] Could not attach telemetry database to main connection:', err.message);
+  } catch (err: unknown) {
+    console.warn('[COMPARTMENT:TELEMETRY] Could not attach telemetry database to main connection:', err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -176,8 +176,8 @@ export function purgeExpiredTelemetry(retentionDays = 30): { purgedCount: number
       .prepare('DELETE FROM device_telemetry_records WHERE recorded_at < ?')
       .run(cutoffTimestamp);
     return { purgedCount: res.changes };
-  } catch (err: any) {
-    console.error('[COMPARTMENT:TELEMETRY] Failed to purge expired telemetry:', err.message);
+  } catch (err: unknown) {
+    console.error('[COMPARTMENT:TELEMETRY] Failed to purge expired telemetry:', err instanceof Error ? err.message : String(err));
     return { purgedCount: 0 };
   }
 }
@@ -209,12 +209,12 @@ export function getTelemetryCompartmentDiagnostics() {
       telemetryRecords: telemetryCountRow?.count || 0,
       activeAlerts: alertCountRow?.count || 0,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       compartment: 'MEDICAL_DEVICE_TELEMETRY',
       status: 'COMPARTMENT_ERROR',
       databaseFile: telemetryDbPath,
-      error: err.message,
+      error: err instanceof Error ? err.message : String(err),
     };
   }
 }

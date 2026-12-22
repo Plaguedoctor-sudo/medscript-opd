@@ -14,7 +14,6 @@ export {
   isScheduleH1Drug,
   isControlledSubstance,
 } from './controlled-substances';
-import { isControlledSubstance } from './controlled-substances';
 
 export interface SecondaryStaffVerificationResult {
   success: boolean;

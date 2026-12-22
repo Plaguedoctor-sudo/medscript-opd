@@ -2,7 +2,7 @@
 
 import { db } from "@/db";
 import { invoices, ipdAdmissions, hospitalBeds, prescriptionDispensations, labReports, ipdClinicalServices } from "@/db/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import { requirePermission } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { getApprovedFee } from "@/lib/fee-master";

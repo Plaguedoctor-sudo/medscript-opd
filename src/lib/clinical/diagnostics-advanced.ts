@@ -36,8 +36,9 @@ export interface WellensEvaluation {
  */
 export function evaluateWellensPattern(
   tWaveV2V3: 'BIPHASIC' | 'DEEP_SYMMETRIC_INVERSION' | 'NORMAL' | 'OTHER',
-  hasChestPainHistory: boolean
+  _hasChestPainHistory: boolean
 ): WellensEvaluation {
+  void _hasChestPainHistory;
   if (tWaveV2V3 === 'BIPHASIC') {
     return {
       pattern: 'TYPE_A',
