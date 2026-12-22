@@ -52,13 +52,7 @@ const CONSENT_TEMPLATES: Record<ConsentType, { title: string; defaultContent: st
   },
 };
 
-export function ClinicalConsentsSection({
-  admissionId,
-  patientId,
-  patientName,
-  initialConsents,
-  userRole,
-}: ClinicalConsentsSectionProps) {
+export function ClinicalConsentsSection({ admissionId, patientId, patientName, initialConsents }: ClinicalConsentsSectionProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 

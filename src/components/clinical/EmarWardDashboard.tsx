@@ -18,7 +18,7 @@ export default function EmarWardDashboard({ wardName }: { wardName: string }) {
     try {
       const data = await getWardEMAR(wardName);
       setRecords(data);
-    } catch (err) {
+    } catch {
       toast.show({ title: "Failed to load eMAR", type: "error" });
     } finally {
       setLoading(false);
@@ -35,7 +35,7 @@ export default function EmarWardDashboard({ wardName }: { wardName: string }) {
       await recordMedicationAdmin(recordId, status, "Nurse On Duty");
       toast.show({ title: `Medication marked as ${status}`, type: "success" });
       await loadEmar();
-    } catch (err) {
+    } catch {
       toast.show({ title: "Error updating record", type: "error" });
     }
   }

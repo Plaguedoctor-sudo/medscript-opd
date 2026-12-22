@@ -29,13 +29,7 @@ interface AppointmentDashboardProps {
   userRole: UserRole;
 }
 
-export function AppointmentDashboard({
-  initialAppointments,
-  initialStats,
-  selectedDate,
-  allPatients,
-  userRole,
-}: AppointmentDashboardProps) {
+export function AppointmentDashboard({ initialAppointments, initialStats, selectedDate, allPatients }: AppointmentDashboardProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 

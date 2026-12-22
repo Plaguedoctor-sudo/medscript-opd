@@ -28,12 +28,7 @@ interface IpdNursingNotesSectionProps {
   userRole?: string;
 }
 
-export function IpdNursingNotesSection({
-  admission,
-  notes,
-  currentStaffName,
-  userRole,
-}: IpdNursingNotesSectionProps) {
+export function IpdNursingNotesSection({ admission, notes, currentStaffName }: IpdNursingNotesSectionProps) {
   const router = useRouter();
   const [modalOpen, setModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);

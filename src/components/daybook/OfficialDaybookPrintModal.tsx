@@ -32,7 +32,7 @@ export function OfficialDaybookPrintModal({
 
   if (!report) return null;
 
-  const { flow, gainLoss, cashbook, closure, expenses, clinicSettings, date } = report;
+  const { flow, gainLoss, cashbook, closure, clinicSettings, date } = report;
 
   const isSealValid = Boolean(closure?.digitalSealHash && closure.digitalSealHash.length === 64);
 

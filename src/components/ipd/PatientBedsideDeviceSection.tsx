@@ -18,12 +18,7 @@ interface PatientBedsideDeviceSectionProps {
   userRole?: string;
 }
 
-export function PatientBedsideDeviceSection({
-  admissionId,
-  ward,
-  bedNo,
-  userRole,
-}: PatientBedsideDeviceSectionProps) {
+export function PatientBedsideDeviceSection({ admissionId, ward, bedNo }: PatientBedsideDeviceSectionProps) {
   const [devices, setDevices] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);

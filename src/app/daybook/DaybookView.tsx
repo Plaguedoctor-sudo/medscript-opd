@@ -22,11 +22,7 @@ interface DaybookViewProps {
   currentUserName?: string;
 }
 
-export function DaybookView({
-  initialReport,
-  userRole,
-  currentUserName,
-}: DaybookViewProps) {
+export function DaybookView({ initialReport }: DaybookViewProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -98,7 +94,7 @@ export function DaybookView({
     }
   };
 
-  const { flow, gainLoss, cashbook, closure, expenses, clinicSettings } = report;
+  const { flow, gainLoss, cashbook, closure, expenses } = report;
 
   // Filtered Flow Items
   const allFlowItems: MaterialFlowItem[] = [

@@ -14,12 +14,7 @@ interface AdvancedEcgStudioProps {
   onClose?: () => void;
 }
 
-export function AdvancedEcgStudio({
-  record,
-  priorRecords = [],
-  clinicSettings,
-  onClose,
-}: AdvancedEcgStudioProps) {
+export function AdvancedEcgStudio({ record, priorRecords = [] }: AdvancedEcgStudioProps) {
   const [selectedLead, setSelectedLead] = useState<string>('ALL');
   const [gridTheme, setGridTheme] = useState<'pink' | 'green' | 'amber'>('pink');
   const [zoom, setZoom] = useState(1);

@@ -341,7 +341,7 @@ export async function createEcgRecordAction(params: {
             user?.name || 'Medical Staff',
             Date.now()
           );
-      } catch (docErr) {
+      } catch {
         // Non-critical mirror failure
       }
     }
@@ -596,7 +596,7 @@ export async function createXrayRecordAction(params: {
             user?.name || 'Radiology Staff',
             Date.now()
           );
-      } catch (docErr) {
+      } catch {
         // Non-critical mirror failure
       }
     }

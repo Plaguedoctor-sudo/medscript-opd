@@ -16,12 +16,7 @@ interface IpdDepositsSectionProps {
   userRole?: string;
 }
 
-export function IpdDepositsSection({
-  admissionId,
-  patientId,
-  initialDeposits,
-  userRole,
-}: IpdDepositsSectionProps) {
+export function IpdDepositsSection({ admissionId, patientId, initialDeposits }: IpdDepositsSectionProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 

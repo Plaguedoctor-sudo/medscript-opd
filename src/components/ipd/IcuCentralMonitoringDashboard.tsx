@@ -19,11 +19,7 @@ interface IcuCentralMonitoringDashboardProps {
   userRole?: string;
 }
 
-export function IcuCentralMonitoringDashboard({
-  initialDevices,
-  activeAdmissions,
-  userRole,
-}: IcuCentralMonitoringDashboardProps) {
+export function IcuCentralMonitoringDashboard({ initialDevices, activeAdmissions }: IcuCentralMonitoringDashboardProps) {
   const [devices, setDevices] = useState<DeviceWithPatientInfo[]>(initialDevices);
   const [wardFilter, setWardFilter] = useState<string>('ALL');
   const [isSimulating, setIsSimulating] = useState<boolean>(true);

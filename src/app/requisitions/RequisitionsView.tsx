@@ -25,13 +25,7 @@ interface RequisitionsViewProps {
   currentUserName?: string;
 }
 
-export function RequisitionsView({
-  initialRequisitions,
-  initialStats,
-  clinicSettings,
-  userRole,
-  currentUserName,
-}: RequisitionsViewProps) {
+export function RequisitionsView({ initialRequisitions, initialStats, clinicSettings }: RequisitionsViewProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 

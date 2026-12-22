@@ -30,11 +30,7 @@ interface CctvStorageManagerProps {
   getZoneBadgeColor: (zone: string) => string;
 }
 
-export function CctvStorageManager({
-  currentUserRole,
-  currentUserName,
-  getZoneBadgeColor,
-}: CctvStorageManagerProps) {
+export function CctvStorageManager({ currentUserRole, getZoneBadgeColor }: CctvStorageManagerProps) {
   const [stats, setStats] = useState<CctvStorageStats | null>(null);
   const [config, setConfig] = useState<CctvStorageConfig | null>(null);
   const [recordings, setRecordings] = useState<CctvRecording[]>([]);

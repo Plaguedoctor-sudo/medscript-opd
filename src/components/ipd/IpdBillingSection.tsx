@@ -33,16 +33,7 @@ interface IpdBillingSectionProps {
   existingInvoice?: Invoice | null;
 }
 
-export function IpdBillingSection({
-  admission,
-  rounds,
-  clinicalServices = [],
-  labReportsList = [],
-  deposits = [],
-  userRole,
-  settings,
-  existingInvoice,
-}: IpdBillingSectionProps) {
+export function IpdBillingSection({ admission, rounds, clinicalServices = [], labReportsList = [], deposits = [], userRole, existingInvoice }: IpdBillingSectionProps) {
   const router = useRouter();
 
   // Role gating

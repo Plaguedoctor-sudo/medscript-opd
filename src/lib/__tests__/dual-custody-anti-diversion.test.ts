@@ -130,7 +130,7 @@ describe('Anti-Diversion & Controlled Substance Dual-Custody Verification Engine
         sqlite.prepare('DELETE FROM pharmacy_transactions WHERE inventory_id = ?').run(id);
       }
       sqlite.prepare("DELETE FROM schedule_h1_register WHERE patient_contact = '9876543210'").run();
-    } catch (e) {
+    } catch {
       // Ignore cleanup error
     }
   });

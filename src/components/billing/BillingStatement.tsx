@@ -21,7 +21,7 @@ export default function BillingStatement({ admissionId, patientName }: { admissi
         setInvoice(result.invoice);
         toast.show({ title: "Invoice Generated Successfully", type: "success" });
       }
-    } catch (err) {
+    } catch {
       toast.show({ title: "Billing Error", type: "error" });
     } finally {
       setLoading(false);

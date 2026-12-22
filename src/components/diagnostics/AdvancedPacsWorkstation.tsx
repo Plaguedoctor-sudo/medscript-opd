@@ -27,12 +27,7 @@ interface Point {
   y: number;
 }
 
-export function AdvancedPacsWorkstation({
-  record,
-  priorRecords = [],
-  clinicSettings,
-  onClose,
-}: AdvancedPacsWorkstationProps) {
+export function AdvancedPacsWorkstation({ record, priorRecords = [], onClose }: AdvancedPacsWorkstationProps) {
   // Viewport transforms
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });

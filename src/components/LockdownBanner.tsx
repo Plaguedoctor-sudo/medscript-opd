@@ -19,7 +19,7 @@ interface LockdownBannerProps {
   userRole?: string;
 }
 
-export function LockdownBanner({ initialStatus, userRole = 'doctor' }: LockdownBannerProps) {
+export function LockdownBanner({ initialStatus }: LockdownBannerProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [status, setStatus] = useState(initialStatus);

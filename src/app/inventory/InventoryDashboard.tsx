@@ -21,7 +21,7 @@ interface InventoryDashboardProps {
   userRole: UserRole;
 }
 
-export function InventoryDashboard({ initialItems, stats, userRole }: InventoryDashboardProps) {
+export function InventoryDashboard({ initialItems, stats }: InventoryDashboardProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 

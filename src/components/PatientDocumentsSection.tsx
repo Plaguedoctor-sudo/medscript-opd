@@ -18,7 +18,7 @@ interface PatientDocumentsSectionProps {
   userRole?: string;
 }
 
-export function PatientDocumentsSection({ patientId, userRole = 'doctor' }: PatientDocumentsSectionProps) {
+export function PatientDocumentsSection({ patientId }: PatientDocumentsSectionProps) {
   const [documents, setDocuments] = useState<PatientDocument[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
