@@ -255,7 +255,11 @@ describe('Pharmacy Module: Brand-Generic Interchangeability, Barcode & Supply In
       // Check record in SQLite database
       const row = sqlite
         .prepare('SELECT * FROM pharmacy_inventory WHERE id = ?')
-        .get(res.id!) as any;
+        .get(res.id!) as {
+        medicine_name: string; generic_name: string; brand_name: string; batch_no: string;
+        quantity_in_stock: number; rack_location: string | null; barcode: string | null;
+        schedule_type: string | null;
+      };
 
       expect(row).toBeDefined();
       expect(row.medicine_name).toBe('Azithromycin 500mg Tablet');
@@ -276,7 +280,7 @@ describe('Pharmacy Module: Brand-Generic Interchangeability, Barcode & Supply In
       // Get current Dolo stock
       const beforeDolo = sqlite
         .prepare('SELECT quantity_in_stock FROM pharmacy_inventory WHERE id = ?')
-        .get(itemDoloId) as any;
+        .get(itemDoloId) as { quantity_in_stock: number };
       const initialStock = beforeDolo.quantity_in_stock;
 
       const dispenseQty = 5;
@@ -304,7 +308,7 @@ describe('Pharmacy Module: Brand-Generic Interchangeability, Barcode & Supply In
       // Verify stock was decremented
       const afterDolo = sqlite
         .prepare('SELECT quantity_in_stock FROM pharmacy_inventory WHERE id = ?')
-        .get(itemDoloId) as any;
+        .get(itemDoloId) as { quantity_in_stock: number };
       expect(afterDolo.quantity_in_stock).toBe(initialStock - dispenseQty);
     });
 

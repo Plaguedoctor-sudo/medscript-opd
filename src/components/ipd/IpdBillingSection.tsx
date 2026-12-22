@@ -471,7 +471,7 @@ export function IpdBillingSection({ admission, rounds, clinicalServices = [], la
                   <Label className="text-xs">Payment Method</Label>
                   <select
                     value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value as any)}
+                    onChange={(e) => setPaymentMethod(e.target.value as Parameters<typeof setPaymentMethod>[0])}
                     className="w-full h-8 px-2 border border-slate-300 rounded-md bg-white text-xs"
                   >
                     <option value="Cash">Cash</option>
@@ -485,7 +485,7 @@ export function IpdBillingSection({ admission, rounds, clinicalServices = [], la
                   <Label className="text-xs">Payment Status</Label>
                   <select
                     value={paymentStatus}
-                    onChange={(e) => setPaymentStatus(e.target.value as any)}
+                    onChange={(e) => setPaymentStatus(e.target.value as Parameters<typeof setPaymentStatus>[0])}
                     className="w-full h-8 px-2 border border-slate-300 rounded-md bg-white text-xs font-semibold"
                   >
                     <option value="PAID">PAID (Settled at Discharge)</option>

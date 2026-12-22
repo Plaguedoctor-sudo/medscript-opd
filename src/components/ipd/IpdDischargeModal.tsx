@@ -293,7 +293,7 @@ export function IpdDischargeModal({
                   <Label className="text-xs font-semibold">Condition at Discharge *</Label>
                   <select
                     value={dischargeCondition}
-                    onChange={(e) => setDischargeCondition(e.target.value as any)}
+                    onChange={(e) => setDischargeCondition(e.target.value as Parameters<typeof setDischargeCondition>[0])}
                     className="w-full h-8 px-2.5 border border-slate-300 rounded-md bg-white text-xs font-semibold text-slate-800"
                   >
                     <option value="Recovered">Recovered / Clinically Cured</option>

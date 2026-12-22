@@ -388,7 +388,7 @@ export function MaterialRequisitionModal({
               <Label className="text-xs font-semibold text-slate-700">Requirement Category</Label>
               <select
                 value={category}
-                onChange={(e) => setCategory(e.target.value as any)}
+                onChange={(e) => setCategory(e.target.value as Parameters<typeof setCategory>[0])}
                 className="w-full mt-1 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-400"
               >
                 <option value="MIXED">Mixed (Drugs, IV Fluids & Surgical Materials)</option>

@@ -172,7 +172,7 @@ export function ReferralLetterModal({
                 <Label className="text-xs text-slate-300">Transfer Urgency</Label>
                 <select
                   value={urgency}
-                  onChange={(e) => setUrgency(e.target.value as any)}
+                  onChange={(e) => setUrgency(e.target.value as Parameters<typeof setUrgency>[0])}
                   className="w-full mt-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-md text-xs text-white"
                 >
                   <option value="ROUTINE">ROUTINE</option>

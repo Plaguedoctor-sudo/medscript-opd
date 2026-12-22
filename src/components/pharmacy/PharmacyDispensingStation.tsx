@@ -403,7 +403,7 @@ export function PharmacyDispensingStation({
             {activeTab === 'opd' && (
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as any)}
+                onChange={(e) => setStatusFilter(e.target.value as Parameters<typeof setStatusFilter>[0])}
                 className="h-8 px-2 rounded-lg border border-slate-300 text-xs bg-white text-slate-700 font-semibold"
               >
                 <option value="PENDING">Pending Only</option>

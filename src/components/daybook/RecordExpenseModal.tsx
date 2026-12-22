@@ -180,7 +180,7 @@ export function RecordExpenseModal({
               <Label className="text-xs font-medium">Payment Mode</Label>
               <select
                 value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as any)}
+                onChange={(e) => setPaymentMethod(e.target.value as Parameters<typeof setPaymentMethod>[0])}
                 className="w-full mt-1 h-9 px-2.5 rounded-md border border-slate-200 bg-white text-xs text-slate-800 font-medium"
               >
                 <option value="Cash">Cash (from Drawer)</option>

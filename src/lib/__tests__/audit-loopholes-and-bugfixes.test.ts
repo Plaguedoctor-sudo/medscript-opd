@@ -172,7 +172,7 @@ describe('Audit, Logic Conflict and Vulnerability Remediation Suite', () => {
 
       const resBadCat = await recordHospitalExpense({
         expenseDate: auditTestDate,
-        category: 'MALICIOUS_CATEGORY' as any,
+        category: 'MALICIOUS_CATEGORY' as unknown as 'OTHER',
         description: 'Hacked category',
         amount: 250,
         paymentMethod: 'Cash',
@@ -265,7 +265,7 @@ describe('Audit, Logic Conflict and Vulnerability Remediation Suite', () => {
     });
 
     it('rejects invalid status transitions in updateRequisitionStatus', async () => {
-      const badStatus = await updateRequisitionStatus(createdReqId, 'UNAUTHORIZED_STATUS' as any);
+      const badStatus = await updateRequisitionStatus(createdReqId, 'UNAUTHORIZED_STATUS' as unknown as 'DRAFT');
       expect(badStatus.success).toBe(false);
       expect(badStatus.error).toContain('Invalid requisition status');
     });

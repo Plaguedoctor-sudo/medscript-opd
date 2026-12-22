@@ -139,7 +139,7 @@ describe('Daily Operations Flow, Gain/Loss & Accounts Audit Daybook', () => {
       // Verify row exists in DB
       const row = sqlite
         .prepare('SELECT id, amount, paid_to FROM hospital_cash_expenses WHERE voucher_no = ?')
-        .get(res.voucherNo) as any;
+        .get(res.voucherNo) as { id: number; amount: number; paid_to: string };
       expect(row).toBeDefined();
       expect(row.amount).toBe(850);
       expect(row.paid_to).toBe('CleanCare Services Ltd');

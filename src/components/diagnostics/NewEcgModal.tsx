@@ -76,7 +76,7 @@ export function NewEcgModal({
         : calculateFridericiaQtc(numericQt, heartRate)
       : 0;
 
-  const qtcEvaluation = evaluateQtc(calculatedQtc, selectedPatient?.gender as any);
+  const qtcEvaluation = evaluateQtc(calculatedQtc, selectedPatient?.gender as 'Male' | 'Female' | 'Other' | undefined);
 
   // Load patients if not supplied
   useEffect(() => {
@@ -460,7 +460,7 @@ export function NewEcgModal({
               <label className="block text-slate-600 font-semibold mb-1">Regularity</label>
               <select
                 value={rhythmRegularity}
-                onChange={(e) => setRhythmRegularity(e.target.value as any)}
+                onChange={(e) => setRhythmRegularity(e.target.value as Parameters<typeof setRhythmRegularity>[0])}
                 className="w-full px-2.5 py-1.5 border rounded-lg"
               >
                 <option value="REGULAR">Regular</option>

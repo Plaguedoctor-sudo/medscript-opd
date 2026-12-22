@@ -131,7 +131,7 @@ describe('Clinical, Statutory & Hospital Operational Systems', () => {
       });
 
       expect(id).toBeGreaterThan(0);
-      const row = sqlite.prepare('SELECT * FROM schedule_h1_register WHERE id = ?').get(id) as any;
+      const row = sqlite.prepare('SELECT * FROM schedule_h1_register WHERE id = ?').get(id) as { patient_name: string; verified_seal: string };
       expect(row.patient_name).toBe('Kavita Sharma');
       expect(row.verified_seal).toBeDefined();
 

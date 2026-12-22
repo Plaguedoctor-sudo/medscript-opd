@@ -45,7 +45,7 @@ export function EcgViewerModal({ record, clinicSettings, onClose }: EcgViewerMod
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const qtcEval = evaluateQtc(record.qtcInterval || 0, record.patient?.gender as any);
+  const qtcEval = evaluateQtc(record.qtcInterval || 0, record.patient?.gender as 'Male' | 'Female' | 'Other' | undefined);
   const prEval = record.prInterval ? evaluatePrInterval(record.prInterval) : null;
   const qrsEval = record.qrsDuration ? evaluateQrsDuration(record.qrsDuration) : null;
   const isSealValid = Boolean(record.digitalSeal && record.digitalSeal.length === 64);

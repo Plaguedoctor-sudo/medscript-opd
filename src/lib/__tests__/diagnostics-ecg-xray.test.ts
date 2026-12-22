@@ -321,7 +321,7 @@ describe('Diagnostics Module - ECG & X-Ray Clinical Engine', () => {
 
       const row = sqlite
         .prepare('SELECT * FROM ecg_records WHERE record_no = ?')
-        .get(recordNo) as any;
+        .get(recordNo) as { record_no: string; patient_id: number; heart_rate: number; digital_seal: string };
 
       expect(row).toBeDefined();
       expect(row.record_no).toBe(recordNo);
@@ -367,7 +367,7 @@ describe('Diagnostics Module - ECG & X-Ray Clinical Engine', () => {
 
       const row = sqlite
         .prepare('SELECT * FROM xray_records WHERE study_no = ?')
-        .get(studyNo) as any;
+        .get(studyNo) as { study_no: string; anatomical_region: string; digital_seal: string };
 
       expect(row).toBeDefined();
       expect(row.study_no).toBe(studyNo);

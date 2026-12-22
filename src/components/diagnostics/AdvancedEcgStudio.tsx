@@ -29,7 +29,7 @@ export function AdvancedEcgStudio({ record, priorRecords = [] }: AdvancedEcgStud
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const qtcEval = evaluateQtc(record.qtcInterval || 0, record.patient?.gender as any);
+  const qtcEval = evaluateQtc(record.qtcInterval || 0, record.patient?.gender as 'Male' | 'Female' | 'Other' | undefined);
   const priorRecord = priorRecords.find((r) => r.id === Number(selectedPriorId));
 
   // Emergency criteria evaluations

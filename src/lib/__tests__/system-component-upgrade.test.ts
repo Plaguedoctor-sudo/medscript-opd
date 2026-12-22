@@ -86,7 +86,7 @@ describe('Linux-Style System Component Upgrade & Package Manager Engine', () => 
     const componentId = 'medscript-formulary';
 
     // Verify initial status
-    const before = sqlite.prepare('SELECT * FROM system_components WHERE id = ?').get(componentId) as any;
+    const before = sqlite.prepare('SELECT * FROM system_components WHERE id = ?').get(componentId) as { available_version: string };
     expect(before).toBeDefined();
     const targetVersion = before.available_version;
     const signingKey = 'upgrade-signing-key-0123456789abcdef0123456789abcdef';
@@ -100,7 +100,7 @@ describe('Linux-Style System Component Upgrade & Package Manager Engine', () => 
     expect(res.logs.some((l) => l.includes('successfully upgraded'))).toBe(true);
 
     // Verify DB update
-    const after = sqlite.prepare('SELECT * FROM system_components WHERE id = ?').get(componentId) as any;
+    const after = sqlite.prepare('SELECT * FROM system_components WHERE id = ?').get(componentId) as { installed_version: string; status: string; last_upgraded_at: number };
     expect(after.installed_version).toBe(targetVersion);
     expect(after.status).toBe('UP_TO_DATE');
     expect(after.last_upgraded_at).toBeGreaterThan(0);

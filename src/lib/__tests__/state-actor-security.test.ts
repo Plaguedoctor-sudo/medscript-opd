@@ -87,7 +87,7 @@ describe('State-Level Dignitary & APT Cyber-Physical Defense Suite', () => {
       expect(res.aliasCode).toMatch(/^ASSET-STATE-[A-F0-9]{6}$/);
 
       // Real demographics remain intact in the database; cloaking is view-only.
-      const patientInDb = sqlite.prepare('SELECT name, phone FROM patients WHERE id = ?').get(testPatientId) as any;
+      const patientInDb = sqlite.prepare('SELECT name, phone FROM patients WHERE id = ?').get(testPatientId) as { name: string; phone: string | null };
       expect(patientInDb.name).toBe(mockRealName);
       expect(patientInDb.phone).toBe('9888877777');
 
@@ -339,7 +339,7 @@ describe('State-Level Dignitary & APT Cyber-Physical Defense Suite', () => {
       const result = await dischargeStateActorEnclave(testPatientId, 1, 'admin_doctor', 'Plaguedoctor-sudo');
       expect(result.success).toBe(true);
 
-      const record = sqlite.prepare('SELECT status FROM state_enclave_records WHERE patient_id = ?').get(testPatientId) as any;
+      const record = sqlite.prepare('SELECT status FROM state_enclave_records WHERE patient_id = ?').get(testPatientId) as { status: string };
       expect(record.status).toBe('DISCHARGED');
       expect(isStateActorPatient(testPatientId)).toBe(false);
     });

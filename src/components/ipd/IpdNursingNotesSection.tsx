@@ -167,7 +167,7 @@ export function IpdNursingNotesSection({ admission, notes, currentStaffName }: I
                     <Label className="text-xs">Shift *</Label>
                     <select
                       value={shift}
-                      onChange={(e) => setShift(e.target.value as any)}
+                      onChange={(e) => setShift(e.target.value as Parameters<typeof setShift>[0])}
                       className="w-full h-8 px-2 border border-slate-300 rounded-md bg-white text-xs"
                     >
                       <option value="Morning">Morning (08:00 AM - 02:00 PM)</option>

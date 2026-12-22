@@ -462,7 +462,7 @@ export function LanMirroringCard({
               <Label className="text-xs font-semibold text-slate-700">Cluster Role</Label>
               <select
                 value={editRole}
-                onChange={(e) => setEditRole(e.target.value as any)}
+                onChange={(e) => setEditRole(e.target.value as Parameters<typeof setEditRole>[0])}
                 className="w-full h-9 rounded-md border border-slate-300 bg-white px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
                 <option value="PRIMARY_MASTER">Primary Master (Doctor Desk)</option>
