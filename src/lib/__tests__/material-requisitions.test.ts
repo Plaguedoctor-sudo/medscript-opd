@@ -195,7 +195,7 @@ describe('Official Hospital Material Requisition Module', () => {
       // Verify row in database
       const row = sqlite
         .prepare('SELECT * FROM hospital_material_requisitions WHERE id = ?')
-        .get(res.requisitionId) as any;
+        .get(res.requisitionId) as { title: string; status: string; digital_seal_hash: string };
 
       expect(row).toBeDefined();
       expect(row.title).toBe('Weekly Bulk IV Fluids Replenishment Indent');
@@ -234,7 +234,7 @@ describe('Official Hospital Material Requisition Module', () => {
 
       const row = sqlite
         .prepare('SELECT status, approved_by_name, issued_at FROM hospital_material_requisitions WHERE id = ?')
-        .get(reqId) as any;
+        .get(reqId) as { status: string; approved_by_name: string | null; issued_at: number };
 
       expect(row.status).toBe('ISSUED');
       expect(row.approved_by_name).toBeDefined();
@@ -293,7 +293,7 @@ describe('Official Hospital Material Requisition Module', () => {
       // Verify that pharmacy_inventory now has this stock
       const inventoryRow = sqlite
         .prepare('SELECT * FROM pharmacy_inventory WHERE medicine_name = ? AND batch_no = ?')
-        .get(testMedName, batchNo) as any;
+        .get(testMedName, batchNo) as { id: number; quantity_in_stock: number; purchase_cost: number; batch_no: string };
 
       expect(inventoryRow).toBeDefined();
       expect(inventoryRow.quantity_in_stock).toBe(60);
@@ -303,7 +303,7 @@ describe('Official Hospital Material Requisition Module', () => {
       // Verify inward transaction recorded in pharmacy_transactions
       const txRow = sqlite
         .prepare("SELECT * FROM pharmacy_transactions WHERE inventory_id = ? AND type = 'INWARD'")
-        .get(inventoryRow.id) as any;
+        .get(inventoryRow.id) as { quantity: number };
 
       expect(txRow).toBeDefined();
       expect(txRow.quantity).toBe(60);
@@ -311,7 +311,7 @@ describe('Official Hospital Material Requisition Module', () => {
       // Verify requisition status updated to FULFILLED
       const reqRow = sqlite
         .prepare('SELECT status, received_date FROM hospital_material_requisitions WHERE id = ?')
-        .get(reqId) as any;
+        .get(reqId) as { status: string; received_date: number | string | null };
 
       expect(reqRow.status).toBe('FULFILLED');
       expect(reqRow.received_date).toBeDefined();

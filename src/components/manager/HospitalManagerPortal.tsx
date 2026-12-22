@@ -547,7 +547,7 @@ export function HospitalManagerPortal({
             </div>
             <select
               value={filterMode}
-              onChange={(e) => setFilterMode(e.target.value as any)}
+              onChange={(e) => setFilterMode(e.target.value as Parameters<typeof setFilterMode>[0])}
               className="h-8 px-2 rounded-lg border border-slate-300 text-xs bg-white text-slate-700 font-semibold"
             >
               <option value="all">All Items</option>
@@ -896,7 +896,7 @@ export function HospitalManagerPortal({
                   <Label className="text-xs font-semibold">Category *</Label>
                   <select
                     value={formCategory}
-                    onChange={(e) => setFormCategory(e.target.value as any)}
+                    onChange={(e) => setFormCategory(e.target.value as Parameters<typeof setFormCategory>[0])}
                     className="w-full h-8 px-2 rounded-lg border border-slate-300 text-xs bg-white font-semibold"
                   >
                     <option value="SURGICAL_INSTRUMENT">Surgical / Medical Instrument</option>
@@ -997,7 +997,7 @@ export function HospitalManagerPortal({
                       <Label className="text-[11px] font-semibold">Maintenance Status</Label>
                       <select
                         value={formMaintenanceStatus}
-                        onChange={(e) => setFormMaintenanceStatus(e.target.value as any)}
+                        onChange={(e) => setFormMaintenanceStatus(e.target.value as Parameters<typeof setFormMaintenanceStatus>[0])}
                         className="w-full h-8 px-2 rounded-lg border border-slate-300 text-xs bg-white font-semibold"
                       >
                         <option value="OPERATIONAL">Operational</option>
@@ -1089,7 +1089,7 @@ export function HospitalManagerPortal({
                   <Label className="text-xs font-semibold">Service Type *</Label>
                   <select
                     value={serviceType}
-                    onChange={(e) => setServiceType(e.target.value as any)}
+                    onChange={(e) => setServiceType(e.target.value as Parameters<typeof setServiceType>[0])}
                     className="w-full h-8 px-2 rounded-lg border border-slate-300 text-xs bg-white font-semibold"
                   >
                     <option value="PREVENTIVE">Preventive Maintenance</option>
@@ -1288,7 +1288,7 @@ export function HospitalManagerPortal({
                   <Label className="text-xs font-semibold">Requisition Category *</Label>
                   <select
                     value={orderCategory}
-                    onChange={(e) => setOrderCategory(e.target.value as any)}
+                    onChange={(e) => setOrderCategory(e.target.value as Parameters<typeof setOrderCategory>[0])}
                     className="w-full h-8 px-2 rounded-lg border border-slate-300 text-xs bg-white font-semibold"
                   >
                     <option value="CLEANING_AGENT">Cleaning Agent / Disinfectants</option>
