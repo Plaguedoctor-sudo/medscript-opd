@@ -10,7 +10,7 @@ import { toast } from '@/components/ui/toast';
 import { recordMedicationAdmin, getWardEMAR } from '@/app/actions/nursing/emar-actions';
 
 export default function EmarWardDashboard({ wardName }: { wardName: string }) {
-  const [records, setRecords] = useState<any[]>([]);
+  const [records, setRecords] = useState<Awaited<ReturnType<typeof getWardEMAR>>>([]);
   const [loading, setLoading] = useState(true);
 
   async function loadEmar() {
@@ -85,7 +85,7 @@ export default function EmarWardDashboard({ wardName }: { wardName: string }) {
                       {new Date(rec.scheduledTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </TableCell>
                     <TableCell className="font-medium">
-                      {rec.admission?.patient?.name || 'Unknown Patient'}
+                      {rec.admission?.admissionNo || 'Unknown Patient'}
                     </TableCell>
                     <TableCell>
                       <div className="font-semibold">{rec.medicationName}</div>

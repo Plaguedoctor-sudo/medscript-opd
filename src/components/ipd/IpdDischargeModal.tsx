@@ -37,7 +37,7 @@ export function IpdDischargeModal({
   const [dischargeTime, setDischargeTime] = useState(existingDischarge?.dischargeTime || '02:00 PM');
   const [dischargeCondition, setDischargeCondition] = useState<
     'Recovered' | 'Improved' | 'Stable' | 'LAMA' | 'Referred' | 'Deceased'
-  >((existingDischarge?.dischargeCondition as any) || 'Recovered');
+  >((existingDischarge?.dischargeCondition as 'Recovered' | 'Improved' | 'Stable' | 'LAMA' | 'Referred' | 'Deceased') || 'Recovered');
 
   const [admissionDiagnosis, setAdmissionDiagnosis] = useState(
     existingDischarge?.admissionDiagnosis || admission.admittingDiagnosis || ''
@@ -197,7 +197,7 @@ export function IpdDischargeModal({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={triggerButton ? (triggerButton as any) : (
+      <DialogTrigger render={triggerButton ? (triggerButton as React.ReactElement) : (
         <Button variant="outline" size="sm" className="gap-1.5 border-emerald-300 text-emerald-700 hover:bg-emerald-50">
           <FileText className="w-4 h-4 text-emerald-600" />
           {existingDischarge ? 'View Discharge Summary' : 'Discharge Summary'}

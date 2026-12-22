@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { DeviceTelemetrySnapshot } from '@/app/ipd/device-actions';
 import { Activity, Heart, Droplets, Wind, Thermometer, Syringe, FileCheck, Maximize2, Radio }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
@@ -19,7 +20,7 @@ interface PatientBedsideDeviceSectionProps {
 }
 
 export function PatientBedsideDeviceSection({ admissionId, ward, bedNo }: PatientBedsideDeviceSectionProps) {
-  const [devices, setDevices] = useState<any[]>([]);
+  const [devices, setDevices] = useState<Awaited<ReturnType<typeof getPatientLiveDeviceTelemetryAction>>>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
 
@@ -52,9 +53,9 @@ export function PatientBedsideDeviceSection({ admissionId, ward, bedNo }: Patien
   const ventilator = devices.find((d) => d.deviceType === 'ventilator');
   const pump = devices.find((d) => d.deviceType === 'infusion_pump');
 
-  const tele = monitor?.latestTelemetry || {};
-  const ventTele = ventilator?.latestTelemetry || {};
-  const pumpTele = pump?.latestTelemetry || {};
+  const tele = (monitor?.latestTelemetry || {}) as DeviceTelemetrySnapshot;
+  const ventTele = (ventilator?.latestTelemetry || {}) as DeviceTelemetrySnapshot;
+  const pumpTele = (pump?.latestTelemetry || {}) as DeviceTelemetrySnapshot;
 
   const handleSyncToChart = async () => {
     if (!tele.heartRate && !tele.spo2 && !tele.systolicBp) {
@@ -69,13 +70,13 @@ export function PatientBedsideDeviceSection({ admissionId, ward, bedNo }: Patien
     setSyncing(true);
     try {
       await syncTelemetryToNursingVitalsAction(admissionId, {
-        heartRate: tele.heartRate,
-        spo2: tele.spo2,
-        systolicBp: tele.systolicBp,
-        diastolicBp: tele.diastolicBp,
-        respiratoryRate: tele.respiratoryRate,
-        bodyTemperature: tele.bodyTemperature,
-        news2Score: tele.news2Score,
+        heartRate: tele.heartRate ?? undefined,
+        spo2: tele.spo2 ?? undefined,
+        systolicBp: tele.systolicBp ?? undefined,
+        diastolicBp: tele.diastolicBp ?? undefined,
+        respiratoryRate: tele.respiratoryRate ?? undefined,
+        bodyTemperature: tele.bodyTemperature ?? undefined,
+        news2Score: tele.news2Score ?? undefined,
       });
 
       toast.show({
@@ -287,7 +288,7 @@ export function PatientBedsideDeviceSection({ admissionId, ward, bedNo }: Patien
                     </div>
                     <div className="bg-slate-900 p-1.5 rounded">
                       <div className="text-[10px] text-slate-400">PIP</div>
-                      <div className={`font-bold ${ventTele.peakInspiratoryPressure > 34 ? 'text-red-400 animate-pulse' : 'text-indigo-300'}`}>
+                      <div className={`font-bold ${(ventTele.peakInspiratoryPressure ?? 0) > 34 ? 'text-red-400 animate-pulse' : 'text-indigo-300'}`}>
                         {ventTele.peakInspiratoryPressure || 19.5}
                       </div>
                     </div>

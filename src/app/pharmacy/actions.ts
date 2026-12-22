@@ -136,7 +136,7 @@ export async function getPendingPharmacyOrders(params?: {
         diagnosis: r.diagnosis,
         medications: parsedMeds,
         createdAt: new Date(r.created_at).toISOString(),
-        dispensationStatus: r.dispensation_id ? (r.disp_status as any || 'DISPENSED') : 'PENDING',
+        dispensationStatus: r.dispensation_id ? ((r.disp_status as 'DISPENSED' | 'PARTIALLY_DISPENSED') || 'DISPENSED') : 'PENDING',
         dispensedAt: r.dispensed_at ? new Date(r.dispensed_at).toISOString() : null,
         dispensedBy: r.dispensed_by,
       };

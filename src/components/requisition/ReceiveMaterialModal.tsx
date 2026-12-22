@@ -94,7 +94,7 @@ export function ReceiveMaterialModal({
 
   if (!requisition) return null;
 
-  const handleUpdateItem = (index: number, field: keyof ReceiveItemFormState, value: any) => {
+  const handleUpdateItem = (index: number, field: keyof ReceiveItemFormState, value: ReceiveItemFormState[keyof ReceiveItemFormState]) => {
     setItemsToReceive((prev) => {
       const copy = [...prev];
       copy[index] = { ...copy[index], [field]: value };

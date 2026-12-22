@@ -10,10 +10,11 @@ import Link from 'next/link';
 import { getWardMapDataAction, updateWardBedStatusAction } from '@/app/wards/actions';
 
 export default function VisualWardMap() {
-  const [wards, setWards] = useState<any[]>([]);
-  const [beds, setBeds] = useState<any[]>([]);
+  type WardMapData = Awaited<ReturnType<typeof getWardMapDataAction>>;
+  const [wards, setWards] = useState<WardMapData['wards']>([]);
+  const [beds, setBeds] = useState<WardMapData['beds']>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedBed, setSelectedBed] = useState<any>(null);
+  const [selectedBed, setSelectedBed] = useState<WardMapData['beds'][number] | null>(null);
 
   useEffect(() => {
     async function loadWardData() {

@@ -54,6 +54,28 @@ function maskPatientName(name: string): string {
  * Demographics are strictly masked to prevent unauthenticated demographic harvesting (MITRE T1087 / CWE-359).
  * Age, gender, and full phone number are redacted prior to check-in confirmation.
  */
+interface CheckinPatientRow {
+  id: number;
+  name: string;
+  age: number | null;
+  gender: string | null;
+  phone: string | null;
+  regNo: string | null;
+  allergies?: string | null;
+  bloodGroup?: string | null;
+}
+
+interface CheckinPatientRow {
+  id: number;
+  name: string;
+  age: number | null;
+  gender: string | null;
+  phone: string | null;
+  regNo: string | null;
+  allergies?: string | null;
+  bloodGroup?: string | null;
+}
+
 export async function lookupReturningPatientAction(rawPhone: string): Promise<{
   found: boolean;
   error?: string;
@@ -92,7 +114,7 @@ export async function lookupReturningPatientAction(rawPhone: string): Promise<{
         ORDER BY id DESC
         LIMIT 1
       `)
-      .get(`%${last10}`) as any;
+      .get(`%${last10}`) as CheckinPatientRow | undefined;
 
     // Support encrypted phone numbers at rest (SEC-03)
     if (!row) {
@@ -104,7 +126,7 @@ export async function lookupReturningPatientAction(rawPhone: string): Promise<{
           ORDER BY id DESC
           LIMIT 100
         `)
-        .all() as any[];
+        .all() as CheckinPatientRow[];
 
       for (const r of encRows) {
         if (r.phone) {

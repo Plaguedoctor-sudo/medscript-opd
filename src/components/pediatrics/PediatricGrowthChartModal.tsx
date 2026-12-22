@@ -15,6 +15,13 @@ import { TrendingUp, Plus }  from 'lucide-react';
 import { PediatricGrowthRecord } from '@/types';
 import { saveGrowthRecordAction, getPatientGrowthRecordsAction } from '@/app/actions/pediatric-actions';
 
+interface GrowthCurvePoint {
+  ageMonths: number;
+  plus2SD: number;
+  median: number;
+  minus2SD: number;
+}
+
 interface PediatricGrowthChartModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -22,7 +29,7 @@ interface PediatricGrowthChartModalProps {
   patientName: string;
   gender: 'Male' | 'Female' | 'Other';
   initialRecords: PediatricGrowthRecord[];
-  curves: { weight: any[]; height: any[] };
+  curves: { weight: GrowthCurvePoint[]; height: GrowthCurvePoint[] };
   doctorName: string;
 }
 

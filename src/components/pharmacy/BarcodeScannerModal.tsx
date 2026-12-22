@@ -42,7 +42,9 @@ export function BarcodeScannerModal({
   const playBeep = useCallback(() => {
     if (!soundEnabled) return;
     try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const AudioCtx = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const audioCtx = new AudioCtx();
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
 
@@ -123,7 +125,9 @@ export function BarcodeScannerModal({
 
         // Initialize Native BarcodeDetector API if available
         if ('BarcodeDetector' in window) {
-          const barcodeDetector = new (window as any).BarcodeDetector({
+          const BarcodeDetectorCtor = (window as Window & { BarcodeDetector?: new (opts: { formats: string[] }) => { detect: (src: HTMLVideoElement) => Promise<Array<{ rawValue: string; format?: string }>> } }).BarcodeDetector;
+          if (!BarcodeDetectorCtor) return;
+          const barcodeDetector = new BarcodeDetectorCtor({
             formats: ['code_128', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code', 'data_matrix'],
           });
 

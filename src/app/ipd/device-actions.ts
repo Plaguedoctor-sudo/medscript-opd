@@ -614,7 +614,7 @@ export async function getPatientLiveDeviceTelemetryAction(admissionId: number) {
         ORDER BY recorded_at DESC
         LIMIT 1
       `)
-      .get(d.deviceId);
+      .get(d.deviceId) as DeviceTelemetrySnapshot | undefined;
 
     const alerts = sqlite
       .prepare(`

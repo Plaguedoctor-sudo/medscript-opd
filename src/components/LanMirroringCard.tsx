@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import {
   LanMirrorStatus,
+  LanMirrorRole,
   LanMirrorConfig,
 } from '@/lib/lan-mirroring';
 import {
@@ -96,7 +97,7 @@ export function LanMirroringCard({
           ...prev,
           peerReachable: true,
           peerLatencyMs: res.latencyMs,
-          peerRole: res.role as any,
+          peerRole: res.role as LanMirrorRole,
           peerNodeName: res.nodeName,
           peerDatabaseHash: res.dbHash,
           health:

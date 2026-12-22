@@ -20,7 +20,15 @@ import { useRouter } from 'next/navigation';
 interface RequisitionsViewProps {
   initialRequisitions: HospitalMaterialRequisition[];
   initialStats: RequisitionDashboardStats;
-  clinicSettings: any;
+  clinicSettings?: {
+    clinicName: string;
+    doctorName: string;
+    qualifications: string;
+    regNumber: string;
+    address: string;
+    contact: string;
+    gstNumber?: string | null;
+  } | null;
   userRole: UserRole;
   currentUserName?: string;
 }

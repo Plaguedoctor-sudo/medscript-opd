@@ -5,7 +5,7 @@ import { Activity, Heart, Wind, Droplets, Thermometer, Plus, Play, Pause, Filter
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { BedsideMonitorWaveform } from './BedsideMonitorWaveform';
-import { DeviceWithPatientInfo, attachDeviceToPatientAction, detachDeviceFromPatientAction, registerDeviceAction, syncTelemetryToNursingVitalsAction, simulateTelemetryTickAction }  from '@/app/ipd/device-actions';
+import { DeviceWithPatientInfo, DeviceTelemetrySnapshot, attachDeviceToPatientAction, detachDeviceFromPatientAction, registerDeviceAction, syncTelemetryToNursingVitalsAction, simulateTelemetryTickAction }  from '@/app/ipd/device-actions';
 
 interface IcuCentralMonitoringDashboardProps {
   initialDevices: DeviceWithPatientInfo[];
@@ -212,16 +212,16 @@ export function IcuCentralMonitoringDashboard({ initialDevices, activeAdmissions
   };
 
   // Handle Sync to Chart
-  const handleSyncToChart = async (admissionId: number, telemetry: any) => {
+  const handleSyncToChart = async (admissionId: number, telemetry: DeviceTelemetrySnapshot) => {
     try {
       await syncTelemetryToNursingVitalsAction(admissionId, {
-        heartRate: telemetry?.heartRate,
-        spo2: telemetry?.spo2,
-        systolicBp: telemetry?.systolicBp,
-        diastolicBp: telemetry?.diastolicBp,
-        respiratoryRate: telemetry?.respiratoryRate,
-        bodyTemperature: telemetry?.bodyTemperature,
-        news2Score: telemetry?.news2Score,
+        heartRate: telemetry?.heartRate ?? undefined,
+        spo2: telemetry?.spo2 ?? undefined,
+        systolicBp: telemetry?.systolicBp ?? undefined,
+        diastolicBp: telemetry?.diastolicBp ?? undefined,
+        respiratoryRate: telemetry?.respiratoryRate ?? undefined,
+        bodyTemperature: telemetry?.bodyTemperature ?? undefined,
+        news2Score: telemetry?.news2Score ?? undefined,
       });
       toast.show({
         title: 'Synced to Clinical Chart',

@@ -10,7 +10,15 @@ import { toast } from '@/components/ui/toast';
 import { generateConsolidatedInvoice } from '@/app/actions/billing/consolidated-billing-actions';
 
 export default function BillingStatement({ admissionId, patientName }: { admissionId: number, patientName: string }) {
-  const [invoice, setInvoice] = useState<any>(null);
+  interface InvoiceLineItem {
+    description: string;
+    category: string;
+    quantity: number;
+    unitPrice: number;
+    total: number;
+  }
+  type Invoice = NonNullable<Awaited<ReturnType<typeof generateConsolidatedInvoice>>['invoice']>;
+  const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleGenerateBill() {
@@ -49,7 +57,7 @@ export default function BillingStatement({ admissionId, patientName }: { admissi
     );
   }
 
-  const items = JSON.parse(invoice.items);
+  const items = JSON.parse(invoice.items) as InvoiceLineItem[];
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
@@ -98,7 +106,7 @@ export default function BillingStatement({ admissionId, patientName }: { admissi
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((item: any, idx: number) => (
+              {items.map((item, idx) => (
                 <TableRow key={idx}>
                   <TableCell className="pl-6 font-medium">{item.description}</TableCell>
                   <TableCell>
@@ -117,7 +125,7 @@ export default function BillingStatement({ admissionId, patientName }: { admissi
               </TableRow>
               <TableRow className="bg-slate-50/30">
                 <TableCell colSpan={4} className="text-right font-medium py-4">GST (5%)</TableCell>
-                <TableCell className="text-right pr-6 py-4 font-semibold">₹{invoice.tax.toLocaleString()}</TableCell>
+                <TableCell className="text-right pr-6 py-4 font-semibold">₹{(invoice.tax ?? 0).toLocaleString()}</TableCell>
               </TableRow>
               <TableRow className="bg-blue-50/50">
                 <TableCell colSpan={4} className="text-right font-bold text-blue-900 py-4 text-lg">Grand Total</TableCell>

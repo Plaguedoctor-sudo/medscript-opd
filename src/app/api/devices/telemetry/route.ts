@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
     const contentType = req.headers.get('content-type') || '';
     const headerDeviceId = req.headers.get('x-device-id');
 
-    let payload: any = {};
+    let payload: { deviceId?: string; [key: string]: unknown } = {};
 
     const rawBody = await req.text();
     if (contentType.includes('text/plain') || contentType.includes('application/hl7-v2')) {
@@ -148,6 +148,7 @@ export async function POST(req: NextRequest) {
 
     const result = await ingestDeviceTelemetryAction({
       ...payload,
+      deviceId: String(payload.deviceId || ''),
       deviceSecret: candidateSecret || undefined,
     });
 

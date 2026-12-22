@@ -33,7 +33,7 @@ export default async function IcuMonitoringPage() {
       WHERE a.status = 'ADMITTED'
       ORDER BY a.ward, a.bed_no
     `)
-    .all() as any[];
+    .all() as Array<{ id: number; admission_no: string; patient_name: string; ward: string; bed_no: string }>;
 
   const activeAdmissions = activeAdmissionsRows.map((r) => ({
     id: r.id,

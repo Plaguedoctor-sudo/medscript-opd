@@ -66,7 +66,7 @@ export function CctvWebRtcPlayer({
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
   const [showPtzControls, setShowPtzControls] = useState(isExpanded);
   const [ptzFeedback, setPtzFeedback] = useState<string | null>(null);
-  const feedbackTimeoutRef = useRef<any>(null);
+  const feedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Trigger feedback banner
   const triggerPtzBanner = useCallback((msg: string) => {
