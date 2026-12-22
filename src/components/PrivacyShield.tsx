@@ -1,18 +1,17 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Shield, Eye, Lock, ShieldCheck, KeyRound } from 'lucide-react';
 import { Button } from './ui/button';
 
+const subscribe = () => () => {};
+
 export function PrivacyShield() {
   const [isShieldActive, setIsShieldActive] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  // Hydration-safe client mount check without setState inside an effect.
+  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
   const lastActivityRef = useRef<number>(0);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const toggleShield = useCallback(() => {
     setIsShieldActive((prev) => !prev);

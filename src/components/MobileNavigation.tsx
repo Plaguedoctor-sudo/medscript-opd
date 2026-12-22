@@ -7,6 +7,12 @@ import { Home, Users, Bed, CalendarCheck, Menu, X, PlusCircle, Receipt, FlaskCon
 import { Button } from '@/components/ui/button';
 import { MedScriptSymbol } from '@/components/MedScriptSymbol';
 import { canDo }  from '@/lib/role-scope';
+import type { UserRole } from '@/types';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 interface MobileNavigationProps {
   userRole?: string;
@@ -21,9 +27,9 @@ export function MobileNavigation({
 }: MobileNavigationProps) {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
-  const [installSuccess, setInstallSuccess] = useState(false);
+  const [, setInstallSuccess] = useState(false);
 
   // Check standalone mode and capture install prompt on Android
   useEffect(() => {
@@ -31,13 +37,13 @@ export function MobileNavigation({
       const timer = setTimeout(() => {
         const isApp =
           window.matchMedia('(display-mode: standalone)').matches ||
-          (window.navigator as any).standalone === true;
+          (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
         setIsStandalone(isApp);
       }, 0);
 
       const handleBeforeInstall = (e: Event) => {
         e.preventDefault();
-        setDeferredPrompt(e);
+        setDeferredPrompt(e as BeforeInstallPromptEvent);
       };
 
       const handleAppInstalled = () => {
@@ -81,24 +87,20 @@ export function MobileNavigation({
     }
   };
 
-  const isDoctor = userRole === 'admin_doctor' || userRole === 'doctor';
-  const isNurse = userRole === 'nurse';
-  const isReceptionist = userRole === 'receptionist';
-  const isLabTech = userRole === 'lab_technician';
-
   // Role permissions check
-  const showPatients = canDo(userRole as any, 'patient:view');
-  const showIpd = canDo(userRole as any, 'ipd:view');
-  const showLabs = canDo(userRole as any, 'lab:view');
-  const showDiagnostics = canDo(userRole as any, 'diagnostic:view');
-  const showBilling = canDo(userRole as any, 'billing:view');
-  const showInventory = canDo(userRole as any, 'inventory:view');
-  const showPharmacy = canDo(userRole as any, 'pharmacy:dispense');
-  const showManager = canDo(userRole as any, 'manager:assets');
-  const showReports = canDo(userRole as any, 'reports:view');
-  const showSettings = canDo(userRole as any, 'settings:clinic');
-  const showCctv = canDo(userRole as any, 'cctv:view');
-  const canPrescribe = canDo(userRole as any, 'prescription:create');
+  const role = userRole as UserRole;
+  const showPatients = canDo(role, 'patient:view');
+  const showIpd = canDo(role, 'ipd:view');
+  const showLabs = canDo(role, 'lab:view');
+  const showDiagnostics = canDo(role, 'diagnostic:view');
+  const showBilling = canDo(role, 'billing:view');
+  const showInventory = canDo(role, 'inventory:view');
+  const showPharmacy = canDo(role, 'pharmacy:dispense');
+  const showManager = canDo(role, 'manager:assets');
+  const showReports = canDo(role, 'reports:view');
+  const showSettings = canDo(role, 'settings:clinic');
+  const showCctv = canDo(role, 'cctv:view');
+  const canPrescribe = canDo(role, 'prescription:create');
 
   if (pathname === '/login' || pathname.startsWith('/login')) {
     return null;

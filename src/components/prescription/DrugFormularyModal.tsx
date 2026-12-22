@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Pill, Search, X, Plus } from "lucide-react";
@@ -26,12 +26,14 @@ export function DrugFormularyModal({
 }: DrugFormularyModalProps) {
   const [librarySearchQuery, setLibrarySearchQuery] = useState(initialQuery);
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [prevOpenKey, setPrevOpenKey] = useState(`${isOpen}:${initialQuery}`);
 
-  useEffect(() => {
-    if (isOpen) {
-      setLibrarySearchQuery(initialQuery);
-    }
-  }, [isOpen, initialQuery]);
+  // Reset the search query when the modal opens with a new initial query.
+  const openKey = `${isOpen}:${initialQuery}`;
+  if (openKey !== prevOpenKey) {
+    setPrevOpenKey(openKey);
+    if (isOpen) setLibrarySearchQuery(initialQuery);
+  }
 
   if (!isOpen) return null;
 

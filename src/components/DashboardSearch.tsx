@@ -23,11 +23,13 @@ export function DashboardSearch({
 
   const urlQuery = searchParams.get('q') || '';
   const [value, setValue] = useState(urlQuery);
+  const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
 
-  // Sync internal value if external URL search parameter changes
-  useEffect(() => {
-    setValue(searchParams.get('q') || '');
-  }, [searchParams]);
+  // Sync internal value if external URL search parameter changes.
+  if (urlQuery !== prevUrlQuery) {
+    setPrevUrlQuery(urlQuery);
+    setValue(urlQuery);
+  }
 
   const targetPath = basePath || pathname || '/';
 

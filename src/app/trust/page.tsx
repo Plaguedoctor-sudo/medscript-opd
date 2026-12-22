@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { ShieldCheck, Download, Terminal, Copy, Check, AlertCircle, Lock, Globe, Monitor, Laptop, Smartphone, Tablet, ArrowLeft, CheckCircle2 }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,22 +10,13 @@ import { MedScriptSymbol } from '@/components/MedScriptSymbol';
 
 type TabKey = 'chrome' | 'windows' | 'firefox' | 'linux' | 'mac' | 'android' | 'ios';
 
+const subscribe = () => () => {};
+
 export default function TrustOnboardingPage() {
   const [activeTab, setActiveTab] = useState<TabKey>('chrome');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [currentOrigin, setCurrentOrigin] = useState<string>('');
-  const [isLocalhost, setIsLocalhost] = useState<boolean>(true);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setCurrentOrigin(window.location.origin);
-      setIsLocalhost(
-        window.location.hostname === 'localhost' ||
-        window.location.hostname === '127.0.0.1' ||
-        window.location.hostname === '::1'
-      );
-    }
-  }, []);
+  // Derive client-only location values without setState in an effect.
+  const currentOrigin = useSyncExternalStore(subscribe, () => window.location.origin, () => '');
 
   const copyToClipboard = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
