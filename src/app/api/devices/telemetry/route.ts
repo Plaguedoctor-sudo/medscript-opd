@@ -160,10 +160,10 @@ export async function POST(req: NextRequest) {
       alertCount: result.alerts.length,
       alerts: result.alerts,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Device telemetry ingest error:', error);
     return NextResponse.json(
-      { error: error?.message || 'Failed to ingest device telemetry' },
+      { error: error instanceof Error ? error.message : 'Failed to ingest device telemetry' },
       { status: 500 }
     );
   }

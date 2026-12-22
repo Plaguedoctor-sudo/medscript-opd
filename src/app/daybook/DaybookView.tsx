@@ -87,8 +87,8 @@ export function DaybookView({ initialReport }: DaybookViewProps) {
       } else {
         alert(res.error || 'Failed to delete expense');
       }
-    } catch (err: any) {
-      alert(err.message || 'Error deleting expense');
+    } catch (err) {
+      alert((err instanceof Error ? err.message : String(err)) || 'Error deleting expense');
     } finally {
       setDeletingExpenseId(null);
     }

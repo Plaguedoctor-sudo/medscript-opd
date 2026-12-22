@@ -84,8 +84,8 @@ export function PatientBedsideDeviceSection({ admissionId, ward, bedNo }: Patien
         type: 'success',
       });
       window.location.reload();
-    } catch (err: any) {
-      toast.show({ title: 'Sync Failed', description: err.message, type: 'error' });
+    } catch (err) {
+      toast.show({ title: 'Sync Failed', description: (err instanceof Error ? err.message : String(err)), type: 'error' });
     } finally {
       setSyncing(false);
     }

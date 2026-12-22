@@ -76,8 +76,8 @@ export function MilitarySecurityCommandCenter({
             `Detected ${report.criticalCount} critical and ${report.warningCount} warning indicators.`
           );
         }
-      } catch (err: any) {
-        toast.error('Threat Hunting Scan Failed', err.message);
+      } catch (err) {
+        toast.error('Threat Hunting Scan Failed', (err instanceof Error ? err.message : String(err)));
       }
     });
   };
@@ -106,8 +106,8 @@ export function MilitarySecurityCommandCenter({
           setDefcon((prev) => ({ ...prev, level: targetDefcon }));
           setOverrideReason('');
         }
-      } catch (err: any) {
-        toast.error('DEFCON Change Failed', err.message);
+      } catch (err) {
+        toast.error('DEFCON Change Failed', (err instanceof Error ? err.message : String(err)));
       }
     });
   };
@@ -129,8 +129,8 @@ export function MilitarySecurityCommandCenter({
             `Found ${report.totalTamperedCount} tampered records!`
           );
         }
-      } catch (err: any) {
-        toast.error('Integrity Sweep Failed', err.message);
+      } catch (err) {
+        toast.error('Integrity Sweep Failed', (err instanceof Error ? err.message : String(err)));
       }
     });
   };
@@ -147,8 +147,8 @@ export function MilitarySecurityCommandCenter({
           );
           setQuarantinedIps((prev) => prev.filter((q) => q.ipAddress !== ipAddress));
         }
-      } catch (err: any) {
-        toast.error('Pardon Failed', err.message);
+      } catch (err) {
+        toast.error('Pardon Failed', (err instanceof Error ? err.message : String(err)));
       }
     });
   };
@@ -179,8 +179,8 @@ export function MilitarySecurityCommandCenter({
           setManualIp('');
           setManualIpReason('');
         }
-      } catch (err: any) {
-        toast.error('Quarantine Failed', err.message);
+      } catch (err) {
+        toast.error('Quarantine Failed', (err instanceof Error ? err.message : String(err)));
       }
     });
   };
@@ -197,8 +197,8 @@ export function MilitarySecurityCommandCenter({
             quarantineCount: prev.quarantineCount + 1,
           }));
         }
-      } catch (err: any) {
-        toast.error('Drill Execution Failed', err.message);
+      } catch (err) {
+        toast.error('Drill Execution Failed', (err instanceof Error ? err.message : String(err)));
       }
     });
   };
@@ -225,8 +225,8 @@ export function MilitarySecurityCommandCenter({
         } else {
           toast.error('Vault Lock Failed', res.error || 'Check sudo permissions.');
         }
-      } catch (err: any) {
-        toast.error('Vault Lock Failed', err.message);
+      } catch (err) {
+        toast.error('Vault Lock Failed', (err instanceof Error ? err.message : String(err)));
       }
     });
   };

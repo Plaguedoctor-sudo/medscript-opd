@@ -34,7 +34,7 @@ describe('Multi-Tier Database Compartmentalization & Blast Radius Isolation', ()
         const cctvStat = fs.statSync(cctvDbPath);
         const cctvMode = cctvStat.mode & 0o777;
         expect(cctvMode).toBe(0o600);
-      } catch (err: any) {
+      } catch (err) {
         // Fallback for Windows or non-POSIX test runners
         expect(err).toBeUndefined();
       }

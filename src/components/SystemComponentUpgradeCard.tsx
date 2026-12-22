@@ -106,10 +106,10 @@ export function SystemComponentUpgradeCard({
         const result = await checkComponentUpdatesAction();
         setComponents(result.components);
         setTerminalLogs(result.aptOutput.split('\n'));
-      } catch (err: any) {
+      } catch (err) {
         setTerminalLogs((prev) => [
           ...prev,
-          `[ERROR] Failed to check for component updates: ${err.message}`,
+          `[ERROR] Failed to check for component updates: ${(err instanceof Error ? err.message : String(err))}`,
         ]);
       } finally {
         setActiveAction(null);
@@ -127,10 +127,10 @@ export function SystemComponentUpgradeCard({
         const result = await upgradeSingleComponentAction(componentId);
         setComponents(result.components);
         setTerminalLogs(result.logs);
-      } catch (err: any) {
+      } catch (err) {
         setTerminalLogs((prev) => [
           ...prev,
-          `[ERROR] Failed to upgrade ${packageName}: ${err.message}`,
+          `[ERROR] Failed to upgrade ${packageName}: ${(err instanceof Error ? err.message : String(err))}`,
         ]);
       } finally {
         setActiveAction(null);
@@ -148,10 +148,10 @@ export function SystemComponentUpgradeCard({
         const result = await upgradeAllComponentsAction();
         setComponents(result.components);
         setTerminalLogs(result.logs);
-      } catch (err: any) {
+      } catch (err) {
         setTerminalLogs((prev) => [
           ...prev,
-          `[ERROR] Failed to execute full system component upgrade: ${err.message}`,
+          `[ERROR] Failed to execute full system component upgrade: ${(err instanceof Error ? err.message : String(err))}`,
         ]);
       } finally {
         setActiveAction(null);

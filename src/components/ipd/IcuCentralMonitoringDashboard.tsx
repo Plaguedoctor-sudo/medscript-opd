@@ -194,8 +194,8 @@ export function IcuCentralMonitoringDashboard({ initialDevices, activeAdmissions
       toast.show({ title: 'Device Attached', description: 'Medical device attached to patient bed.', type: 'success' });
       setIsAttachOpen(false);
       window.location.reload();
-    } catch (err: any) {
-      toast.show({ title: 'Attachment Failed', description: err.message, type: 'error' });
+    } catch (err) {
+      toast.show({ title: 'Attachment Failed', description: (err instanceof Error ? err.message : String(err)), type: 'error' });
     }
   };
 
@@ -206,8 +206,8 @@ export function IcuCentralMonitoringDashboard({ initialDevices, activeAdmissions
       await detachDeviceFromPatientAction(deviceId);
       toast.show({ title: 'Device Detached', description: 'Device is now in Standby.', type: 'info' });
       window.location.reload();
-    } catch (err: any) {
-      toast.show({ title: 'Detach Failed', description: err.message, type: 'error' });
+    } catch (err) {
+      toast.show({ title: 'Detach Failed', description: (err instanceof Error ? err.message : String(err)), type: 'error' });
     }
   };
 
@@ -228,8 +228,8 @@ export function IcuCentralMonitoringDashboard({ initialDevices, activeAdmissions
         description: 'Bedside telemetry snapshot recorded in IPD Rounds & Vitals flow sheet.',
         type: 'success',
       });
-    } catch (err: any) {
-      toast.show({ title: 'Sync Failed', description: err.message, type: 'error' });
+    } catch (err) {
+      toast.show({ title: 'Sync Failed', description: (err instanceof Error ? err.message : String(err)), type: 'error' });
     }
   };
 
@@ -252,8 +252,8 @@ export function IcuCentralMonitoringDashboard({ initialDevices, activeAdmissions
       toast.show({ title: 'Device Registered', description: `${newDeviceName} added to hospital inventory.`, type: 'success' });
       setIsRegisterOpen(false);
       window.location.reload();
-    } catch (err: any) {
-      toast.show({ title: 'Registration Failed', description: err.message, type: 'error' });
+    } catch (err) {
+      toast.show({ title: 'Registration Failed', description: (err instanceof Error ? err.message : String(err)), type: 'error' });
     }
   };
 
