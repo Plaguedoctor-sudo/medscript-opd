@@ -70,6 +70,8 @@
     "keys:custody:verify": "npx tsx scripts/key-custody.ts --verify",
     "backups:inventory": "npx tsx scripts/audit-backup-inventory.ts",
     "backups:encrypt": "npx tsx scripts/audit-backup-inventory.ts --encrypt",
+    "backups:drill": "npx tsx scripts/backup-restore-drill.ts",
+    "backups:restore": "npx tsx scripts/restore-backup.ts",
     "security:rotate-all": "npx tsx scripts/rotate-all-secrets.ts",
     "admin:reset": "node scripts/reset-admin-credentials.js",
     "admin:wizard": "node scripts/reset-admin-credentials.js --wizard",

@@ -3,9 +3,19 @@
 import { isAuthenticated, getCurrentUserRole, isDoctor, requireStepUpAuth } from '@/lib/auth';
 import { sqlite } from '@/db';
 import { logAuditEvent, computeAuditTrailIntegrityHash } from '@/lib/audit';
+import { restoreBackupToDatabase } from '@/lib/backup-restore';
+import { readExternalKey } from '@/lib/external-kms';
+import { getBackupArchiveKey } from '@/lib/key-domains';
 import fs from 'fs';
 import path from 'path';
 import { revalidatePath } from 'next/cache';
+
+function isSupportedBackupFilename(name: string): boolean {
+  return (
+    name.startsWith('medscript-backup-') &&
+    (name.endsWith('.db') || name.endsWith('.db.enc') || name.endsWith('.enc.db'))
+  );
+}
 
 export interface BackupItem {
   filename: string;
@@ -79,7 +89,7 @@ export async function getLocalBackupSnapshots(): Promise<BackupItem[]> {
 
     const files = fs
       .readdirSync(backupsDir)
-      .filter((file) => file.startsWith('medscript-backup-') && file.endsWith('.db'))
+      .filter(isSupportedBackupFilename)
       .map((file) => {
         const fullPath = path.join(backupsDir, file);
         const stats = fs.statSync(fullPath);
@@ -204,7 +214,7 @@ export async function restoreLocalDatabaseSnapshotAction(
 
   // Path validation against path traversal
   const cleanName = path.basename(filename);
-  if (!cleanName.startsWith('medscript-backup-') || !cleanName.endsWith('.db')) {
+  if (!isSupportedBackupFilename(cleanName)) {
     return { success: false, message: 'Invalid backup file selected.' };
   }
 
@@ -222,28 +232,36 @@ export async function restoreLocalDatabaseSnapshotAction(
     const safetyPath = path.join(backupsDir, safetyName);
     await sqlite.backup(safetyPath);
 
-    // 2. Checkpoint and close WAL on current db
+    // 2. Checkpoint WAL on current db
     try {
       sqlite.pragma('wal_checkpoint(TRUNCATE)');
     } catch {
       // Ignore if cannot truncate
     }
 
-    // 3. Overwrite current DB with snapshot
-    fs.copyFileSync(sourcePath, dbPath);
+    // 3. Collect candidate backup decryption keys if snapshot is encrypted
+    const candidatePassphrases: string[] = [];
+    if (process.env.MEDSCRIPT_BACKUP_KEY?.trim()) {
+      candidatePassphrases.push(process.env.MEDSCRIPT_BACKUP_KEY.trim());
+    }
     try {
-      if (fs.existsSync(`${dbPath}-wal`)) fs.unlinkSync(`${dbPath}-wal`);
-      if (fs.existsSync(`${dbPath}-shm`)) fs.unlinkSync(`${dbPath}-shm`);
+      candidatePassphrases.push(readExternalKey());
     } catch {
-      // Ignore
+      // External KMS may be unavailable when restoring app-domain or plaintext backups
+    }
+    try {
+      candidatePassphrases.push(getBackupArchiveKey());
+    } catch {
+      // Ignore if domain key unavailable
     }
 
-    // 4. Enforce POSIX 0600
-    try {
-      fs.chmodSync(dbPath, 0o600);
-    } catch {
-      // Ignore
-    }
+    // 4. Decrypt (if encrypted), verify PRAGMA integrity_check + FK check, and atomically restore
+    restoreBackupToDatabase({
+      backupFile: sourcePath,
+      targetDbPath: dbPath,
+      candidatePassphrases,
+      createPreRestoreBackup: false,
+    });
 
     await logAuditEvent({
       action: 'SYSTEM_CONFIG_UPDATED',
