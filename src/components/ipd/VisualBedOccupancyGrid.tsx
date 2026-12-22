@@ -3,19 +3,7 @@
 import React, { useState, useTransition } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import {
-  Bed,
-  CheckCircle2,
-  AlertTriangle,
-  RefreshCw,
-  Wind,
-  Activity,
-  HeartPulse,
-  Sparkles,
-  Wrench,
-  Clock,
-  UserCheck,
-} from 'lucide-react';
+import { Bed, RefreshCw, Wind, Activity, HeartPulse, Sparkles, Wrench, Clock, UserCheck }  from 'lucide-react';
 import { HospitalWard, HospitalBed, BedStatus } from '@/types';
 import { updateBedStatusAction, getHospitalBedsAction } from '@/app/actions/bed-actions';
 

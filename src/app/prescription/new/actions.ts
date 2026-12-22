@@ -11,7 +11,7 @@ import { patients, prescriptions, clinicSettings } from "@/db/schema";
 import { revalidatePath } from "next/cache";
 import { or, like, eq, desc } from "drizzle-orm";
 import { Medication, Patient } from "@/types";
-import { requireAuth, requireRole, requirePermission, getCurrentUser, isDoctor } from "@/lib/auth";
+import { requireRole, requirePermission, getCurrentUser, isDoctor }  from "@/lib/auth";
 import { assertClinicalMutationsAllowed } from "@/lib/lockdown-guard";
 import { logAuditEvent } from "@/lib/audit";
 import {

@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Pill, CheckCircle, AlertCircle, Clock, User } from 'lucide-react';
+import { Pill, CheckCircle, AlertCircle }  from 'lucide-react';
 import { toast } from '@/components/ui/toast';
 import { recordMedicationAdmin, getWardEMAR } from '@/app/actions/nursing/emar-actions';
 

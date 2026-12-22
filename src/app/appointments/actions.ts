@@ -1,7 +1,7 @@
 'use server';
 
 import { sqlite } from '@/db';
-import { requirePermission, getCurrentUserRole, getCurrentUser } from '@/lib/auth';
+import { requirePermission, getCurrentUserRole }  from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
 import { revalidatePath } from 'next/cache';
 import { AppointmentWithPatient, AppointmentStatus, AppointmentType } from '@/types';

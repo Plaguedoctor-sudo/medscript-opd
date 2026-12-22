@@ -2,20 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import {
-  Activity,
-  Heart,
-  Droplets,
-  Wind,
-  Thermometer,
-  Syringe,
-  FileCheck,
-  Maximize2,
-  AlertTriangle,
-  RefreshCw,
-  Radio,
-  Sliders,
-} from 'lucide-react';
+import { Activity, Heart, Droplets, Wind, Thermometer, Syringe, FileCheck, Maximize2, Radio }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { BedsideMonitorWaveform } from './BedsideMonitorWaveform';

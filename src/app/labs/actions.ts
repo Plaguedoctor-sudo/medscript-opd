@@ -3,7 +3,7 @@
 import { db, sqlite } from "@/db";
 import { labReports, patients } from "@/db/schema";
 import { eq, desc, or, like, and } from "drizzle-orm";
-import { requirePermission, getCurrentUserRole, isDoctor, isLabTech } from "@/lib/auth";
+import { requirePermission, getCurrentUserRole }  from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { generateLabReportSeal } from "@/lib/military-crypto";
 import { LabReportWithPatient, LabResultParameter, LabReportStatus, LabResultFlag, ClinicSettings } from "@/types";

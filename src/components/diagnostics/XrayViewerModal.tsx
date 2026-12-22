@@ -3,7 +3,6 @@
 import React, { useState, useRef } from 'react';
 import { XrayRecordWithPatient, ClinicSettings } from '@/types';
 import { formatDate } from '@/lib/utils';
-import { calculateCtr } from '@/lib/clinical/diagnostics-calculator';
 import { PrintableDiagnosticReport } from './PrintableDiagnosticReport';
 import { AdvancedPacsWorkstation } from './AdvancedPacsWorkstation';
 import {

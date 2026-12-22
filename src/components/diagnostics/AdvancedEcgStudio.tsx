@@ -3,31 +3,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { EcgRecordWithPatient, ClinicSettings } from '@/types';
 import { formatDate } from '@/lib/utils';
-import {
-  evaluateWellensPattern,
-  evaluateBrugadaPattern,
-  evaluateDeWinterSign,
-  evaluateModifiedSgarbossa,
-  evaluateS1Q3T3,
-  evaluateLowVoltageQrs,
-} from '@/lib/clinical/diagnostics-advanced';
+import { evaluateWellensPattern }  from '@/lib/clinical/diagnostics-advanced';
 import { evaluateQtc } from '@/lib/clinical/diagnostics-calculator';
-import {
-  Activity,
-  Heart,
-  ZoomIn,
-  ZoomOut,
-  RotateCcw,
-  Grid,
-  Ruler,
-  AlertTriangle,
-  CheckCircle2,
-  Sliders,
-  Layers,
-  ArrowRight,
-  ShieldCheck,
-  Zap,
-} from 'lucide-react';
+import { Heart, ZoomIn, ZoomOut, Ruler, AlertTriangle, Zap }  from 'lucide-react';
 
 interface AdvancedEcgStudioProps {
   record: EcgRecordWithPatient;

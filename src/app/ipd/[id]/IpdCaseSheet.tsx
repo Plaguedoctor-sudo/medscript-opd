@@ -33,24 +33,7 @@ import {
 } from "@/types";
 import { addIpdRound, deleteIpdRound, dischargeIpdPatient } from "../actions";
 import { LabEntryModal } from "@/app/labs/LabEntryModal";
-import {
-  Bed,
-  ArrowLeft,
-  Clock,
-  PlusCircle,
-  Printer,
-  Receipt,
-  FlaskConical,
-  CheckCircle2,
-  Stethoscope,
-  Trash2,
-  Loader2,
-  ExternalLink,
-  ShieldCheck,
-  AlertTriangle,
-  Droplets,
-  FileText,
-} from "lucide-react";
+import { Bed, ArrowLeft, Clock, PlusCircle, Printer, Receipt, FlaskConical, CheckCircle2, Stethoscope, Trash2, Loader2, ExternalLink, ShieldCheck, AlertTriangle, FileText }  from "lucide-react";
 import { NurseEmarSection } from "@/components/ipd/NurseEmarSection";
 import { ClinicalConsentsSection } from "@/components/ipd/ClinicalConsentsSection";
 import { IpdDepositsSection } from "@/components/ipd/IpdDepositsSection";

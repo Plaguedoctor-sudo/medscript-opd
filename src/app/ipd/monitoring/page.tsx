@@ -3,7 +3,7 @@ import { requirePermission, getCurrentUserRole, getSecurityConfig, getCurrentUse
 import { getHospitalDevicesAction } from '../device-actions';
 import { IcuCentralMonitoringDashboard } from '@/components/ipd/IcuCentralMonitoringDashboard';
 import Link from 'next/link';
-import { Activity, ChevronLeft, Bed, ShieldAlert, ArrowLeft, Cctv } from 'lucide-react';
+import { Activity, ChevronLeft, Cctv }  from 'lucide-react';
 import { UserProfileMenu } from '@/components/UserProfileMenu';
 import { SecurityAlertBell } from '@/components/SecurityAlertBell';
 import { LockDeskButton } from '@/components/LockDeskButton';

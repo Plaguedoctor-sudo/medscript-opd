@@ -1,16 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import {
-  Calculator,
-  Baby,
-  Activity,
-  HeartPulse,
-  X,
-  Copy,
-  Check,
-  AlertTriangle,
-} from 'lucide-react';
+import { Calculator, Baby, Activity, HeartPulse, X, Copy, AlertTriangle }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

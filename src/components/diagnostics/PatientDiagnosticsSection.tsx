@@ -15,15 +15,7 @@ import { XrayViewerModal } from './XrayViewerModal';
 import { NewEcgModal } from './NewEcgModal';
 import { NewXrayModal } from './NewXrayModal';
 import { PrintableDiagnosticReport } from './PrintableDiagnosticReport';
-import {
-  Activity,
-  PlusCircle,
-  AlertTriangle,
-  Eye,
-  Printer,
-  Heart,
-  CheckCircle2,
-} from 'lucide-react';
+import { Activity, AlertTriangle, Eye, Printer, Heart }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';

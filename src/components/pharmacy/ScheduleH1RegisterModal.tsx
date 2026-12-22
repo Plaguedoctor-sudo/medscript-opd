@@ -11,7 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Pill, ShieldCheck, AlertCircle, Plus, FileText, CheckCircle2 } from 'lucide-react';
+import { Pill, Plus, CheckCircle2 }  from 'lucide-react';
 import { ScheduleH1Record } from '@/types';
 import { recordScheduleH1Action, getScheduleH1RegisterAction } from '@/app/actions/schedule-h1-actions';
 import { SCHEDULE_H1_DRUG_NAMES } from '@/lib/pharmacy/schedule-h1';

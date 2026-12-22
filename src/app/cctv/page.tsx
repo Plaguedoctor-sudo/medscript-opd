@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Cctv, Bed, Users, Pill, CalendarCheck, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Cctv, Bed, Pill, CalendarCheck }  from 'lucide-react';
 import { requirePermission, getSecurityConfig, getCurrentUserRole, getCurrentUser } from '@/lib/auth';
 import { UserProfileMenu } from '@/components/UserProfileMenu';
 import { SecurityAlertBell } from '@/components/SecurityAlertBell';

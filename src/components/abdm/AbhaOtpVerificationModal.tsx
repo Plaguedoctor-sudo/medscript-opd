@@ -12,7 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ShieldCheck, CheckCircle2, AlertCircle, KeyRound, User, ArrowRight } from 'lucide-react';
+import { ShieldCheck, CheckCircle2, AlertCircle, KeyRound, ArrowRight }  from 'lucide-react';
 import { verifyPatientAbhaAction } from '@/app/actions/abdm-actions';
 import { AbhaVerificationResponse } from '@/lib/abdm/abdm-client';
 

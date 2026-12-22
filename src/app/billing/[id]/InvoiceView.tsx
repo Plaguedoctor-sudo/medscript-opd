@@ -4,23 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
-import {
-  Printer,
-  ChevronLeft,
-  Share2,
-  CheckCircle2,
-  Clock,
-  CreditCard,
-  MessageCircle,
-  Copy,
-  Check,
-  Building2,
-  Phone,
-  Mail,
-  ShieldCheck,
-  QrCode,
-  Bed,
-} from 'lucide-react';
+import { Printer, ChevronLeft, CheckCircle2, CreditCard, MessageCircle, Copy, Check, ShieldCheck, QrCode, Bed }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { Invoice, Patient, ClinicSettings, SafeClinicSettings, InvoiceItem } from '@/types';

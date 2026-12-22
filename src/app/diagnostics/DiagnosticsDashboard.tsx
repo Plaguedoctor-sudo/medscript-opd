@@ -16,20 +16,7 @@ import { XrayViewerModal } from '@/components/diagnostics/XrayViewerModal';
 import { NewEcgModal } from '@/components/diagnostics/NewEcgModal';
 import { NewXrayModal } from '@/components/diagnostics/NewXrayModal';
 import { PrintableDiagnosticReport } from '@/components/diagnostics/PrintableDiagnosticReport';
-import {
-  Activity,
-  Search,
-  PlusCircle,
-  AlertTriangle,
-  Eye,
-  Trash2,
-  Printer,
-  Calendar,
-  Heart,
-  Layers,
-  CheckCircle2,
-  Filter,
-} from 'lucide-react';
+import { Activity, Search, PlusCircle, AlertTriangle, Eye, Trash2, Printer, Calendar, Heart, CheckCircle2, Filter }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';

@@ -11,7 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { TrendingUp, Plus, Activity, CheckCircle2, AlertCircle } from 'lucide-react';
+import { TrendingUp, Plus }  from 'lucide-react';
 import { PediatricGrowthRecord } from '@/types';
 import { saveGrowthRecordAction, getPatientGrowthRecordsAction } from '@/app/actions/pediatric-actions';
 

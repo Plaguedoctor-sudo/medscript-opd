@@ -17,7 +17,7 @@ import {
   ECG_INDICATIONS,
 } from '@/lib/clinical/diagnostics-calculator';
 import { Patient } from '@/types';
-import { X, Activity, Upload, CheckCircle2, AlertTriangle, Search, Heart, Sparkles } from 'lucide-react';
+import { X, Activity, Upload, AlertTriangle, Search, Heart, Sparkles }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface NewEcgModalProps {

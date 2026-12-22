@@ -8,7 +8,7 @@ import { ConsultationExportItem, PatientExportItem, DiagnosisSummaryItem, Medica
 import { createExportWatermark } from "@/lib/export-watermark";
 import { readExternalKey } from "@/lib/external-kms";
 import { generateDecoyPatients, generateDecoyConsultations } from "@/lib/decoy-engine";
-import { requireAuth, requireRole } from "@/lib/auth";
+import { requireRole }  from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 
 export interface ReportFilterOptions {

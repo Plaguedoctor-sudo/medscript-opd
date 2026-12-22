@@ -2,20 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import {
-  Award,
-  Search,
-  Printer,
-  ShieldCheck,
-  CheckCircle2,
-  Calendar,
-  User,
-  ArrowRight,
-  ExternalLink,
-  Plus,
-  Loader2,
-  Filter,
-} from 'lucide-react';
+import { Award, Search, Printer, ShieldCheck, User, ExternalLink, Loader2 }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { getAllCertificatesAction } from '@/app/actions/certificate-actions';

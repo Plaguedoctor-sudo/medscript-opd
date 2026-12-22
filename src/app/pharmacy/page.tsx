@@ -1,12 +1,12 @@
 import React from 'react';
-import { requirePermission, getCurrentUser, getCurrentUserRole, getSecurityConfig } from '@/lib/auth';
+import { requirePermission, getCurrentUser, getSecurityConfig }  from '@/lib/auth';
 import { getPendingPharmacyOrders, getDispensationHistory } from './actions';
 import { PharmacyDispensingStation } from '@/components/pharmacy/PharmacyDispensingStation';
 import { UserProfileMenu } from '@/components/UserProfileMenu';
 import { PrivacyShield } from '@/components/PrivacyShield';
 import { SecurityAlertBell } from '@/components/SecurityAlertBell';
 import { MedScriptSymbol } from '@/components/MedScriptSymbol';
-import { Pill, ChevronLeft, Package, Bed, Stethoscope } from 'lucide-react';
+import { Pill, ChevronLeft, Package, Bed }  from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 

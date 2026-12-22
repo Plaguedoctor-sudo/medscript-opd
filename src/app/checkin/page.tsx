@@ -2,25 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import {
-  Stethoscope,
-  Building,
-  User,
-  Phone,
-  Clock,
-  CheckCircle2,
-  Printer,
-  Sparkles,
-  Users,
-  Search,
-  ArrowRight,
-  RotateCcw,
-  Volume2,
-  Calendar,
-  Shield,
-  Activity,
-  AlertCircle,
-} from 'lucide-react';
+import { Stethoscope, Phone, Printer, Sparkles, Users, ArrowRight, RotateCcw, Activity }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

@@ -1,13 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useTransition, useRef } from 'react';
-import {
-  CctvRecording,
-  CctvStorageStats,
-  CctvTriggerType,
-  CctvZone,
-  UserRole,
-} from '@/types';
+import { CctvRecording, CctvStorageStats, CctvTriggerType, UserRole }  from '@/types';
 import {
   getCctvStorageDataAction,
   updateCctvStorageConfigAction,
@@ -28,31 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  HardDrive,
-  Lock,
-  Unlock,
-  ShieldCheck,
-  ShieldAlert,
-  Trash2,
-  Play,
-  CheckCircle2,
-  AlertCircle,
-  RefreshCw,
-  Sliders,
-  Calendar,
-  Archive,
-  Download,
-  Search,
-  Filter,
-  AlertTriangle,
-  FileCheck2,
-  Clock,
-  Loader2,
-  Copy,
-  Printer,
-  FileText,
-} from 'lucide-react';
+import { HardDrive, Lock, Unlock, ShieldCheck, Trash2, Play, CheckCircle2, AlertCircle, RefreshCw, Sliders, Calendar, Archive, Download, Search, Filter, AlertTriangle, FileCheck2, Clock, Loader2 }  from 'lucide-react';
 
 interface CctvStorageManagerProps {
   currentUserRole: UserRole;

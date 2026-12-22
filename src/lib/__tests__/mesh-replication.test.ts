@@ -1,19 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import {
-  compareVectorClocks,
-  mergeVectorClocks,
-  incrementVectorClock,
-  computeDeltaChecksum,
-  mergeAllergies,
-  verifyMeshToken,
-  signMeshPayload,
-  verifyMeshSignature,
-  recordLocalDelta,
-  applyInboundDeltas,
-  getPendingOutboxDeltas,
-  acknowledgeOutboxDeltas,
-  getLocalNodeIdentity,
-} from '@/lib/mesh-replication';
+import { compareVectorClocks, mergeVectorClocks, incrementVectorClock, computeDeltaChecksum, mergeAllergies, verifyMeshToken, signMeshPayload, verifyMeshSignature, recordLocalDelta, applyInboundDeltas, getPendingOutboxDeltas, acknowledgeOutboxDeltas }  from '@/lib/mesh-replication';
 import { sqlite } from '@/db';
 import { MeshDelta } from '@/types';
 

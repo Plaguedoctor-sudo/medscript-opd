@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useEffect, useState, use, useCallback } from 'react';
+import React, { useEffect, useState, useCallback }  from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { Printer, ArrowLeft, ShieldCheck, Download, AlertCircle, Loader2 } from 'lucide-react';
+import { Printer, ArrowLeft, ShieldCheck, AlertCircle, Loader2 }  from 'lucide-react';
 import { printElement } from '@/lib/print-service';
-import { MedicalCertificate, HospitalMaterialRequisition, SafeClinicSettings, ClinicSettings } from '@/types';
-import { verifyCertificateDigitalSealAction, getCertificateByAnyIdAction } from '@/app/actions/certificate-actions';
+import { MedicalCertificate, HospitalMaterialRequisition, SafeClinicSettings }  from '@/types';
+import { getCertificateByAnyIdAction }  from '@/app/actions/certificate-actions';
 import { getMaterialRequisitionById } from '@/app/actions/requisition-actions';
 
 export default function StandalonePrintPage() {

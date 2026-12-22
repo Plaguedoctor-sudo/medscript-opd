@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import crypto from 'crypto';
 import { sqlite } from '@/db';
-import { getSessionSecret } from '@/lib/auth';
 import { canDo } from '@/lib/role-scope';
 import {
   calculateBazettQtc,

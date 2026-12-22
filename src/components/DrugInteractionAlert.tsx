@@ -7,7 +7,7 @@
  */
 
 import React, { useState } from 'react';
-import { AlertTriangle, ShieldAlert, ChevronDown, ChevronUp, CheckCircle, Info } from 'lucide-react';
+import { ShieldAlert, ChevronDown, ChevronUp, CheckCircle, Info }  from 'lucide-react';
 import { DrugInteraction, InteractionSeverity } from '@/lib/drug-interactions';
 
 interface DrugInteractionAlertProps {

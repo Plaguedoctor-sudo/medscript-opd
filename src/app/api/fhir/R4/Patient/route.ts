@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { isAuthenticated, getCurrentUserRole, canDo } from '@/lib/auth';
 import { db } from '@/db';
 import { patients } from '@/db/schema';
-import { eq, like, or } from 'drizzle-orm';
+import { eq, like }  from 'drizzle-orm';
 import { patientToFhir, patientToMinimalFhir, FhirBundle } from '@/lib/fhir/fhir-converter';
 import { logAuditEvent } from '@/lib/audit';
 

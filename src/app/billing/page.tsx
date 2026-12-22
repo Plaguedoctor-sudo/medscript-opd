@@ -1,12 +1,12 @@
 import { db } from '@/db';
-import { patients, prescriptions } from '@/db/schema';
+import { patients }  from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { requirePermission, getCurrentUserRole, getSecurityConfig, getCurrentUser } from '@/lib/auth';
 import { getBillingSummary } from './actions';
 import { BillingDashboard } from './BillingDashboard';
 import { getSecurityAlerts } from '@/lib/security-engine';
 import Link from 'next/link';
-import { FileText, Users, BarChart3, Settings, Receipt, ChevronLeft, Bed, FlaskConical, CalendarCheck, Pill, Layers } from 'lucide-react';
+import { Users, BarChart3, Settings, Receipt, ChevronLeft, Bed, FlaskConical, CalendarCheck, Pill, Layers }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { UserProfileMenu } from '@/components/UserProfileMenu';
 import { SecurityAlertBell } from '@/components/SecurityAlertBell';

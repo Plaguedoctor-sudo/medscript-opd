@@ -1,9 +1,8 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef }  from 'react';
 import { XrayRecordWithPatient, ClinicSettings } from '@/types';
 import { formatDate } from '@/lib/utils';
-import { calculateCtr } from '@/lib/clinical/diagnostics-calculator';
 import {
   generateStructuredAbcdefReport,
   evaluateBowelDilatation,
@@ -11,30 +10,7 @@ import {
   evaluateBoehlersAngle,
   ChestAbcdefFindings,
 } from '@/lib/clinical/diagnostics-advanced';
-import {
-  X,
-  ZoomIn,
-  ZoomOut,
-  RotateCcw,
-  RotateCw,
-  FlipHorizontal,
-  Sliders,
-  Ruler,
-  Maximize2,
-  Minimize2,
-  Sun,
-  Contrast,
-  Layers,
-  FileText,
-  AlertTriangle,
-  CheckCircle2,
-  ShieldCheck,
-  ShieldAlert,
-  Copy,
-  ChevronRight,
-  Crosshair,
-  Compass,
-} from 'lucide-react';
+import { X, ZoomIn, ZoomOut, RotateCcw, RotateCw, FlipHorizontal, Sliders, Ruler, Sun, Contrast, AlertTriangle, ShieldCheck, ShieldAlert, Copy, Crosshair, Compass }  from 'lucide-react';
 
 interface AdvancedPacsWorkstationProps {
   record: XrayRecordWithPatient;

@@ -3,27 +3,9 @@
 import React, { useState } from 'react';
 import { DailyOperationsAuditResult } from '@/app/actions/daybook-actions';
 import { printElement, usePrintShortcut } from '@/lib/print-service';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter }  from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import {
-  Printer,
-  Copy,
-  Check,
-  FileSpreadsheet,
-  ShieldCheck,
-  Building2,
-  TrendingUp,
-  TrendingDown,
-  Layers,
-  Receipt,
-  Package,
-} from 'lucide-react';
+import { Printer, FileSpreadsheet, ShieldCheck, Building2, TrendingUp, Receipt, Package }  from 'lucide-react';
 
 interface OfficialDaybookPrintModalProps {
   isOpen: boolean;

@@ -10,26 +10,7 @@
 
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  ArrowRightLeft,
-  Stethoscope,
-  HeartPulse,
-  Clock,
-  Plus,
-  Trash2,
-  Calendar,
-  AlertTriangle,
-  CheckCircle2,
-  AlertCircle,
-  FileText,
-  Activity,
-  ListTodo,
-  ShieldAlert,
-  Loader2,
-  Sun,
-  Sunset,
-  Moon,
-} from 'lucide-react';
+import { ArrowRightLeft, Stethoscope, HeartPulse, Clock, Trash2, CheckCircle2, ListTodo, ShieldAlert, Loader2, Sun, Sunset, Moon }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

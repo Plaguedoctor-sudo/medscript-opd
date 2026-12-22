@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Camera, QrCode, ScanLine, X, Volume2, VolumeX, AlertCircle, RefreshCw, Keyboard } from 'lucide-react';
+import { Camera, ScanLine, Volume2, VolumeX, Keyboard }  from 'lucide-react';
 
 interface BarcodeScannerModalProps {
   isOpen: boolean;

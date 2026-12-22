@@ -5,20 +5,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Button } from '@/components/ui/button';
 import { SslCertificateInfo, regenerateSslCertificatesAction } from '@/app/settings/actions';
 import { toast } from '@/components/ui/toast';
-import {
-  ShieldCheck,
-  Download,
-  Terminal,
-  RefreshCw,
-  ExternalLink,
-  Copy,
-  Check,
-  AlertTriangle,
-  Lock,
-  Globe,
-  Monitor,
-  Laptop,
-} from 'lucide-react';
+import { ShieldCheck, Download, Terminal, RefreshCw, ExternalLink, Copy, Check, Lock, Globe, Laptop }  from 'lucide-react';
 import Link from 'next/link';
 
 interface SslCertificateTrustCardProps {

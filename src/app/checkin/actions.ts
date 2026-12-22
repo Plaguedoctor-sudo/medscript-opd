@@ -1,8 +1,8 @@
 'use server';
 
 import { db, sqlite } from '@/db';
-import { patients, appointments, clinicSettings } from '@/db/schema';
-import { eq, like, desc, and } from 'drizzle-orm';
+import { patients }  from '@/db/schema';
+import { eq }  from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { logAuditEvent } from '@/lib/audit';
 import { decryptPhi, encryptPhiV2 } from '@/lib/crypto-storage';

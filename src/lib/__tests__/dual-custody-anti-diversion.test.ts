@@ -1,17 +1,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
-import crypto from 'crypto';
 import { sqlite } from '@/db';
 import { createSessionToken, hashPin } from '@/lib/auth';
-import {
-  isControlledSubstance,
-  verifySecondaryStaffPin,
-  NARCOTIC_AND_SCHEDULE_X_DRUGS,
-} from '@/lib/dual-custody';
-import {
-  SCHEDULE_H1_DRUG_NAMES,
-  isScheduleH1Drug,
-  computeScheduleH1Seal,
-} from '@/lib/pharmacy/schedule-h1';
+import { isControlledSubstance, verifySecondaryStaffPin }  from '@/lib/dual-custody';
 
 // Dynamic mock variables to simulate different authenticated users
 let currentMockRole = 'admin_doctor';

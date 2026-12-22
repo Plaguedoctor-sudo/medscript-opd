@@ -1,11 +1,5 @@
 import { NextResponse } from 'next/server';
-import {
-  getLanMirrorConfig,
-  verifyClusterToken,
-  computeDatabaseHash,
-  HA_TOKEN_HEADER,
-  checkMtlsAuthentication,
-} from '@/lib/lan-mirroring';
+import { getLanMirrorConfig, computeDatabaseHash, checkMtlsAuthentication }  from '@/lib/lan-mirroring';
 import { isLanMirroringEnabled } from '@/lib/feature-gates';
 import { validatePeerEndpointUrl } from '@/lib/lan-mirroring';
 export async function GET(request: Request) {

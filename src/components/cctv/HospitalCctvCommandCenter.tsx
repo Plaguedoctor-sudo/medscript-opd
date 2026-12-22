@@ -34,40 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Cctv,
-  Video,
-  Camera,
-  Eye,
-  EyeOff,
-  Maximize2,
-  AlertTriangle,
-  ShieldCheck,
-  ShieldAlert,
-  Radio,
-  Sliders,
-  Plus,
-  CheckCircle2,
-  Clock,
-  ChevronUp,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ZoomIn,
-  ZoomOut,
-  RotateCcw,
-  LayoutGrid,
-  Tv,
-  Trash2,
-  Edit,
-  Loader2,
-  Sparkles,
-  Network,
-  Download,
-  Wifi,
-  Check,
-  HardDrive,
-} from 'lucide-react';
+import { Cctv, Video, Camera, Eye, EyeOff, Maximize2, AlertTriangle, ShieldCheck, ShieldAlert, Radio, Plus, CheckCircle2, Clock, LayoutGrid, Tv, Trash2, Edit, Loader2, Network, Download, Wifi, HardDrive }  from 'lucide-react';
 import { CctvStorageManager } from './CctvStorageManager';
 
 interface HospitalCctvCommandCenterProps {

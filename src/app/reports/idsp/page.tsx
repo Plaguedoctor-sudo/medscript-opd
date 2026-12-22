@@ -2,21 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import {
-  ShieldAlert,
-  ArrowLeft,
-  Calendar,
-  Download,
-  Printer,
-  AlertTriangle,
-  CheckCircle2,
-  Activity,
-  FileSpreadsheet,
-  Stethoscope,
-  Building,
-  RefreshCw,
-  Info,
-} from 'lucide-react';
+import { ArrowLeft, Calendar, Printer, AlertTriangle, CheckCircle2, FileSpreadsheet, RefreshCw }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import {
@@ -25,7 +11,6 @@ import {
   getCurrentEpidemiologicalWeek,
   IdspWeeklyReport,
 } from './actions';
-import { formatDate } from '@/lib/utils';
 
 export default function IdspSurveillancePage() {
   const [year, setYear] = useState(2026);

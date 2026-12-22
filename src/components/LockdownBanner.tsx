@@ -1,27 +1,11 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import {
-  ShieldAlert,
-  Lock,
-  Unlock,
-  Radio,
-  AlertOctagon,
-  EyeOff,
-  RefreshCw,
-  X,
-  CheckCircle2,
-  KeyRound,
-  ShieldCheck,
-} from 'lucide-react';
+import { ShieldAlert, Unlock, Radio, AlertOctagon, EyeOff, RefreshCw, X, KeyRound, ShieldCheck }  from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { toast } from './ui/toast';
-import {
-  liftEmergencyLockdownAction,
-  toggleDeceptionModeAction,
-  triggerEmergencyLockdownAction,
-} from '@/app/actions/security-alert-actions';
+import { liftEmergencyLockdownAction, toggleDeceptionModeAction }  from '@/app/actions/security-alert-actions';
 import { formatDate } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
 

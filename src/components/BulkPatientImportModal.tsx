@@ -1,15 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import {
-  Upload,
-  FileSpreadsheet,
-  Download,
-  AlertCircle,
-  CheckCircle2,
-  X,
-  Users,
-} from 'lucide-react';
+import { Download, AlertCircle, CheckCircle2, X, Users }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { importPatientsFromCsvAction, ImportResult } from '@/app/patients/actions';

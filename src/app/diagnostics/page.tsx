@@ -1,22 +1,11 @@
 import React from 'react';
 import Link from 'next/link';
 import { db } from '@/db';
-import { requirePermission, getCurrentUserRole, getSecurityConfig, getCurrentUser } from '@/lib/auth';
+import { requirePermission, getSecurityConfig, getCurrentUser }  from '@/lib/auth';
 import { getEcgRecordsAction, getXrayRecordsAction, getDiagnosticsStatsAction } from './actions';
 import { DiagnosticsDashboard } from './DiagnosticsDashboard';
 import { getSecurityAlerts } from '@/lib/security-engine';
-import {
-  Activity,
-  ChevronLeft,
-  Users,
-  CalendarCheck,
-  FlaskConical,
-  Receipt,
-  Bed,
-  Pill,
-  Cctv,
-  ScanLine,
-} from 'lucide-react';
+import { ChevronLeft, Users, CalendarCheck, FlaskConical, Receipt, Bed, Cctv, ScanLine }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { UserProfileMenu } from '@/components/UserProfileMenu';
 import { SecurityAlertBell } from '@/components/SecurityAlertBell';

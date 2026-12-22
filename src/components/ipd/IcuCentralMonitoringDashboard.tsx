@@ -1,42 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useTransition } from 'react';
-import {
-  Activity,
-  Heart,
-  Wind,
-  Droplets,
-  Thermometer,
-  AlertTriangle,
-  CheckCircle2,
-  Plus,
-  RefreshCw,
-  Sliders,
-  ShieldAlert,
-  Play,
-  Pause,
-  Filter,
-  Layers,
-  ArrowRight,
-  Maximize2,
-  Syringe,
-  Settings2,
-  X,
-  Radio,
-  FileCheck,
-} from 'lucide-react';
+import { Activity, Heart, Wind, Droplets, Thermometer, Plus, Play, Pause, Filter, Syringe, X, Radio, FileCheck }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { BedsideMonitorWaveform } from './BedsideMonitorWaveform';
-import {
-  DeviceWithPatientInfo,
-  attachDeviceToPatientAction,
-  detachDeviceFromPatientAction,
-  registerDeviceAction,
-  syncTelemetryToNursingVitalsAction,
-  acknowledgeDeviceAlertAction,
-  simulateTelemetryTickAction,
-} from '@/app/ipd/device-actions';
+import { DeviceWithPatientInfo, attachDeviceToPatientAction, detachDeviceFromPatientAction, registerDeviceAction, syncTelemetryToNursingVitalsAction, simulateTelemetryTickAction }  from '@/app/ipd/device-actions';
 
 interface IcuCentralMonitoringDashboardProps {
   initialDevices: DeviceWithPatientInfo[];

@@ -3,24 +3,7 @@
 import React, { useEffect, useState, use } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Printer,
-  ArrowLeft,
-  ShieldCheck,
-  Building2,
-  Calendar,
-  AlertTriangle,
-  Clock,
-  Send,
-  PackageCheck,
-  CheckCircle2,
-  Sliders,
-  Copy,
-  Check,
-  FileSpreadsheet,
-  ExternalLink,
-  Loader2,
-} from 'lucide-react';
+import { Printer, ArrowLeft, ShieldCheck, AlertTriangle, PackageCheck, CheckCircle2, Sliders, Copy, Check, FileSpreadsheet, ExternalLink, Loader2 }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { printElement, usePrintShortcut } from '@/lib/print-service';
 import { ClinicalPrintStudio } from '@/components/print/ClinicalPrintStudio';

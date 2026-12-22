@@ -10,23 +10,7 @@ import { getRoleScope } from '@/lib/role-scope';
 import { toast } from '@/components/ui/toast';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  User,
-  LogOut,
-  ArrowRightLeft,
-  Shield,
-  Building,
-  Phone,
-  Mail,
-  Award,
-  FileCheck,
-  ChevronDown,
-  KeyRound,
-  AlertTriangle,
-  Lock,
-  Loader2,
-  CheckCircle2,
-} from 'lucide-react';
+import { User, LogOut, ArrowRightLeft, Shield, Building, Phone, Mail, Award, FileCheck, ChevronDown, KeyRound, AlertTriangle, Loader2, CheckCircle2 }  from 'lucide-react';
 import {
   Dialog,
   DialogContent,

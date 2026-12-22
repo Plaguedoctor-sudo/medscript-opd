@@ -2,36 +2,12 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-  DialogClose,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger, DialogClose }  from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from '@/components/ui/toast';
-import {
-  FileText,
-  Printer,
-  Save,
-  CheckCircle2,
-  AlertTriangle,
-  Plus,
-  Trash2,
-  ShieldCheck,
-  Building,
-  Loader2,
-  Stethoscope,
-  Pill,
-  Calendar,
-  Clock,
-} from 'lucide-react';
+import { FileText, Printer, Save, AlertTriangle, Plus, Trash2, ShieldCheck, Loader2, Stethoscope, Pill }  from 'lucide-react';
 import { IpdAdmissionWithPatient, ClinicSettings, Medication, IpdDischarge } from '@/types';
 import { formatDate } from '@/lib/utils';
 import { saveIpdDischargeRecord } from '@/app/actions/ipd-discharge-actions';

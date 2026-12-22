@@ -1,21 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import {
-  Bed,
-  User,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
-  ArrowRight,
-  LayoutDashboard,
-  Info,
-  X
-} from 'lucide-react';
+import { Bed, User, CheckCircle2, AlertCircle, Clock, X }  from 'lucide-react';
 import { toast } from '@/components/ui/toast';
 import Link from 'next/link';
 import { getWardMapDataAction, updateWardBedStatusAction } from '@/app/wards/actions';

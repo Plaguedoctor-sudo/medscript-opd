@@ -1,8 +1,6 @@
 'use server';
 
 import { db, sqlite } from '@/db';
-import { prescriptions, patients, clinicSettings, ipdAdmissions } from '@/db/schema';
-import { eq, and, gte, lte } from 'drizzle-orm';
 import { requireAuth, requireRole } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
 

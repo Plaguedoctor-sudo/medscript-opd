@@ -10,8 +10,6 @@ import {
   HA_TOKEN_HEADER,
   HA_SIGNATURE_HEADER,
 } from '@/lib/lan-mirroring';
-import { isLanMirroringEnabled } from '@/lib/feature-gates';
-import { validatePeerEndpointUrl } from '@/lib/lan-mirroring';
 export async function GET(request: Request) {
   const config = getLanMirrorConfig();
   const incomingToken = request.headers.get(HA_TOKEN_HEADER);

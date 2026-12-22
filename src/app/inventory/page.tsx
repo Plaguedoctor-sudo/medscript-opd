@@ -4,17 +4,7 @@ import { getPharmacyInventory } from "./actions";
 import { InventoryDashboard } from "./InventoryDashboard";
 import { getSecurityAlerts } from "@/lib/security-engine";
 import Link from "next/link";
-import {
-  Pill,
-  Users,
-  BarChart3,
-  Settings,
-  Receipt,
-  ChevronLeft,
-  FlaskConical,
-  Bed,
-  CalendarCheck,
-} from "lucide-react";
+import { Pill, Users, Settings, Receipt, ChevronLeft, FlaskConical, Bed, CalendarCheck }  from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UserProfileMenu } from "@/components/UserProfileMenu";
 import { SecurityAlertBell } from "@/components/SecurityAlertBell";

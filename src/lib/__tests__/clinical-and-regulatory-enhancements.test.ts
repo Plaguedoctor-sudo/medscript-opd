@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect }  from 'vitest';
 import {
   calculatePediatricGrowthMetrics,
   zScoreToPercentile,
@@ -8,21 +8,13 @@ import {
   generateChildImmunizationSchedule,
   IAP_RECOMMENDED_VACCINES,
 } from '@/lib/pediatrics/immunization-schedule';
-import {
-  isScheduleH1Drug,
-  computeScheduleH1Seal,
-  recordScheduleH1Dispensation,
-  getLowStockAlerts,
-} from '@/lib/pharmacy/schedule-h1';
+import { isScheduleH1Drug, computeScheduleH1Seal, recordScheduleH1Dispensation }  from '@/lib/pharmacy/schedule-h1';
 import {
   getHospitalWards,
   getHospitalBeds,
   updateBedStatus,
 } from '@/lib/ipd/bed-management';
-import {
-  computePacSeal,
-  recordWhoSurgicalChecklist,
-} from '@/lib/ot/surgical-checklist';
+import { computePacSeal }  from '@/lib/ot/surgical-checklist';
 import {
   recordCrashCartAudit,
   getRecentCrashCartAudits,

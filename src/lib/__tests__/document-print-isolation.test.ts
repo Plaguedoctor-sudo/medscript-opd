@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import { extractHostStyles, printElement, printHtml } from '@/lib/print-service';
+import { extractHostStyles, printElement }  from '@/lib/print-service';
 import { toast } from '@/components/ui/toast';
 
 describe('Document Print Isolation & Background Screen Suppression Engine', () => {

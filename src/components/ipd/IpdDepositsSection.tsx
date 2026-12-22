@@ -1,15 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import {
-  Receipt,
-  Plus,
-  IndianRupee,
-  CreditCard,
-  CheckCircle2,
-  X,
-  FileText,
-} from 'lucide-react';
+import { Receipt, Plus, CheckCircle2, X }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

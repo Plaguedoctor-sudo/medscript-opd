@@ -7,39 +7,7 @@ import { IconBadge } from "@/components/ui/icon-badge";
 import { MedScriptSymbol } from "@/components/MedScriptSymbol";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import Link from "next/link";
-import {
-  PlusCircle,
-  Settings,
-  Users,
-  FileText,
-  AlertCircle,
-  Edit,
-  ExternalLink,
-  Calendar,
-  BarChart3,
-  Receipt,
-  MessageCircle,
-  Bed,
-  FlaskConical,
-  CalendarCheck,
-  Pill,
-  ShieldAlert,
-  ShieldCheck,
-  UserPlus,
-  Activity,
-  Wrench,
-  Cctv,
-  PackagePlus,
-  Layers,
-  ScanLine,
-  Sparkles,
-  Stethoscope,
-  Building2,
-  Phone,
-  User,
-  ArrowUpRight,
-  Clock,
-} from "lucide-react";
+import { PlusCircle, Settings, Users, FileText, AlertCircle, Edit, ExternalLink, BarChart3, Receipt, MessageCircle, Bed, FlaskConical, CalendarCheck, Pill, ShieldAlert, ShieldCheck, UserPlus, Activity, Wrench, Cctv, PackagePlus, Layers, ScanLine, Stethoscope, Building2, Phone, User, ArrowUpRight, Clock }  from "lucide-react";
 import { DashboardSearch } from "@/components/DashboardSearch";
 import { formatDate } from "@/lib/utils";
 import { requireAuth, getSecurityConfig, getCurrentUserRole, getCurrentUser, canDo } from "@/lib/auth";

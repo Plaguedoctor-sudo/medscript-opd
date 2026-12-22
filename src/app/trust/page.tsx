@@ -2,25 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import {
-  ShieldCheck,
-  Download,
-  Terminal,
-  Copy,
-  Check,
-  AlertCircle,
-  Lock,
-  Globe,
-  Monitor,
-  Laptop,
-  Smartphone,
-  Tablet,
-  ArrowLeft,
-  CheckCircle2,
-  ExternalLink,
-  ChevronRight,
-  HelpCircle,
-} from 'lucide-react';
+import { ShieldCheck, Download, Terminal, Copy, Check, AlertCircle, Lock, Globe, Monitor, Laptop, Smartphone, Tablet, ArrowLeft, CheckCircle2 }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { toast } from '@/components/ui/toast';

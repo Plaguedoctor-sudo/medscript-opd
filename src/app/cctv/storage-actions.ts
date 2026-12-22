@@ -1,6 +1,6 @@
 'use server';
 
-import { requirePermission, isDoctor, getCurrentUserRole, getCurrentUser } from '@/lib/auth';
+import { requirePermission, getCurrentUser }  from '@/lib/auth';
 import {
   getCctvStorageStats,
   getCctvStorageConfig,

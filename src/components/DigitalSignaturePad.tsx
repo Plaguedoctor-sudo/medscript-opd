@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, useEffect } from 'react';
-import { Eraser, Check, PenTool } from 'lucide-react';
+import { Eraser, PenTool }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface DigitalSignaturePadProps {

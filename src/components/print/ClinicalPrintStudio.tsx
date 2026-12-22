@@ -1,18 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import {
-  Printer,
-  X,
-  FileText,
-  Download,
-  Maximize2,
-  ZoomIn,
-  ZoomOut,
-  Sliders,
-  CheckCircle2,
-  ShieldCheck,
-} from 'lucide-react';
+import { Printer, X, ZoomIn, ZoomOut, CheckCircle2, ShieldCheck }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { printElement, usePrintShortcut } from '@/lib/print-service';
 

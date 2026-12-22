@@ -15,11 +15,7 @@ import {
   generateAuthoritativeClinicalSeal,
   verifyAuthoritativeClinicalSeal,
 } from '@/lib/doctor-pki';
-import {
-  generatePrescriptionSignature,
-  verifyPrescriptionIntegrity,
-  generateAuthoritativePrescriptionSeal,
-} from '@/lib/prescription-security';
+import { generatePrescriptionSignature, verifyPrescriptionIntegrity }  from '@/lib/prescription-security';
 
 describe('Doctor Asymmetric PKI & Legal Non-Repudiation Subsystem (ECDSA P-256)', () => {
   describe('ECDSA Keypair Generation & Hardware Fingerprinting', () => {

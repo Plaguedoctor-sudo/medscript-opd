@@ -4,27 +4,8 @@ import React, { useState, useTransition } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { toast } from '@/components/ui/toast';
-import {
-  ShieldAlert,
-  ShieldCheck,
-  Shield,
-  Radio,
-  Lock,
-  Unlock,
-  AlertTriangle,
-  RotateCw,
-  Flame,
-  Search,
-  CheckCircle2,
-  XCircle,
-  FileCheck,
-  Ban,
-  UserCheck,
-  Terminal,
-  Activity,
-} from 'lucide-react';
+import { ShieldCheck, Shield, Radio, Lock, AlertTriangle, RotateCw, Flame, Search, CheckCircle2, XCircle, Ban, Terminal }  from 'lucide-react';
 import { DefconThreatStatus, QuarantinedIpRecord, FleetIntegrityReport, DefconLevel, ThreatHuntingReport } from '@/types';
 import {
   setDefconLevelAction,

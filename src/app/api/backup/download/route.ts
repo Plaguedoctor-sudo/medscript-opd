@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { isAuthenticated, getCurrentUserRole, SESSION_COOKIE_NAME, parseSessionToken } from '@/lib/auth';
+import { getCurrentUserRole, SESSION_COOKIE_NAME, parseSessionToken }  from '@/lib/auth';
 import { getBackupArchiveKey } from '@/lib/key-domains';
 import { sqlite } from '@/db';
 import { logAuditEvent } from '@/lib/audit';

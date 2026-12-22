@@ -1,17 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import {
-  FileText,
-  Upload,
-  Image as ImageIcon,
-  FileCheck,
-  Trash2,
-  Eye,
-  Plus,
-  X,
-  Paperclip,
-} from 'lucide-react';
+import { FileText, Upload, Image as ImageIcon, Trash2, Eye, X, Paperclip }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

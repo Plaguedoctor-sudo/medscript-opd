@@ -4,17 +4,7 @@ import { getAppointments } from "./actions";
 import { AppointmentDashboard } from "./AppointmentDashboard";
 import { getSecurityAlerts } from "@/lib/security-engine";
 import Link from "next/link";
-import {
-  CalendarCheck,
-  Users,
-  BarChart3,
-  Settings,
-  Receipt,
-  ChevronLeft,
-  FlaskConical,
-  Bed,
-  Pill,
-} from "lucide-react";
+import { CalendarCheck, Users, Settings, Receipt, ChevronLeft, FlaskConical, Bed, Pill }  from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UserProfileMenu } from "@/components/UserProfileMenu";
 import { SecurityAlertBell } from "@/components/SecurityAlertBell";

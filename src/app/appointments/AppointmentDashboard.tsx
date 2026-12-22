@@ -1,20 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import {
-  CalendarCheck,
-  Plus,
-  Play,
-  CheckCircle2,
-  Clock,
-  User,
-  Tv,
-  AlertTriangle,
-  Stethoscope,
-  X,
-  Volume2,
-  FileText,
-} from 'lucide-react';
+import { CalendarCheck, Plus, Play, CheckCircle2, Clock, Tv, AlertTriangle, Stethoscope, X, Volume2, FileText }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

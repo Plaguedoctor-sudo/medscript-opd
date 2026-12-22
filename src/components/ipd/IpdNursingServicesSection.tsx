@@ -10,34 +10,11 @@
 
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  Wind,
-  Activity,
-  Plus,
-  Trash2,
-  Clock,
-  CheckCircle2,
-  Stethoscope,
-  HeartPulse,
-  Droplet,
-  Layers,
-  Sparkles,
-  Loader2,
-  AlertCircle,
-} from 'lucide-react';
+import { Wind, Activity, Plus, Trash2, Clock, CheckCircle2, Stethoscope, HeartPulse, Droplet, Layers, Loader2 }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-  DialogClose,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogClose }  from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toast';
 import { IpdClinicalService, ClinicalServiceType } from '@/types';
 import { addClinicalServiceAction, deleteClinicalServiceAction } from '@/app/ipd/actions';

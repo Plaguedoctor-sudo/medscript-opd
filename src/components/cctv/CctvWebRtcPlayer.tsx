@@ -14,26 +14,7 @@ import {
   calculatePanTiltFromDrag,
   HOSPITAL_PTZ_PRESETS,
 } from '@/lib/cctv/webrtc-whep-client';
-import {
-  Maximize2,
-  Minimize2,
-  Volume2,
-  VolumeX,
-  RotateCcw,
-  ChevronUp,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ZoomIn,
-  ZoomOut,
-  Sliders,
-  ShieldCheck,
-  Radio,
-  Zap,
-  RefreshCw,
-  Camera,
-  Layers,
-} from 'lucide-react';
+import { Volume2, VolumeX, RotateCcw, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Sliders, ShieldCheck, Radio, Zap, RefreshCw, Camera }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface CctvWebRtcPlayerProps {

@@ -30,7 +30,7 @@ import { db } from '@/db';
 import { patients, prescriptions } from '@/db/schema';
 import { searchPatients } from '@/app/prescription/new/actions';
 import { searchPatientsForBilling } from '@/app/billing/actions';
-import { eq, or, like, desc } from 'drizzle-orm';
+import { eq, like }  from 'drizzle-orm';
 
 describe('Patient Search Integrity & Regression Suite', () => {
   const testRegNo = '20261024-999';

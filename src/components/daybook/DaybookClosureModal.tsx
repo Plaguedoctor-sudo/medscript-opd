@@ -12,14 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  ShieldCheck,
-  AlertTriangle,
-  CheckCircle2,
-  DollarSign,
-  TrendingDown,
-  TrendingUp,
-} from 'lucide-react';
+import { ShieldCheck, AlertTriangle, CheckCircle2, TrendingDown, TrendingUp }  from 'lucide-react';
 import { closeAndSealDaybook } from '@/app/actions/daybook-actions';
 
 interface DaybookClosureModalProps {

@@ -1,17 +1,10 @@
 'use server';
 
 import { db, sqlite, edgeDb } from '@/db';
-import {
-  medicalDevices,
-  deviceTelemetryRecords,
-  deviceAlerts,
-  ipdAdmissions,
-  patients,
-  ipdRounds,
-} from '@/db/schema';
-import { eq, desc, and } from 'drizzle-orm';
+import { medicalDevices, deviceTelemetryRecords, deviceAlerts, ipdAdmissions, ipdRounds }  from '@/db/schema';
+import { eq, desc }  from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { requirePermission, getCurrentUserRole, getCurrentUser, canDo, safeCompare } from '@/lib/auth';
+import { requirePermission, getCurrentUser, canDo, safeCompare }  from '@/lib/auth';
 import { getDeviceIngestSecret } from '@/lib/key-domains';
 import { logAuditEvent } from '@/lib/audit';
 import {

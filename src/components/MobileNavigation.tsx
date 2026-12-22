@@ -3,35 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import {
-  Home,
-  Users,
-  Bed,
-  CalendarCheck,
-  Menu,
-  X,
-  PlusCircle,
-  Receipt,
-  FlaskConical,
-  Pill,
-  BarChart3,
-  Settings,
-  Download,
-  Smartphone,
-  CheckCircle2,
-  Lock,
-  ChevronRight,
-  ShieldAlert,
-  Activity,
-  Wrench,
-  Cctv,
-  PackagePlus,
-  Layers,
-  ScanLine,
-} from 'lucide-react';
+import { Home, Users, Bed, CalendarCheck, Menu, X, PlusCircle, Receipt, FlaskConical, Pill, BarChart3, Settings, Download, Smartphone, ChevronRight, Activity, Wrench, Cctv, PackagePlus, Layers, ScanLine }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MedScriptSymbol } from '@/components/MedScriptSymbol';
-import { canDo, ROLE_PERMISSIONS } from '@/lib/role-scope';
+import { canDo }  from '@/lib/role-scope';
 
 interface MobileNavigationProps {
   userRole?: string;

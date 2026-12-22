@@ -5,7 +5,7 @@ import { requirePermission, getCurrentUserRole, getCurrentUser, isPharmacist, is
 import { logAuditEvent } from '@/lib/audit';
 import { revalidatePath } from 'next/cache';
 import { Medication, DispensedItem, PrescriptionDispensation } from '@/types';
-import { isScheduleH1Drug, recordScheduleH1Dispensation } from '@/lib/pharmacy/schedule-h1';
+import { recordScheduleH1Dispensation }  from '@/lib/pharmacy/schedule-h1';
 import { isControlledSubstance, verifySecondaryStaffPin } from '@/lib/dual-custody';
 import { decryptPhi } from '@/lib/crypto-storage';
 

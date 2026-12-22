@@ -12,7 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { FileText, Send, CheckCircle2, ShieldCheck, Printer } from 'lucide-react';
+import { FileText, ShieldCheck, Printer }  from 'lucide-react';
 import { issueSpecialistReferralAction } from '@/app/actions/referral-actions';
 import { printElement, usePrintShortcut } from '@/lib/print-service';
 

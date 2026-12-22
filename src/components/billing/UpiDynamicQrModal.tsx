@@ -10,7 +10,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { QrCode, Check, Copy, ShieldCheck, ArrowRight } from 'lucide-react';
+import { QrCode, Check, Copy, ArrowRight }  from 'lucide-react';
 import { UpiPaymentDetails } from '@/types';
 
 interface UpiDynamicQrModalProps {

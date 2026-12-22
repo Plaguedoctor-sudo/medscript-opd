@@ -2,19 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  ClipboardList,
-  Plus,
-  Trash2,
-  Clock,
-  User,
-  Activity,
-  CheckCircle2,
-  Loader2,
-  Sun,
-  Sunset,
-  Moon,
-} from 'lucide-react';
+import { ClipboardList, Plus, Trash2, User, Activity, Loader2, Sun, Sunset, Moon }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

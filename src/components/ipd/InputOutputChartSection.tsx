@@ -7,21 +7,7 @@
  */
 
 import React, { useState, useTransition } from 'react';
-import {
-  Droplets,
-  Plus,
-  ArrowDownCircle,
-  ArrowUpCircle,
-  Clock,
-  Calendar,
-  Trash2,
-  Filter,
-  CheckCircle2,
-  AlertTriangle,
-  Scale,
-  Activity,
-  FileSpreadsheet,
-} from 'lucide-react';
+import { Droplets, ArrowDownCircle, ArrowUpCircle, Clock, Trash2, Filter, CheckCircle2, Scale }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -34,9 +20,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toast';
-import { FluidBalanceRecord, FluidEntryType, FluidRoute, FluidShift } from '@/types';
+import { FluidBalanceRecord, FluidEntryType, FluidShift }  from '@/types';
 import { addFluidBalanceAction, deleteFluidBalanceAction } from '@/app/ipd/actions';
-import { formatDateTime, formatTime, formatDate } from '@/lib/utils';
+import { formatDateTime }  from '@/lib/utils';
 import { useRouter } from 'next/navigation';
 
 interface InputOutputChartSectionProps {

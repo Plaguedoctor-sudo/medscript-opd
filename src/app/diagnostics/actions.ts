@@ -2,25 +2,14 @@
 
 import { db, sqlite } from '@/db';
 import { sealPatientDocument } from '@/lib/document-crypto';
-import { ecgRecords, xrayRecords, patients, patientDocuments, prescriptions, ipdAdmissions } from '@/db/schema';
+import { ecgRecords, xrayRecords, patients }  from '@/db/schema';
 import { eq, desc, and, or, like } from 'drizzle-orm';
-import { requirePermission, getCurrentUser, getCurrentUserRole, isDoctor } from '@/lib/auth';
+import { requirePermission, getCurrentUser, isDoctor }  from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
-import { computeEcgSeal, verifyEcgSeal, computeXraySeal, verifyXraySeal } from '@/lib/clinical/diagnostics-crypto';
-import {
-  EcgRecord,
-  EcgRecordWithPatient,
-  XrayRecord,
-  XrayRecordWithPatient,
-  DiagnosticsFilterOptions,
-  DiagnosticsSummaryStats,
-} from '@/types';
+import { computeEcgSeal, computeXraySeal }  from '@/lib/clinical/diagnostics-crypto';
+import { EcgRecordWithPatient, XrayRecordWithPatient, DiagnosticsFilterOptions, DiagnosticsSummaryStats }  from '@/types';
 import { revalidatePath } from 'next/cache';
-import {
-  ALLOWED_DOCUMENT_MIME_TYPES,
-  ALLOWED_DOCUMENT_EXTENSIONS,
-  verifyDocumentMagicBytes,
-} from '@/lib/document-security';
+import { ALLOWED_DOCUMENT_MIME_TYPES, verifyDocumentMagicBytes }  from '@/lib/document-security';
 
 /**
  * Generate sequential unique ECG Record Number: ECG-YYYYMMDD-XX

@@ -11,19 +11,8 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  PackagePlus,
-  ScanLine,
-  Barcode,
-  Calendar,
-  AlertTriangle,
-  Sparkles,
-  Percent,
-  CheckCircle2,
-  Store,
-  ShieldAlert,
-} from 'lucide-react';
-import { DRUG_LIBRARY, DRUG_CATEGORIES, DrugItem } from '@/lib/drug-library';
+import { PackagePlus, ScanLine, Barcode, AlertTriangle, Sparkles, Percent, CheckCircle2, Store, ShieldAlert }  from 'lucide-react';
+import { DRUG_LIBRARY, DrugItem }  from '@/lib/drug-library';
 import { inwardPharmacySupplyAction } from '@/app/pharmacy/actions';
 import { isControlledSubstance } from '@/lib/controlled-substances';
 import { BarcodeScannerModal } from './BarcodeScannerModal';

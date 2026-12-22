@@ -10,9 +10,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { ShieldCheck, CheckCircle2, AlertTriangle, Activity, Scissors } from 'lucide-react';
+import { CheckCircle2, Scissors }  from 'lucide-react';
 import { WhoSurgicalChecklist } from '@/types';
 import { saveWhoSurgicalChecklistAction } from '@/app/actions/ot-actions';
 

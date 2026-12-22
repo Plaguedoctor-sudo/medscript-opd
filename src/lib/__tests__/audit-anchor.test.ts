@@ -1,7 +1,6 @@
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it }  from 'vitest';
 import { createAuditRootAnchor, verifyAuditRootAnchor } from '@/lib/audit-anchor';
 
 const key = 'anchor-test-key-0123456789abcdef0123456789abcdef';

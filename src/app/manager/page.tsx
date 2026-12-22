@@ -11,7 +11,7 @@ import { UserProfileMenu } from '@/components/UserProfileMenu';
 import { PrivacyShield } from '@/components/PrivacyShield';
 import { SecurityAlertBell } from '@/components/SecurityAlertBell';
 import { MedScriptSymbol } from '@/components/MedScriptSymbol';
-import { Wrench, ChevronLeft, Package, Bed, Settings } from 'lucide-react';
+import { Wrench, ChevronLeft, Package, Bed }  from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 

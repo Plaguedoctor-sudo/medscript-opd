@@ -10,18 +10,7 @@
 
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
-import {
-  sqlite,
-  telemetrySqlite,
-  telemetryDbPath,
-  cctvSqlite,
-  cctvDbPath,
-  getTelemetryCompartmentDiagnostics,
-  getCctvCompartmentDiagnostics,
-  getEdgeCompartmentDiagnostics,
-  purgeExpiredTelemetry,
-  purgeExpiredCctvIncidents,
-} from '@/db';
+import { telemetrySqlite, telemetryDbPath, cctvSqlite, cctvDbPath, getTelemetryCompartmentDiagnostics, getCctvCompartmentDiagnostics, getEdgeCompartmentDiagnostics, purgeExpiredTelemetry, purgeExpiredCctvIncidents }  from '@/db';
 
 describe('Multi-Tier Database Compartmentalization & Blast Radius Isolation', () => {
   describe('Physical File & Storage Separation', () => {

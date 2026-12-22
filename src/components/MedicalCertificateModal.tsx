@@ -1,32 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  Award,
-  FileCheck,
-  Printer,
-  X,
-  Stethoscope,
-  Building2,
-  Calendar,
-  ShieldCheck,
-  AlertCircle,
-  FileText,
-  Activity,
-  Plane,
-  Scale,
-  History,
-  CheckCircle2,
-  Baby,
-  HeartPulse,
-  Brain,
-  Crosshair,
-  BadgePercent,
-  Syringe,
-  AlertTriangle,
-  ExternalLink,
-  Sliders,
-} from 'lucide-react';
+import { Award, Printer, X, ShieldCheck, History, CheckCircle2, AlertTriangle, Sliders }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

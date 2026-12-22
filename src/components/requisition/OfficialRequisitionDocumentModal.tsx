@@ -6,30 +6,9 @@ import {
   HospitalMaterialRequisition,
   RequisitionMaterialItem,
 } from '@/types';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter }  from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import {
-  Printer,
-  Copy,
-  Check,
-  FileSpreadsheet,
-  ShieldCheck,
-  Building2,
-  Calendar,
-  AlertTriangle,
-  Clock,
-  Send,
-  PackageCheck,
-  CheckCircle2,
-  Sliders,
-  ExternalLink,
-} from 'lucide-react';
+import { Printer, Copy, Check, FileSpreadsheet, ShieldCheck, Building2, PackageCheck, CheckCircle2, Sliders, ExternalLink }  from 'lucide-react';
 import { approveAndIssueRequisition } from '@/app/actions/requisition-actions';
 import { printElement, usePrintShortcut } from '@/lib/print-service';
 import { ClinicalPrintStudio } from '@/components/print/ClinicalPrintStudio';

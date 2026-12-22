@@ -2,35 +2,8 @@
 
 import React, { useState, useMemo } from 'react';
 import { LabReport, Prescription } from '@/types';
-import {
-  extractPatientParameterTrends,
-  CanonicalParameter,
-  ParameterDataPoint,
-  ClinicalAnomalyAlert,
-} from '@/lib/clinical/parameter-trends';
-import {
-  Activity,
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  AlertTriangle,
-  AlertCircle,
-  Calendar,
-  Layers,
-  Table as TableIcon,
-  Search,
-  Filter,
-  Copy,
-  Check,
-  ChevronDown,
-  Sparkles,
-  Droplet,
-  Heart,
-  Scale,
-  Thermometer,
-  ShieldAlert,
-  Info,
-} from 'lucide-react';
+import { extractPatientParameterTrends, ParameterDataPoint }  from '@/lib/clinical/parameter-trends';
+import { Activity, TrendingUp, TrendingDown, Minus, AlertTriangle, AlertCircle, Calendar, Table as TableIcon, Search, Filter, Copy, Check, ChevronDown, Droplet, Info }  from 'lucide-react';
 
 interface PatientParameterTrendsProps {
   labReports: LabReport[];

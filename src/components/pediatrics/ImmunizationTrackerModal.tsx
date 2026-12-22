@@ -11,7 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ShieldCheck, CheckCircle2, AlertTriangle, Clock, Syringe } from 'lucide-react';
+import { ShieldCheck, CheckCircle2, Syringe }  from 'lucide-react';
 import { PatientImmunization } from '@/types';
 import { administerVaccineAction, getOrInitImmunizationScheduleAction } from '@/app/actions/pediatric-actions';
 

@@ -1,28 +1,7 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import {
-  Package,
-  Terminal,
-  RefreshCw,
-  ArrowUpCircle,
-  ShieldCheck,
-  CheckCircle2,
-  AlertTriangle,
-  Layers,
-  Cpu,
-  Database,
-  Shield,
-  HeartPulse,
-  HardDrive,
-  Sparkles,
-  ChevronDown,
-  ChevronUp,
-  Info,
-  Clock,
-  ExternalLink,
-  Laptop,
-} from 'lucide-react';
+import { Package, Terminal, RefreshCw, ArrowUpCircle, ShieldCheck, CheckCircle2, AlertTriangle, Layers, Cpu, Database, Shield, HeartPulse, HardDrive, Sparkles, ChevronDown, ChevronUp, Laptop }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   SystemComponent,

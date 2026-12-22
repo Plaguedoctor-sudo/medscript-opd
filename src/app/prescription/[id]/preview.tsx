@@ -7,43 +7,7 @@ import { PrescriptionPDF } from '@/components/PrescriptionPDF';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  ArrowLeft,
-  Printer,
-  Edit,
-  Download,
-  Trash2,
-  User,
-  Loader2,
-  AlertCircle,
-  Settings,
-  MessageCircle,
-  Phone,
-  Receipt,
-  FileText,
-  Eye,
-  Calendar,
-  PlusCircle,
-  FlaskConical,
-  Share2,
-  ShieldCheck,
-  HeartPulse,
-  Thermometer,
-  Wind,
-  Weight,
-  Ruler,
-  Gauge,
-  Droplets,
-  Stethoscope,
-  MapPin,
-  ClipboardList,
-  Pill,
-  BadgeCheck,
-  CalendarDays,
-  Sparkles,
-  CheckCircle2,
-  Activity,
-} from 'lucide-react';
+import { ArrowLeft, Printer, Edit, Download, Trash2, User, Loader2, AlertCircle, Settings, MessageCircle, Phone, Receipt, FileText, Eye, PlusCircle, FlaskConical, Share2, ShieldCheck, HeartPulse, Thermometer, Wind, Weight, Ruler, Gauge, Droplets, Stethoscope, MapPin, ClipboardList, Pill, BadgeCheck, CalendarDays, Sparkles, CheckCircle2, Activity }  from 'lucide-react';
 import { deletePrescription } from '@/app/prescription/new/actions';
 import { toast } from '@/components/ui/toast';
 import { ClinicSettings, SafeClinicSettings, Patient, Prescription, Medication, UserRole } from '@/types';

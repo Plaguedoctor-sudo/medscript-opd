@@ -17,15 +17,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  PackageCheck,
-  CheckCircle2,
-  AlertTriangle,
-  Building2,
-  Calendar,
-  Layers,
-  Check,
-} from 'lucide-react';
+import { PackageCheck, CheckCircle2, AlertTriangle }  from 'lucide-react';
 import { receiveAndInwardRequisitionItems } from '@/app/actions/requisition-actions';
 
 interface ReceiveItemFormState {

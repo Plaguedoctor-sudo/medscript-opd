@@ -1,24 +1,7 @@
 'use client';
 
 import React, { useState, useTransition, useEffect, useCallback } from 'react';
-import {
-  ScanLine,
-  ShoppingCart,
-  Trash2,
-  Plus,
-  Minus,
-  CheckCircle2,
-  AlertTriangle,
-  Receipt,
-  Printer,
-  CreditCard,
-  Banknote,
-  QrCode,
-  Search,
-  User,
-  Phone,
-  Pill,
-} from 'lucide-react';
+import { ScanLine, ShoppingCart, Trash2, Plus, Minus, CheckCircle2, AlertTriangle, Receipt, Printer, CreditCard, Banknote, QrCode, Search, User }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';

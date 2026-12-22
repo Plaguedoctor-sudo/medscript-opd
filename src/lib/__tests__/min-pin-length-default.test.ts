@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { getSecurityConfig } from '@/lib/auth';
 import { validateCredentialPolicy } from '@/lib/crypto-storage';
 import { sqlite } from '@/db';
-import { SESSION_COOKIE_NAME } from '@/lib/auth';
 
 let storedCookies: Record<string, string> = {};
 

@@ -1,25 +1,10 @@
 'use client';
 
 import React, { useState, useTransition, useEffect } from 'react';
-import {
-  Search,
-  Pill,
-  Sparkles,
-  ArrowRightLeft,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
-  Layers,
-  Percent,
-  ScanLine,
-  Package,
-  ExternalLink,
-  ChevronRight,
-  ShieldCheck,
-} from 'lucide-react';
+import { Search, Pill, Sparkles, ArrowRightLeft, AlertTriangle, Layers, Percent, ScanLine }  from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent }  from '@/components/ui/card';
 import {
   searchBrandWithGenericAction,
   searchGenericWithBrandAction,

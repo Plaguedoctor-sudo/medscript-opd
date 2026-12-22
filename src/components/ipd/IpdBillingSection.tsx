@@ -3,37 +3,11 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Receipt,
-  CreditCard,
-  CheckCircle2,
-  Clock,
-  ExternalLink,
-  PlusCircle,
-  Trash2,
-  Plus,
-  Printer,
-  Sparkles,
-  AlertCircle,
-  FileText,
-  BadgeAlert,
-  Loader2,
-  DollarSign,
-  ArrowRight,
-} from 'lucide-react';
+import { Receipt, CreditCard, CheckCircle2, ExternalLink, Trash2, Plus, Loader2 }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-  DialogClose,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogClose }  from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toast';
 import {
   IpdAdmissionWithPatient,
@@ -45,9 +19,8 @@ import {
   ClinicSettings,
   Invoice,
 } from '@/types';
-import { calculateIpdBillBreakdown, calculateNetDeposits } from '@/lib/ipd-billing';
+import { calculateIpdBillBreakdown }  from '@/lib/ipd-billing';
 import { generateIpdFinalInvoiceAction } from '@/app/ipd/billing-actions';
-import { formatDate } from '@/lib/utils';
 
 interface IpdBillingSectionProps {
   admission: IpdAdmissionWithPatient;
