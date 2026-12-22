@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
+import Image from 'next/image';
 import { XrayRecordWithPatient, ClinicSettings } from '@/types';
 import { formatDate } from '@/lib/utils';
 import { PrintableDiagnosticReport } from './PrintableDiagnosticReport';
@@ -349,11 +350,15 @@ export function XrayViewerModal({ record, clinicSettings, onClose }: XrayViewerM
                 }}
                 className="w-full h-full flex items-center justify-center relative p-4"
               >
-                <img
+                <Image
                   src={record.xrayImage}
                   alt={`Digital X-Ray ${record.anatomicalRegion}`}
+                  width={0}
+                  height={0}
+                  sizes="100vw"
+                  unoptimized
                   style={{ filter: filterStyle }}
-                  className="max-h-[48vh] max-w-full object-contain pointer-events-none"
+                  className="w-auto h-auto max-h-[48vh] max-w-full object-contain pointer-events-none"
                   draggable={false}
                 />
               </div>

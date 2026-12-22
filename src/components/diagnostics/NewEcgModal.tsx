@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { createEcgRecordAction } from '@/app/diagnostics/actions';
 import {
@@ -38,7 +39,9 @@ export function NewEcgModal({
   const [patientId, setPatientId] = useState<number | ''>(preselectedPatientId || '');
   const [patientSearch, setPatientSearch] = useState('');
   const [patientList, setPatientList] = useState<Patient[]>(initialPatients);
-  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const selectedPatient = patientId
+    ? patientList.find((item) => item.id === Number(patientId)) ?? null
+    : null;
 
   const [clinicalIndication, setClinicalIndication] = useState<string>(ECG_INDICATIONS[0]);
   const [heartRate, setHeartRate] = useState<number>(72);
@@ -90,16 +93,11 @@ export function NewEcgModal({
     }
   }, [patientList.length, preselectedPatientId]);
 
-  // Set selected patient if ID is provided
-  useEffect(() => {
-    if (patientId) {
-      const p = patientList.find((item) => item.id === Number(patientId));
-      if (p) setSelectedPatient(p);
-    }
-  }, [patientId, patientList]);
-
-  // Auto-detect urgent finding if STEMI or extreme QTc
-  useEffect(() => {
+  // Auto-detect urgent finding if STEMI or extreme QTc when rhythm/ST/QTc changes
+  const urgentKey = `${stSegment}|${rhythm}|${calculatedQtc}`;
+  const [prevUrgentKey, setPrevUrgentKey] = useState(urgentKey);
+  if (urgentKey !== prevUrgentKey) {
+    setPrevUrgentKey(urgentKey);
     if (stSegment.includes('ST Elevation') || rhythm.includes('Ventricular Tachycardia') || calculatedQtc > 500) {
       setUrgentFinding(true);
       if (stSegment.includes('ST Elevation')) {
@@ -108,7 +106,7 @@ export function NewEcgModal({
         setUrgentNotes('Severe QTc prolongation (>500ms): High risk of Torsades de Pointes.');
       }
     }
-  }, [stSegment, rhythm, calculatedQtc]);
+  }
 
   // Quick Interpretation Templates
   const handleApplyTemplate = (type: 'normal' | 'stemi' | 'afib' | 'lvh' | 'brady') => {
@@ -303,7 +301,6 @@ export function NewEcgModal({
                           type="button"
                           onClick={() => {
                             setPatientId(p.id);
-                            setSelectedPatient(p);
                             setPatientSearch('');
                           }}
                           className={`w-full text-left p-2.5 hover:bg-blue-50 transition-colors flex justify-between items-center ${
@@ -334,7 +331,6 @@ export function NewEcgModal({
                       type="button"
                       onClick={() => {
                         setPatientId('');
-                        setSelectedPatient(null);
                       }}
                       className="text-xs text-blue-600 underline font-semibold"
                     >
@@ -691,10 +687,14 @@ export function NewEcgModal({
             <div className="border-2 border-dashed border-slate-300 rounded-xl p-4 text-center hover:bg-slate-50 transition-colors">
               {imagePreview ? (
                 <div className="space-y-2">
-                  <img
+                  <Image
                     src={imagePreview}
                     alt="ECG Scan Preview"
-                    className="max-h-48 mx-auto rounded border shadow-xs object-contain"
+                    width={0}
+                    height={0}
+                    sizes="100vw"
+                    unoptimized
+                    className="w-auto h-auto max-h-48 mx-auto rounded border shadow-xs object-contain"
                   />
                   <div className="flex justify-center gap-3">
                     <button

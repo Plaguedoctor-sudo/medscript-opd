@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef }  from 'react';
+import Image from 'next/image';
 import { XrayRecordWithPatient, ClinicSettings } from '@/types';
 import { formatDate } from '@/lib/utils';
 import {
@@ -434,11 +435,15 @@ export function AdvancedPacsWorkstation({ record, priorRecords = [], onClose }: 
                 transformOrigin: 'center center',
               }}
             >
-              <img
+              <Image
                 ref={imgRef}
                 src={record.xrayImage}
                 alt={`Radiograph ${record.studyNo}`}
-                className="max-w-[70vw] max-h-[78vh] object-contain pointer-events-none shadow-2xl rounded"
+                width={0}
+                height={0}
+                sizes="100vw"
+                unoptimized
+                className="w-auto h-auto max-w-[70vw] max-h-[78vh] object-contain pointer-events-none shadow-2xl rounded"
                 draggable={false}
               />
             </div>
@@ -975,10 +980,14 @@ export function AdvancedPacsWorkstation({ record, priorRecords = [], onClose }: 
                   <div className="mt-3 p-3 bg-slate-950 border border-slate-800 rounded-lg space-y-2">
                     <h5 className="text-xs font-semibold text-sky-400">Prior Study Preview ({priorRecord.studyNo})</h5>
                     {priorRecord.xrayImage ? (
-                      <img
+                      <Image
                         src={priorRecord.xrayImage}
                         alt="Prior"
-                        className="w-full max-h-48 object-contain rounded border border-slate-800 bg-black"
+                        width={0}
+                        height={0}
+                        sizes="100vw"
+                        unoptimized
+                        className="w-full h-auto max-h-48 object-contain rounded border border-slate-800 bg-black"
                       />
                     ) : (
                       <p className="text-xs text-slate-500 italic">No image file attached for this prior study.</p>

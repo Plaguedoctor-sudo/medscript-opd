@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { createXrayRecordAction } from '@/app/diagnostics/actions';
 import {
@@ -31,7 +32,9 @@ export function NewXrayModal({
   const [patientId, setPatientId] = useState<number | ''>(preselectedPatientId || '');
   const [patientSearch, setPatientSearch] = useState('');
   const [patientList, setPatientList] = useState<Patient[]>(initialPatients);
-  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const selectedPatient = patientId
+    ? patientList.find((item) => item.id === Number(patientId)) ?? null
+    : null;
 
   const [anatomicalRegion, setAnatomicalRegion] = useState<string>('Chest');
   const [viewPosition, setViewPosition] = useState<string>('PA (Postero-Anterior) View');
@@ -70,14 +73,6 @@ export function NewXrayModal({
         .catch(() => {});
     }
   }, [patientList.length, preselectedPatientId]);
-
-  // Update selected patient on change
-  useEffect(() => {
-    if (patientId) {
-      const p = patientList.find((item) => item.id === Number(patientId));
-      if (p) setSelectedPatient(p);
-    }
-  }, [patientId, patientList]);
 
   // Handle CTR calculation
   const handleCalculateCtr = () => {
@@ -288,7 +283,6 @@ export function NewXrayModal({
                           type="button"
                           onClick={() => {
                             setPatientId(p.id);
-                            setSelectedPatient(p);
                             setPatientSearch('');
                           }}
                           className={`w-full text-left p-2.5 hover:bg-sky-50 transition-colors flex justify-between items-center ${
@@ -319,7 +313,6 @@ export function NewXrayModal({
                       type="button"
                       onClick={() => {
                         setPatientId('');
-                        setSelectedPatient(null);
                       }}
                       className="text-xs text-sky-600 underline font-semibold"
                     >
@@ -564,10 +557,14 @@ export function NewXrayModal({
             <div className="border-2 border-dashed border-slate-300 rounded-xl p-4 text-center hover:bg-slate-50 transition-colors">
               {imagePreview ? (
                 <div className="space-y-2">
-                  <img
+                  <Image
                     src={imagePreview}
                     alt="X-Ray Preview"
-                    className="max-h-52 mx-auto rounded border shadow-xs object-contain bg-black"
+                    width={0}
+                    height={0}
+                    sizes="100vw"
+                    unoptimized
+                    className="w-auto h-auto max-h-52 mx-auto rounded border shadow-xs object-contain bg-black"
                   />
                   <div className="flex justify-center gap-3">
                     <button

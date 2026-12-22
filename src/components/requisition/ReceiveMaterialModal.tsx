@@ -55,7 +55,10 @@ export function ReceiveMaterialModal({
   const [itemsToReceive, setItemsToReceive] = useState<ReceiveItemFormState[]>([]);
 
   // When modal opens with a requisition, populate items
-  React.useEffect(() => {
+  const syncKey = `${isOpen}:${requisition?.id ?? 'none'}`;
+  const [prevSyncKey, setPrevSyncKey] = useState<string | null>(null);
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     if (requisition) {
       let rawItems: RequisitionMaterialItem[] = requisition.items || [];
       if (!rawItems.length) {
@@ -81,7 +84,7 @@ export function ReceiveMaterialModal({
           requestedQty: it.quantityRequired,
           unit: it.unit,
           quantityReceived: Math.max(0, it.quantityRequired - (it.receivedQuantity || 0)),
-          batchNo: it.batchNoReceived || `BT-${new Date().getFullYear().toString().slice(-2)}${Math.floor(1000 + Math.random() * 9000)}`,
+          batchNo: it.batchNoReceived || `BT-${new Date().getFullYear().toString().slice(-2)}${1000 + ((requisition.id * 97 + idx * 31) % 9000)}`,
           expiryDate: it.expiryDateReceived || defaultExpStr,
           purchaseCost: it.estimatedUnitPrice || 0,
           mrp: it.estimatedUnitPrice ? Math.round(it.estimatedUnitPrice * 1.35) : 0,
@@ -90,7 +93,7 @@ export function ReceiveMaterialModal({
         }))
       );
     }
-  }, [requisition]);
+  }
 
   if (!requisition) return null;
 

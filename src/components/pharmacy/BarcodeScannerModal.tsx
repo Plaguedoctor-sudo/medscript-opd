@@ -35,7 +35,6 @@ export function BarcodeScannerModal({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [manualCode, setManualCode] = useState('');
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [, setIsScanning] = useState(false);
   const [detectedFormat, setDetectedFormat] = useState<string | null>(null);
 
   // Audio beep generator using Web Audio API
@@ -88,15 +87,13 @@ export function BarcodeScannerModal({
         cancelAnimationFrame(animFrameRef.current);
         animFrameRef.current = null;
       }
-      setIsScanning(false);
       return;
     }
 
     let isMounted = true;
-    setCameraError(null);
-    setIsScanning(true);
 
     async function startCamera() {
+      setCameraError(null);
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
           setHasCamera(false);
@@ -162,10 +159,13 @@ export function BarcodeScannerModal({
       }
     }
 
-    startCamera();
+    const timer = setTimeout(() => {
+      void startCamera();
+    }, 0);
 
     return () => {
       isMounted = false;
+      clearTimeout(timer);
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;

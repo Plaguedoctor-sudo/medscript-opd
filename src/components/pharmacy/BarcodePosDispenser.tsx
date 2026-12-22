@@ -141,8 +141,8 @@ export function BarcodePosDispenser({ initialItemToAdd, onClearInitialItem }: Ba
   useEffect(() => {
     const q = searchInput.trim();
     if (!q || q.length < 2) {
-      setSearchResults([]);
-      return;
+      const timer = setTimeout(() => setSearchResults([]), 0);
+      return () => clearTimeout(timer);
     }
 
     const timer = setTimeout(() => {
@@ -181,12 +181,14 @@ export function BarcodePosDispenser({ initialItemToAdd, onClearInitialItem }: Ba
   }, [searchInput]);
 
   useEffect(() => {
-    if (initialItemToAdd) {
+    if (!initialItemToAdd) return;
+    const timer = setTimeout(() => {
       addToCart(initialItemToAdd);
       if (onClearInitialItem) {
         onClearInitialItem();
       }
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [initialItemToAdd, addToCart, onClearInitialItem]);
 
   const updateQuantity = (inventoryId: number, delta: number) => {

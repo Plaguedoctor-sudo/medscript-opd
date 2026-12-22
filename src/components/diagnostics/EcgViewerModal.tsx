@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import Image from 'next/image';
 import { EcgRecordWithPatient, ClinicSettings } from '@/types';
 import { formatDate } from '@/lib/utils';
 import { evaluateQtc, evaluatePrInterval, evaluateQrsDuration } from '@/lib/clinical/diagnostics-calculator';
@@ -385,10 +386,14 @@ export function EcgViewerModal({ record, clinicSettings, onClose }: EcgViewerMod
                     }}
                   />
                 )}
-                <img
+                <Image
                   src={record.tracingImage}
                   alt="ECG Tracing"
-                  className="max-w-none max-h-none object-contain shadow-lg"
+                  width={0}
+                  height={0}
+                  sizes="100vw"
+                  unoptimized
+                  className="w-auto h-auto max-w-none max-h-none object-contain shadow-lg"
                   draggable={false}
                 />
               </div>

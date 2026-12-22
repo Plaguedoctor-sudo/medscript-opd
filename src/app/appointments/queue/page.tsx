@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Volume2,
   VolumeX,
@@ -56,9 +56,14 @@ export default function QueueDisplayPage() {
   const [currentDate, setCurrentDate] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isAudioEnabled, setIsAudioEnabled] = useState(false);
+  const isAudioEnabledRef = useRef(isAudioEnabled);
   const lastAnnouncedTokenRef = useRef<number | null>(null);
 
-  const fetchQueue = async () => {
+  useEffect(() => {
+    isAudioEnabledRef.current = isAudioEnabled;
+  }, [isAudioEnabled]);
+
+  const fetchQueue = useCallback(async () => {
     try {
       const todayStr = new Date().toISOString().split('T')[0];
       const data = await getAppointments(todayStr);
@@ -69,7 +74,7 @@ export default function QueueDisplayPage() {
       const inConsultation = data.appointments.find((a) => a.status === 'IN_CONSULTATION');
       if (inConsultation && inConsultation.tokenNo !== lastAnnouncedTokenRef.current) {
         lastAnnouncedTokenRef.current = inConsultation.tokenNo;
-        if (isAudioEnabled) {
+        if (isAudioEnabledRef.current) {
           playHospitalChime();
           if ('speechSynthesis' in window) {
             setTimeout(() => {
@@ -86,7 +91,7 @@ export default function QueueDisplayPage() {
     } catch (err) {
       console.error('Queue poll error:', err);
     }
-  };
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -100,7 +105,7 @@ export default function QueueDisplayPage() {
       clearTimeout(timer);
       clearInterval(interval);
     };
-  }, []);
+  }, [fetchQueue]);
 
   useEffect(() => {
     const timer = setInterval(() => {

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import Image from 'next/image';
 import { EcgRecordWithPatient, ClinicSettings } from '@/types';
 import { formatDate } from '@/lib/utils';
 import { evaluateWellensPattern }  from '@/lib/clinical/diagnostics-advanced';
@@ -412,10 +413,14 @@ export function AdvancedEcgStudio({ record, priorRecords = [] }: AdvancedEcgStud
                 }}
                 className="w-full h-full flex items-center justify-center p-4"
               >
-                <img
+                <Image
                   src={record.tracingImage}
                   alt="12-Lead ECG"
-                  className="max-h-full max-w-full object-contain shadow-lg"
+                  width={0}
+                  height={0}
+                  sizes="100vw"
+                  unoptimized
+                  className="w-auto h-auto max-h-full max-w-full object-contain shadow-lg"
                   draggable={false}
                 />
               </div>

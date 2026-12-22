@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useTransition, useRef } from 'react';
+import React, { useState, useEffect, useTransition, useRef, useCallback } from 'react';
 import { CctvRecording, CctvStorageStats, CctvTriggerType, UserRole }  from '@/types';
 import {
   getCctvStorageDataAction,
@@ -73,7 +73,7 @@ export function CctvStorageManager({ currentUserRole, getZoneBadgeColor }: CctvS
     currentUserRole === 'admin_doctor' || currentUserRole === 'doctor' || currentUserRole === 'manager';
 
   // Fetch storage stats & recordings
-  const loadStorageData = (overrideFilters?: {
+  const loadStorageData = useCallback((overrideFilters?: {
     zone?: string;
     triggerType?: string;
     isLocked?: boolean;
@@ -104,11 +104,14 @@ export function CctvStorageManager({ currentUserRole, getZoneBadgeColor }: CctvS
         setIsLoading(false);
       }
     });
-  };
+  }, [selectedZone, selectedTrigger, lockedOnly]);
 
   useEffect(() => {
-    loadStorageData();
-  }, [selectedZone, selectedTrigger, lockedOnly]);
+    const timer = setTimeout(() => {
+      loadStorageData();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadStorageData]);
 
   // Handle Save Policy
   const handleSavePolicy = (e: React.FormEvent) => {

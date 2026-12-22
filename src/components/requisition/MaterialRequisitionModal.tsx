@@ -76,7 +76,10 @@ export function MaterialRequisitionModal({
   const [error, setError] = useState<string | null>(null);
 
   // Sync state when editingRequisition changes or modal opens
-  React.useEffect(() => {
+  const syncKey = `${isOpen}:${editingRequisition?.id ?? 'new'}`;
+  const [prevSyncKey, setPrevSyncKey] = useState<string | null>(null);
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     if (editingRequisition) {
       setTitle(editingRequisition.title);
       setRecipientType(editingRequisition.recipientType);
@@ -121,7 +124,7 @@ export function MaterialRequisitionModal({
       );
       setItems([]);
     }
-  }, [editingRequisition, isOpen]);
+  }
 
   // Adjust unit default based on category selection in inline form
   const handleCategoryChange = (cat: RequisitionItemCategory) => {

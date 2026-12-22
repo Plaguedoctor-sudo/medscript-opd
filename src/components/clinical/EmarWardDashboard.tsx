@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,7 @@ export default function EmarWardDashboard({ wardName }: { wardName: string }) {
   const [records, setRecords] = useState<Awaited<ReturnType<typeof getWardEMAR>>>([]);
   const [loading, setLoading] = useState(true);
 
-  async function loadEmar() {
+  const loadEmar = useCallback(async () => {
     setLoading(true);
     try {
       const data = await getWardEMAR(wardName);
@@ -23,11 +23,14 @@ export default function EmarWardDashboard({ wardName }: { wardName: string }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [wardName]);
 
   useEffect(() => {
-    loadEmar();
-  }, [wardName]);
+    const timer = setTimeout(() => {
+      void loadEmar();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadEmar]);
 
   async function handleAdminister(recordId: number, status: 'GIVEN' | 'WITHHELD' | 'REFUSED') {
     try {

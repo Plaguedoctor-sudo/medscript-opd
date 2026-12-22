@@ -210,10 +210,12 @@ export function MedicalCertificateModal({
 
   // Load history on open
   useEffect(() => {
-    if (isOpen && patient?.id) {
-      loadHistory();
-    }
-  }, [isOpen, patient, loadHistory]);
+    if (!isOpen || !patient?.id) return;
+    const timer = setTimeout(() => {
+      void loadHistory();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [isOpen, patient?.id, loadHistory]);
 
   const handleVerifySeal = async (certificateNo: string) => {
     try {

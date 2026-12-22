@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import { EcgRecordWithPatient, XrayRecordWithPatient, ClinicSettings } from '@/types';
 import { formatDate } from '@/lib/utils';
 import { ShieldCheck, AlertTriangle } from 'lucide-react';
@@ -200,10 +201,14 @@ export function PrintableDiagnosticReport({
             {ecgRecord.tracingImage && (
               <div className="border border-slate-300 rounded-lg p-2 bg-slate-900 text-center">
                 <p className="text-[11px] text-slate-400 font-mono mb-1">ECG Rhythm Strip &amp; 12-Lead Recording</p>
-                <img
+                <Image
                   src={ecgRecord.tracingImage}
                   alt="12-Lead ECG Strip"
-                  className="max-h-72 mx-auto rounded object-contain"
+                  width={0}
+                  height={0}
+                  sizes="100vw"
+                  unoptimized
+                  className="w-auto h-auto max-h-72 mx-auto rounded object-contain"
                 />
               </div>
             )}
@@ -246,10 +251,14 @@ export function PrintableDiagnosticReport({
             {/* X-Ray Image Preview if present */}
             {xrayRecord.xrayImage && (
               <div className="border border-slate-300 rounded-lg p-2 bg-black text-center">
-                <img
+                <Image
                   src={xrayRecord.xrayImage}
                   alt="Digital X-Ray"
-                  className="max-h-80 mx-auto rounded object-contain"
+                  width={0}
+                  height={0}
+                  sizes="100vw"
+                  unoptimized
+                  className="w-auto h-auto max-h-80 mx-auto rounded object-contain"
                 />
               </div>
             )}

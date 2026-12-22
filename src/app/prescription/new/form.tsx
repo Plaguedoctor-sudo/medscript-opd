@@ -7,6 +7,7 @@ import { createPrescription, updatePrescription, searchPatients, getPatientById 
 import { DrugInteractionAlert } from "@/components/DrugInteractionAlert";
 import { DrugAllergyAlert } from "@/components/DrugAllergyAlert";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Stethoscope,
   Building,
@@ -350,10 +351,13 @@ export default function NewPrescriptionForm({
           <div className="flex items-center gap-3.5 min-w-0">
             {doctorSettings?.logoUrl ? (
               <div className="w-12 h-12 rounded-lg border border-slate-200 overflow-hidden bg-white shrink-0 flex items-center justify-center p-1">
-                <img
+                <Image
                   src={doctorSettings.logoUrl}
                   alt={doctorSettings.clinicName || "Clinic Logo"}
-                  className="max-w-full max-h-full object-contain"
+                  width={48}
+                  height={48}
+                  unoptimized
+                  className="max-w-full max-h-full w-auto h-auto object-contain"
                 />
               </div>
             ) : (
