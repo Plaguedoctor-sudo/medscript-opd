@@ -84,7 +84,7 @@ export function BillingDashboard({
   const [isSearchingPatient, setIsSearchingPatient] = useState(false);
 
   const [prescriptionId, setPrescriptionId] = useState<number | null>(initialPrescriptionId || null);
-  const [admissionId, setAdmissionId] = useState<number | null>(initialAdmissionId || null);
+  const [admissionId] = useState<number | null>(initialAdmissionId || null);
   const [items, setItems] = useState<InvoiceItem[]>(() => {
     if (initialIpdBreakdown?.suggestedItems && initialIpdBreakdown.suggestedItems.length > 0) {
       return initialIpdBreakdown.suggestedItems;

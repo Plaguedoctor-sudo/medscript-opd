@@ -14,7 +14,7 @@ interface SslCertificateTrustCardProps {
 }
 
 export function SslCertificateTrustCard({ initialInfo, isAdmin }: SslCertificateTrustCardProps) {
-  const [info, setInfo] = useState<SslCertificateInfo>(initialInfo);
+  const [info] = useState<SslCertificateInfo>(initialInfo);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 

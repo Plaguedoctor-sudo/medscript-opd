@@ -36,13 +36,13 @@ export function ScheduleH1RegisterModal({
   // Form State
   const [patientName, setPatientName] = useState('');
   const [patientContact, setPatientContact] = useState('');
-  const [prescribingDoctor, setPrescribingDoctor] = useState('Plaguedoctor-sudo');
+  const [prescribingDoctor] = useState('Plaguedoctor-sudo');
   const [prescribingDoctorRegNo, setPrescribingDoctorRegNo] = useState('MCI-994821');
   const [drugName, setDrugName] = useState(SCHEDULE_H1_DRUG_NAMES[0]);
   const [batchNumber, setBatchNumber] = useState('');
   const [expiryDate, setExpiryDate] = useState('2028-12');
   const [quantity, setQuantity] = useState('10');
-  const [unit, setUnit] = useState('TABLETS');
+  const [unit] = useState('TABLETS');
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const handleRecord = (e: React.FormEvent) => {

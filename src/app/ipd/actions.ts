@@ -1149,7 +1149,7 @@ export async function addIpdHandoverAction(data: {
 }): Promise<{ success: boolean; id?: number; error?: string }> {
   await requirePermission('ipd:view', `/ipd/${data.admissionId}`);
   const role = await getCurrentUserRole();
-  const user = await getCurrentUser();
+  await getCurrentUser();
 
   if (data.handoverType === 'DOCTOR_ROUND' && !isDoctor(role)) {
     return { success: false, error: 'Unauthorized: Only an attending physician can record a Doctor Round Handover.' };

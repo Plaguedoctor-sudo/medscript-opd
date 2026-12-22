@@ -50,11 +50,11 @@ export function ReferralLetterModal({
   const [clinicalSummary, setClinicalSummary] = useState('Patient presented with retrosternal chest pain radiating to left arm with diaphoresis.');
   const [vitals, setVitals] = useState(initialVitals || 'BP: 150/95 mmHg, HR: 104 bpm, SpO2: 95% on room air');
   const [meds, setMeds] = useState(initialMeds || 'Tab Aspirin 325mg stat, Tab Clopidogrel 300mg stat, Tab Atorvastatin 80mg');
-  const [investigations, setInvestigations] = useState('ECG: ST elevation in leads V1-V4. Trop-I: Positive.');
+  const [investigations] = useState('ECG: ST elevation in leads V1-V4. Trop-I: Positive.');
   const [reason, setReason] = useState('Immediate coronary angiography, primary PCI, and CCU monitoring.');
   const [isPending, startTransition] = useTransition();
   const [issuedSeal, setIssuedSeal] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [, setError] = useState<string | null>(null);
 
   const handleIssue = (e: React.FormEvent) => {
     e.preventDefault();

@@ -37,10 +37,10 @@ export function SurgicalChecklistModal({
   const [isPending, startTransition] = useTransition();
 
   // Basic Info
-  const [surgeryName, setSurgeryName] = useState(initialChecklist?.surgeryName || 'Emergency Exploratory Laparotomy');
-  const [otNumber, setOtNumber] = useState(initialChecklist?.otNumber || 'OT-1');
-  const [anesthesiologist, setAnesthesiologist] = useState(initialChecklist?.anesthesiologist || 'Dr. Anesthesia Consultant');
-  const [scrubNurse, setScrubNurse] = useState(initialChecklist?.scrubNurse || 'Sister Priya Nair');
+  const [surgeryName] = useState(initialChecklist?.surgeryName || 'Emergency Exploratory Laparotomy');
+  const [otNumber] = useState(initialChecklist?.otNumber || 'OT-1');
+  const [anesthesiologist] = useState(initialChecklist?.anesthesiologist || 'Dr. Anesthesia Consultant');
+  const [scrubNurse] = useState(initialChecklist?.scrubNurse || 'Sister Priya Nair');
 
   // Phase 1: Sign In
   const [signInPatientConfirmed, setSignInPatientConfirmed] = useState(initialChecklist?.signInPatientConfirmed ?? true);
@@ -49,16 +49,16 @@ export function SurgicalChecklistModal({
   const [signInPulseOximeterActive, setSignInPulseOximeterActive] = useState(initialChecklist?.signInPulseOximeterActive ?? true);
   const [signInAllergyConfirmed, setSignInAllergyConfirmed] = useState(initialChecklist?.signInAllergyConfirmed ?? true);
   const [signInDifficultAirwayRisk, setSignInDifficultAirwayRisk] = useState(initialChecklist?.signInDifficultAirwayRisk ?? false);
-  const [signInAspirationRisk, setSignInAspirationRisk] = useState(initialChecklist?.signInAspirationRisk ?? false);
-  const [bloodLossMl, setBloodLossMl] = useState(initialChecklist?.signInBloodLossRiskEstimatedMl ?? 200);
+  const [signInAspirationRisk] = useState(initialChecklist?.signInAspirationRisk ?? false);
+  const [bloodLossMl] = useState(initialChecklist?.signInBloodLossRiskEstimatedMl ?? 200);
 
   // Phase 2: Time Out
   const [timeOutTeamIntroduced, setTimeOutTeamIntroduced] = useState(initialChecklist?.timeOutTeamIntroduced ?? true);
   const [timeOutPatientIdentified, setTimeOutPatientIdentified] = useState(initialChecklist?.timeOutPatientIdentified ?? true);
-  const [timeOutProcedureConfirmed, setTimeOutProcedureConfirmed] = useState(initialChecklist?.timeOutProcedureConfirmed ?? true);
-  const [timeOutIncisionSiteConfirmed, setTimeOutIncisionSiteConfirmed] = useState(initialChecklist?.timeOutIncisionSiteConfirmed ?? true);
+  const [timeOutProcedureConfirmed] = useState(initialChecklist?.timeOutProcedureConfirmed ?? true);
+  const [timeOutIncisionSiteConfirmed] = useState(initialChecklist?.timeOutIncisionSiteConfirmed ?? true);
   const [timeOutAntibioticGiven, setTimeOutAntibioticGiven] = useState(initialChecklist?.timeOutAntibioticProphylaxisGiven ?? true);
-  const [timeOutAntibioticName, setTimeOutAntibioticName] = useState(initialChecklist?.timeOutAntibioticName || 'Inj Cefuroxime 1.5g IV');
+  const [timeOutAntibioticName] = useState(initialChecklist?.timeOutAntibioticName || 'Inj Cefuroxime 1.5g IV');
   const [timeOutSterilityConfirmed, setTimeOutSterilityConfirmed] = useState(initialChecklist?.timeOutSterilityConfirmed ?? true);
   const [timeOutImagingDisplayed, setTimeOutImagingDisplayed] = useState(initialChecklist?.timeOutImagingDisplayed ?? true);
 

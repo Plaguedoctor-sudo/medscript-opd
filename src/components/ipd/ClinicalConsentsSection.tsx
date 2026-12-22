@@ -54,9 +54,9 @@ const CONSENT_TEMPLATES: Record<ConsentType, { title: string; defaultContent: st
 
 export function ClinicalConsentsSection({ admissionId, patientId, patientName, initialConsents }: ClinicalConsentsSectionProps) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
-  const [consents, setConsents] = useState<ClinicalConsent[]>(initialConsents);
+  const [consents] = useState<ClinicalConsent[]>(initialConsents);
   const [showAddModal, setShowAddModal] = useState(false);
 
   // Form state

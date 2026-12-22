@@ -224,7 +224,7 @@ describe('Multi-Branch Clinic Mesh Replication Subsystem', () => {
       const now = Date.now();
 
       // Local edit: Patient has Penicillin allergy
-      const localDelta = recordLocalDelta('patients', 'patient:777', 'UPDATE', {
+      recordLocalDelta('patients', 'patient:777', 'UPDATE', {
         id: 777,
         allergies: 'Penicillin',
       });

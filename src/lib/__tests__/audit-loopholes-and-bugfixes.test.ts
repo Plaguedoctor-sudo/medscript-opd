@@ -322,7 +322,6 @@ describe('Audit, Logic Conflict and Vulnerability Remediation Suite', () => {
 
   describe('IDSP Surveillance Form P IPD Admissions Timestamp Catchment', () => {
     it('captures IPD admissions with millisecond admission_date into surveillance metrics', async () => {
-      const currentWeek = new Date();
       // Year 2026, Week 45 (contains 2026-11-05)
       const report = await getIdspSurveillanceData(2026, 45);
 

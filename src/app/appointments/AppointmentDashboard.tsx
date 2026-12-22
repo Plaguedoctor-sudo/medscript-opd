@@ -31,11 +31,11 @@ interface AppointmentDashboardProps {
 
 export function AppointmentDashboard({ initialAppointments, initialStats, selectedDate, allPatients }: AppointmentDashboardProps) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
   const [date, setDate] = useState(selectedDate);
   const [appointments, setAppointments] = useState<AppointmentWithPatient[]>(initialAppointments);
-  const [stats, setStats] = useState<AppointmentQueueStats>(initialStats);
+  const [stats] = useState<AppointmentQueueStats>(initialStats);
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedPatientId, setSelectedPatientId] = useState<number>(allPatients[0]?.id || 0);

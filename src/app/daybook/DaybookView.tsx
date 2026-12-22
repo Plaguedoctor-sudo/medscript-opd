@@ -14,7 +14,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { RecordExpenseModal } from '@/components/daybook/RecordExpenseModal';
 import { DaybookClosureModal } from '@/components/daybook/DaybookClosureModal';
 import { OfficialDaybookPrintModal } from '@/components/daybook/OfficialDaybookPrintModal';
-import { useRouter } from 'next/navigation';
 
 interface DaybookViewProps {
   initialReport: DailyOperationsAuditResult;
@@ -23,7 +22,6 @@ interface DaybookViewProps {
 }
 
 export function DaybookView({ initialReport }: DaybookViewProps) {
-  const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
   const [report, setReport] = useState<DailyOperationsAuditResult>(initialReport);

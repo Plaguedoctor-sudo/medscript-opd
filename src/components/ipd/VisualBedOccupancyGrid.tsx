@@ -18,7 +18,7 @@ export function VisualBedOccupancyGrid({
   initialBeds,
   isDoctorOrNurse,
 }: VisualBedOccupancyGridProps) {
-  const [wards, setWards] = useState<HospitalWard[]>(initialWards);
+  const [wards] = useState<HospitalWard[]>(initialWards);
   const [beds, setBeds] = useState<HospitalBed[]>(initialBeds);
   const [selectedWardId, setSelectedWardId] = useState<number | 'ALL'>('ALL');
   const [isPending, startTransition] = useTransition();

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { DailyOperationsAuditResult } from '@/app/actions/daybook-actions';
 import { printElement, usePrintShortcut } from '@/lib/print-service';
 import { Dialog, DialogContent, DialogFooter }  from '@/components/ui/dialog';
@@ -18,7 +18,6 @@ export function OfficialDaybookPrintModal({
   onClose,
   report,
 }: OfficialDaybookPrintModalProps) {
-  const [copied, setCopied] = useState(false);
 
   const handlePrint = () => {
     if (!report) return;

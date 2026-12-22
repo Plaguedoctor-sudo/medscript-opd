@@ -181,10 +181,10 @@ export function MedicalCertificateModal({
   const [treatmentDetails, setTreatmentDetails] = useState('');
   const [vaccineDetails, setVaccineDetails] = useState('');
   const [disabilityPercentage, setDisabilityPercentage] = useState('40');
-  const [causeOfDeathPrimary, setCauseOfDeathPrimary] = useState('');
+  const [causeOfDeathPrimary] = useState('');
   const [causeOfDeathSecondary, setCauseOfDeathSecondary] = useState('');
   const [dateTimeOfEvent, setDateTimeOfEvent] = useState(() => new Date().toISOString().slice(0, 16));
-  const [extraData, setExtraData] = useState('');
+  const [extraData] = useState('');
 
   // Past Certificates & State
   const [pastCertificates, setPastCertificates] = useState<MedicalCertificate[]>([]);

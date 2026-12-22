@@ -23,7 +23,7 @@ interface InventoryDashboardProps {
 
 export function InventoryDashboard({ initialItems, stats }: InventoryDashboardProps) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
   const [items, setItems] = useState<PharmacyInventoryItem[]>(initialItems);
   const [search, setSearch] = useState('');

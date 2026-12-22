@@ -51,7 +51,7 @@ export function NurseEmarSection({
   attendingDoctorName,
 }: NurseEmarSectionProps) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
   const [records, setRecords] = useState<EmarRecord[]>(initialRecords);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -215,8 +215,7 @@ export function NurseEmarSection({
                 const isGiven = r.status === 'GIVEN';
                 const isPendingDose = r.status === 'PENDING';
                 const isWithheld = r.status === 'WITHHELD';
-                const isRefused = r.status === 'REFUSED';
-
+              
                 return (
                   <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="px-4 py-3 whitespace-nowrap">

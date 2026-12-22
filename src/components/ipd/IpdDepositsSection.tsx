@@ -18,9 +18,9 @@ interface IpdDepositsSectionProps {
 
 export function IpdDepositsSection({ admissionId, patientId, initialDeposits }: IpdDepositsSectionProps) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
-  const [deposits, setDeposits] = useState<IpdDeposit[]>(initialDeposits);
+  const [deposits] = useState<IpdDeposit[]>(initialDeposits);
   const [showAddModal, setShowAddModal] = useState(false);
 
   // Form state

@@ -506,7 +506,7 @@ export async function updatePatient(
 
 export async function deletePatient(id: number) {
   const role = await requireRole(['admin_doctor']);
-  const currentUser = await getCurrentUser();
+  await getCurrentUser();
 
   const patient = await db.query.patients.findFirst({
     where: eq(patients.id, id),

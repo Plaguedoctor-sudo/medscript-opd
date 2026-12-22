@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useTransition } from 'react';
+import React, { useState, useEffect, useTransition } from 'react';
 import {
   CctvCamera,
   CctvIncident,
@@ -14,7 +14,6 @@ import {
   flagCctvIncident,
   acknowledgeCctvIncident,
   togglePrivacyMask,
-  sendPtzCommand,
   getRtspBridgeStatusAction,
   scanOnvifCamerasAction,
   testRtspStreamAction,
@@ -428,17 +427,7 @@ export function HospitalCctvCommandCenter({
     });
   };
 
-  const handlePtz = (command: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'ZOOM_IN' | 'ZOOM_OUT' | 'RESET' | 'PRESET_1' | 'PRESET_2') => {
-    if (!focusedCamera) return;
-    setPtzMessage(`PTZ: ${command}`);
-    setTimeout(() => setPtzMessage(null), 1500);
-
-    startTransition(async () => {
-      await sendPtzCommand(focusedCamera.id, command);
-    });
-  };
-
-  const getZoneBadgeColor = (zone: string) => {
+    const getZoneBadgeColor = (zone: string) => {
     switch (zone) {
       case 'ICU':
         return 'bg-rose-500/20 text-rose-400 border-rose-500/30';
@@ -1320,7 +1309,6 @@ function CctvCameraTile({
   bridgeUrl,
   gatewayType,
 }: CctvCameraTileProps) {
-  const [showMenu, setShowMenu] = useState(false);
 
   return (
     <div className="bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-xl group relative transition-all hover:border-indigo-500/60">
@@ -1444,162 +1432,5 @@ function CctvCameraTile({
         </div>
       </div>
     </div>
-  );
-}
-
-// ── Sub-Component: Canvas Live Feed Animator ─────────────────────────────────
-
-interface CctvFeedCanvasProps {
-  camera: CctvCamera;
-  isExpanded: boolean;
-  privacyMasking: boolean;
-}
-
-function CctvFeedCanvas({ camera, isExpanded, privacyMasking }: CctvFeedCanvasProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let animationFrameId: number;
-    let tick = 0;
-
-    const render = () => {
-      tick++;
-      const w = canvas.width;
-      const h = canvas.height;
-
-      // Dark medical room background with scanlines
-      ctx.fillStyle = '#080c14';
-      ctx.fillRect(0, 0, w, h);
-
-      // Grid perspective lines
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1;
-      for (let x = 0; x < w; x += 40) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, h);
-        ctx.stroke();
-      }
-      for (let y = 0; y < h; y += 30) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
-        ctx.stroke();
-      }
-
-      // Zone-specific clinical HUD graphics
-      if (camera.zone === 'ICU') {
-        // Patient bed simulated wireframe
-        ctx.strokeStyle = '#1e293b';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(w * 0.25, h * 0.35, w * 0.5, h * 0.45);
-
-        // ECG Waveform running in corner
-        ctx.strokeStyle = '#10b981';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        const startX = w * 0.05;
-        const waveY = h * 0.85;
-        for (let i = 0; i < w * 0.4; i++) {
-          const px = startX + i;
-          const offset = (i + tick * 2) % 60;
-          let py = waveY;
-          if (offset > 25 && offset < 35) {
-            py = waveY - (offset === 30 ? 18 : 6);
-          }
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.stroke();
-
-        ctx.fillStyle = '#10b981';
-        ctx.font = '10px monospace';
-        ctx.fillText('ECG LEAD II: 74 BPM  •  SpO2 99%', w * 0.05, h * 0.94);
-      } else if (camera.zone === 'OT') {
-        // Surgical light spotlight circle
-        const gradient = ctx.createRadialGradient(w * 0.5, h * 0.45, 10, w * 0.5, h * 0.45, h * 0.4);
-        gradient.addColorStop(0, 'rgba(56, 189, 248, 0.15)');
-        gradient.addColorStop(1, 'rgba(15, 23, 42, 0)');
-        ctx.fillStyle = gradient;
-        ctx.beginPath();
-        ctx.arc(w * 0.5, h * 0.45, h * 0.4, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(w * 0.3, h * 0.28, w * 0.4, h * 0.45);
-        ctx.fillStyle = '#38bdf8';
-        ctx.font = '9px monospace';
-        ctx.fillText('STERILE FIELD A-1 • LAMINAR FLOW ACTIVE', w * 0.3, h * 0.25);
-      } else if (camera.zone === 'PHARMACY') {
-        // Drug vault bounding box
-        ctx.strokeStyle = '#059669';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(w * 0.2, h * 0.2, w * 0.6, h * 0.6);
-        ctx.fillStyle = '#059669';
-        ctx.font = '9px monospace';
-        ctx.fillText('NARCOTIC SCHEDULE H VAULT • ACCESS RESTRICTED', w * 0.2, h * 0.17);
-      } else if (camera.zone === 'EMERGENCY') {
-        // Triage trauma bay indicator
-        ctx.strokeStyle = '#f59e0b';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(w * 0.15, h * 0.25, w * 0.7, h * 0.5);
-        ctx.fillStyle = '#f59e0b';
-        ctx.font = '9px monospace';
-        ctx.fillText('TRAUMA BAY 1 • AMBULANCE ACCESS G-01', w * 0.15, h * 0.22);
-      }
-
-      // Simulated motion detection tracking box (slight drift to simulate camera)
-      const driftX = Math.sin(tick * 0.02) * 15;
-      const driftY = Math.cos(tick * 0.02) * 8;
-      ctx.strokeStyle = 'rgba(99, 102, 241, 0.4)';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 4]);
-      ctx.strokeRect(w * 0.4 + driftX, h * 0.4 + driftY, 80, 60);
-      ctx.setLineDash([]);
-
-      // On-screen live timestamp
-      const now = new Date();
-      const timeStr = `${now.toISOString().split('T')[0]}  ${now.toTimeString().split(' ')[0]} IST`;
-      ctx.fillStyle = '#ffffff';
-      ctx.font = isExpanded ? '12px monospace' : '10px monospace';
-      ctx.fillText(timeStr, 12, 20);
-
-      // Camera title & IP on feed
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-      ctx.font = isExpanded ? '11px monospace' : '9px monospace';
-      ctx.fillText(`CAM-${camera.id.toString().padStart(2, '0')} [${camera.ipAddress || 'LAN-ONVIF'}]`, 12, h - 12);
-
-      // Scanline overlay
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.02)';
-      for (let i = 0; i < h; i += 4) {
-        ctx.fillRect(0, i, w, 1);
-      }
-
-      animationFrameId = requestAnimationFrame(render);
-    };
-
-    render();
-
-    return () => {
-      cancelAnimationFrame(animationFrameId);
-    };
-  }, [camera, isExpanded]);
-
-  return (
-    <canvas
-      id={`cctv-canvas-${camera.id}`}
-      ref={canvasRef}
-      width={isExpanded ? 800 : 400}
-      height={isExpanded ? 450 : 225}
-      className={`w-full h-full object-cover transition-all ${
-        privacyMasking ? 'filter blur-md' : ''
-      }`}
-    />
   );
 }

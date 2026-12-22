@@ -35,7 +35,7 @@ interface RequisitionsViewProps {
 
 export function RequisitionsView({ initialRequisitions, initialStats, clinicSettings }: RequisitionsViewProps) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
   const [requisitions, setRequisitions] = useState<HospitalMaterialRequisition[]>(initialRequisitions);
   const [stats, setStats] = useState<RequisitionDashboardStats>(initialStats);

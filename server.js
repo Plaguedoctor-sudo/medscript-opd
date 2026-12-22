@@ -254,6 +254,7 @@ function recordQuarantine(ip, reason) {
 }
 
 function handleAttackerTarpit(req, res, logReason) {
+  console.warn('[DEFENSE] Attacker tarpit engaged:', logReason, req.socket.remoteAddress);
   // Active Defense: Exhaust attacker worker threads/sockets by trickling bytes slowly
   try {
     res.writeHead(200, {
@@ -291,6 +292,7 @@ function handleAttackerTarpit(req, res, logReason) {
 }
 
 function handleInfiniteTarTrap(req, res, logReason) {
+  console.warn('[DEFENSE] Infinite tar trap engaged:', logReason, req.socket.remoteAddress);
   // Active Deception: Streams repetitive deceptive payload to crash hostile scrapers/parsers
   try {
     res.writeHead(200, {

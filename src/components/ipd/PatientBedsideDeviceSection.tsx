@@ -21,7 +21,7 @@ interface PatientBedsideDeviceSectionProps {
 
 export function PatientBedsideDeviceSection({ admissionId, ward, bedNo }: PatientBedsideDeviceSectionProps) {
   const [devices, setDevices] = useState<Awaited<ReturnType<typeof getPatientLiveDeviceTelemetryAction>>>([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {

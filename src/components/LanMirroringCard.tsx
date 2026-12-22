@@ -59,7 +59,7 @@ export function LanMirroringCard({
   const [isPending, startTransition] = useTransition();
 
   // Test Connection state
-  const [pingResult, setPingResult] = useState<{
+  const [, setPingResult] = useState<{
     tested: boolean;
     success: boolean;
     latencyMs?: number;

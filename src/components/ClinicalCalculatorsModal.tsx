@@ -46,7 +46,7 @@ export function ClinicalCalculatorsModal({
   const [renalCreatinine, setRenalCreatinine] = useState('1.1');
   const [renalGender, setRenalGender] = useState(patientGender);
 
-  const [copied, setCopied] = useState(false);
+  const [, setCopied] = useState(false);
 
   if (!isOpen) return null;
 

@@ -35,7 +35,7 @@ export function BarcodeScannerModal({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [manualCode, setManualCode] = useState('');
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [isScanning, setIsScanning] = useState(false);
+  const [, setIsScanning] = useState(false);
   const [detectedFormat, setDetectedFormat] = useState<string | null>(null);
 
   // Audio beep generator using Web Audio API

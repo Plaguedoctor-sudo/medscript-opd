@@ -24,7 +24,7 @@ export function IcuCentralMonitoringDashboard({ initialDevices, activeAdmissions
   const [wardFilter, setWardFilter] = useState<string>('ALL');
   const [isSimulating, setIsSimulating] = useState<boolean>(true);
   const [simulationScenario, setSimulationScenario] = useState<'STABLE' | 'SEPSIS' | 'ARDS' | 'ARRHYTHMIA'>('STABLE');
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
   // Modals
   const [isAttachOpen, setIsAttachOpen] = useState(false);
