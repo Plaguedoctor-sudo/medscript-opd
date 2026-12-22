@@ -1,17 +1,18 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+import type { UserRole } from '@/types';
 import { sqlite } from '@/db';
 import { createSessionToken, hashPin } from '@/lib/auth';
 import { isControlledSubstance, verifySecondaryStaffPin }  from '@/lib/dual-custody';
 
 // Dynamic mock variables to simulate different authenticated users
-let currentMockRole = 'admin_doctor';
+let currentMockRole: UserRole = 'admin_doctor';
 let currentMockUserId = 101;
 
 vi.mock('next/headers', () => ({
   cookies: vi.fn(async () => ({
     get: vi.fn((name: string) => {
       if (name === 'medscript_session') {
-        const token = createSessionToken(currentMockRole as any, currentMockUserId, '127.0.0.1');
+        const token = createSessionToken(currentMockRole, currentMockUserId, '127.0.0.1');
         return { value: token };
       }
       return undefined;
@@ -174,8 +175,8 @@ describe('Anti-Diversion & Controlled Substance Dual-Custody Verification Engine
 
     it('returns false for empty or falsy inputs', () => {
       expect(isControlledSubstance('')).toBe(false);
-      expect(isControlledSubstance(null as any)).toBe(false);
-      expect(isControlledSubstance(undefined as any)).toBe(false);
+      expect(isControlledSubstance(null)).toBe(false);
+      expect(isControlledSubstance(undefined)).toBe(false);
     });
   });
 
@@ -281,7 +282,10 @@ describe('Anti-Diversion & Controlled Substance Dual-Custody Verification Engine
         SELECT * FROM schedule_h1_register
         WHERE patient_id = ? AND drug_name = ?
         ORDER BY id DESC LIMIT 1
-      `).get(testPatientId, 'Tramadol 50mg Tablet') as any;
+      `).get(testPatientId, 'Tramadol 50mg Tablet') as {
+        drug_name: string; batch_number: string; quantity_dispensed: number;
+        patient_name: string; patient_contact: string; verified_seal: string;
+      };
 
       expect(h1Entry).toBeDefined();
       expect(h1Entry.drug_name).toBe('Tramadol 50mg Tablet');
@@ -312,7 +316,7 @@ describe('Anti-Diversion & Controlled Substance Dual-Custody Verification Engine
 
       const beforeCount = (sqlite.prepare(`
         SELECT COUNT(*) as c FROM schedule_h1_register WHERE drug_name LIKE '%Paracetamol%'
-      `).get() as any).c;
+      `).get() as { c: number }).c;
 
       const dispenseRes = await dispensePrescriptionMedications({
         prescriptionId: testPrescriptionId,
@@ -333,7 +337,7 @@ describe('Anti-Diversion & Controlled Substance Dual-Custody Verification Engine
 
       const afterCount = (sqlite.prepare(`
         SELECT COUNT(*) as c FROM schedule_h1_register WHERE drug_name LIKE '%Paracetamol%'
-      `).get() as any).c;
+      `).get() as { c: number }).c;
 
       expect(afterCount).toBe(beforeCount);
     });
@@ -464,7 +468,9 @@ describe('Anti-Diversion & Controlled Substance Dual-Custody Verification Engine
       const row = sqlite.prepare(`
         SELECT dual_approved_by, dual_approved_at, approval_status
         FROM pharmacy_inventory WHERE id = ?
-      `).get(res.id) as any;
+      `).get(res.id) as {
+        approval_status: string; dual_approved_by: string; dual_approved_at: number;
+      };
 
       expect(row).toBeDefined();
       expect(row.approval_status).toBe('APPROVED');
@@ -556,7 +562,11 @@ describe('Anti-Diversion & Controlled Substance Dual-Custody Verification Engine
         SELECT status, nurse_name, co_signer_nurse_name, wasted_quantity,
                waste_witness_nurse_name, dual_witness_verified_at, digital_seal_hash
         FROM emar_records WHERE id = ?
-      `).get(testEmarDoseId) as any;
+      `).get(testEmarDoseId) as {
+        status: string; nurse_name: string; co_signer_nurse_name: string;
+        wasted_quantity: number; waste_witness_nurse_name: string;
+        dual_witness_verified_at: number; digital_seal_hash: string;
+      };
 
       expect(dose).toBeDefined();
       expect(dose.status).toBe('GIVEN');

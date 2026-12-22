@@ -14,8 +14,32 @@ import {
   DeviceThresholds,
   DEFAULT_THRESHOLDS,
 } from '@/lib/device-telemetry-engine';
-import { validateDeviceTelemetryKinetic, isStateActorPatient } from '@/lib/state-actor-security';
+import { validateDeviceTelemetryKinetic, isStateActorPatient, type DeviceTelemetryInput } from '@/lib/state-actor-security';
 import { withBusyRetry } from '@/lib/db-concurrency';
+
+export interface DeviceTelemetrySnapshot {
+  heartRate?: number | null;
+  pulseRate?: number | null;
+  spo2?: number | null;
+  systolicBp?: number | null;
+  diastolicBp?: number | null;
+  respiratoryRate?: number | null;
+  bodyTemperature?: number | null;
+  meanArterialPressure?: number | null;
+  news2Score?: number;
+  alertLevel?: string;
+  fio2?: number;
+  tidalVolume?: number;
+  peep?: number;
+  peakInspiratoryPressure?: number;
+  ventilatorMode?: string;
+  infusionDrug?: string;
+  infusionRate?: number;
+  infusionDose?: number;
+  infusionStatus?: string;
+  totalVolumeInfused?: number;
+  [key: string]: unknown;
+}
 
 export interface DeviceWithPatientInfo {
   id: number;
@@ -45,7 +69,7 @@ export interface DeviceWithPatientInfo {
     ward: string;
     bedNo: string;
   } | null;
-  latestTelemetry?: any | null;
+  latestTelemetry?: DeviceTelemetrySnapshot | null;
   activeAlertCount?: number;
 }
 
@@ -74,7 +98,10 @@ export async function getHospitalDevicesAction(): Promise<DeviceWithPatientInfo[
           JOIN patients p ON a.patient_id = p.id
           WHERE a.id = ?
         `)
-        .get(dev.currentAdmissionId) as any;
+        .get(dev.currentAdmissionId) as {
+          patientId: number; name: string; reg_no: string | null; gender: string;
+          age: number; admission_no: string; ward: string; bed_no: string;
+        } | undefined;
 
       if (admissionRow) {
         patientInfo = {
@@ -98,7 +125,7 @@ export async function getHospitalDevicesAction(): Promise<DeviceWithPatientInfo[
         ORDER BY recorded_at DESC
         LIMIT 1
       `)
-      .get(dev.deviceId) as any;
+      .get(dev.deviceId) as DeviceTelemetrySnapshot | undefined;
 
     // Get unacknowledged alerts count
     const alertCountRow = sqlite
@@ -305,7 +332,7 @@ export async function ingestDeviceTelemetryAction(payload: {
   rawPayload?: string;
 }) {
   // Enforce Zero-Trust Pre-Lookup Authentication (CWE-306 / CWE-209 Anti-Enumeration Hardened):
-  let user: any = null;
+  let user: Awaited<ReturnType<typeof getCurrentUser>> | null = null;
   try {
     user = await getCurrentUser();
   } catch {
@@ -347,7 +374,7 @@ export async function ingestDeviceTelemetryAction(payload: {
   // Kinetic Sabotage & Physiological Telemetry Validation (IEC 60601-1-8 / State Actor Defense)
   const previousTele = sqlite
     .prepare('SELECT heart_rate as heartRate, spo2, systolic_bp as systolicBp, diastolic_bp as diastolicBp FROM device_telemetry_records WHERE device_id = ? ORDER BY id DESC LIMIT 1')
-    .get(payload.deviceId) as any;
+    .get(payload.deviceId) as Partial<DeviceTelemetryInput> | undefined;
 
   let isStateActorBed = false;
   if (dev.currentAdmissionId) {
@@ -357,7 +384,7 @@ export async function ingestDeviceTelemetryAction(payload: {
     }
   }
 
-  const kineticCheck = validateDeviceTelemetryKinetic(payload, previousTele, isStateActorBed);
+  const kineticCheck = validateDeviceTelemetryKinetic(payload, previousTele ? { deviceId: payload.deviceId, ...previousTele } : null, isStateActorBed);
   if (kineticCheck.kineticThreatFlag) {
     await logAuditEvent({
       action: 'SECURITY_ALERT_TRIGGERED',
@@ -613,6 +640,7 @@ export async function getPatientLiveDeviceTelemetryAction(admissionId: number) {
  * for all active devices according to the requested clinical scenario.
  */
 export async function simulateTelemetryTickAction(_scenario?: string): Promise<never> {
+  void _scenario;
   throw new Error('TELEMETRY_SIMULATION_DISABLED: use signed device telemetry ingestion.');
 }
 
@@ -624,7 +652,7 @@ export async function seedDemoIcuDevicesAction() {
   // Find active admissions to auto-attach if available
   const activeAdmissions = sqlite
     .prepare("SELECT id, bed_no, ward FROM ipd_admissions WHERE status = 'ADMITTED' LIMIT 5")
-    .all() as any[];
+    .all() as Array<{ id: number; bed_no: string; ward: string }>;
 
   const getAdmissionForBed = (bed: string) => {
     return activeAdmissions.find((a) => a.bed_no.toLowerCase().includes(bed.toLowerCase()))?.id || null;

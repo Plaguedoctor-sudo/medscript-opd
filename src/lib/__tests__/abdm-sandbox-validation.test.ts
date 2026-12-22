@@ -102,22 +102,22 @@ describe('ABDM & PM-JAY Sandbox Compliance Validation', () => {
       expect(res.overallStatus).toBe('PASS');
       expect(res.complianceScorePercent).toBe(100);
       expect(bundle.type).toBe('document');
-      expect((bundle.entry[0].resource as any).resourceType).toBe('Composition');
+      expect((bundle.entry[0].resource as { resourceType: string }).resourceType).toBe('Composition');
 
-      const comp = bundle.entry[0].resource as any;
+      const comp = bundle.entry[0].resource as { type: { coding: Array<{ code: string }> }; status: string };
       expect(comp.type.coding[0].code).toBe('440545006'); // SNOMED Prescription record
       expect(comp.status).toBe('final');
 
-      const practitioner = bundle.entry.find((e) => (e.resource as any)?.resourceType === 'Practitioner');
+      const practitioner = bundle.entry.find((e) => (e.resource as { resourceType?: string })?.resourceType === 'Practitioner');
       expect(practitioner).toBeDefined();
 
-      const patient = bundle.entry.find((e) => (e.resource as any)?.resourceType === 'Patient');
+      const patient = bundle.entry.find((e) => (e.resource as { resourceType?: string })?.resourceType === 'Patient');
       expect(patient).toBeDefined();
 
-      const medReq = bundle.entry.find((e) => (e.resource as any)?.resourceType === 'MedicationRequest');
+      const medReq = bundle.entry.find((e) => (e.resource as { resourceType?: string })?.resourceType === 'MedicationRequest');
       expect(medReq).toBeDefined();
 
-      const condition = bundle.entry.find((e) => (e.resource as any)?.resourceType === 'Condition');
+      const condition = bundle.entry.find((e) => (e.resource as { resourceType?: string })?.resourceType === 'Condition');
       expect(condition).toBeDefined();
     });
 
@@ -131,7 +131,7 @@ describe('ABDM & PM-JAY Sandbox Compliance Validation', () => {
         entry: [
           {
             fullUrl: 'http://example.com/Patient/1',
-            resource: { resourceType: 'Patient' } as any,
+            resource: { resourceType: 'Patient' },
           },
         ],
       };

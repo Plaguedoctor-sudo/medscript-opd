@@ -40,7 +40,7 @@ export function isScheduleH1Drug(drugName: string): boolean {
 /**
  * Checks if a medication is a controlled substance (Schedule H1, Schedule X, or NDPS narcotic).
  */
-export function isControlledSubstance(drugName: string): boolean {
+export function isControlledSubstance(drugName: string | null | undefined): boolean {
   if (!drugName) return false;
   const clean = drugName.toLowerCase().trim();
   if (isScheduleH1Drug(clean)) return true;

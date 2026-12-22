@@ -610,7 +610,7 @@ export function IcuCentralMonitoringDashboard({ initialDevices, activeAdmissions
                       </div>
                       <div className="bg-white p-1.5 rounded-lg border border-indigo-100">
                         <div className="text-[10px] text-slate-500">PIP</div>
-                        <div className={`font-bold text-sm ${ventTele.peakInspiratoryPressure > 34 ? 'text-red-600 animate-pulse' : 'text-indigo-700'}`}>
+                        <div className={`font-bold text-sm ${(ventTele.peakInspiratoryPressure ?? 0) > 34 ? 'text-red-600 animate-pulse' : 'text-indigo-700'}`}>
                           {ventTele.peakInspiratoryPressure || 19.5} cmH2O
                         </div>
                       </div>
