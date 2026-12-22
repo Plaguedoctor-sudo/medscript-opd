@@ -9,9 +9,7 @@ abstract: >
   real-time drug-drug interaction surveillance, ICD-10 diagnostic coding,
   role-based clinical access control, and FHIR R4 health data interoperability.
 authors:
-  - family-names: "Plaguedoctor-sudo"
-    given-names: "Author"
-    name-particle: "Dr."
+  - name: "Plaguedoctor-sudo"
     email: "veidmne9@anonaddy.me"
     affiliation: "Authorized Clinic, Maharashtra, India"
 version: "1.1.1"

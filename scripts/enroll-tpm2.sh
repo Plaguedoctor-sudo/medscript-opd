@@ -70,14 +70,14 @@ fi
 mkdir -p "$MOUNT_POINT"
 if ! mountpoint -q "$MOUNT_POINT"; then
   mount "/dev/mapper/$VAULT_MAPPER" "$MOUNT_POINT"
-  chown -R user:user "$MOUNT_POINT"
+  chown -R medscript:medscript "$MOUNT_POINT"
 fi
 
 echo "[✓] MedScript encrypted vault is UNLOCKED and MOUNTED at $MOUNT_POINT."
 EOF
 
 chmod +x /home/medscript/medscript-opd/scripts/unlock-vault.sh
-chown -R user:user /home/medscript/medscript-opd/scripts
+chown -R medscript:medscript /home/medscript/medscript-opd/scripts
 
 echo ""
 echo "================================================================="

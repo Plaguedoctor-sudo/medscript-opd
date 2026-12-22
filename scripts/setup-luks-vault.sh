@@ -10,7 +10,7 @@ VAULT_IMAGE="/var/medscript-vault.img"
 VAULT_MAPPER="medscript_secure"
 MOUNT_POINT="/mnt/medscript-secure"
 APP_DIR="/home/medscript/medscript-opd"
-APP_USER="user"
+APP_USER="medscript"
 VAULT_SIZE="20G"
 
 echo "================================================================="
@@ -131,7 +131,7 @@ fi
 mkdir -p "$MOUNT_POINT"
 if ! mountpoint -q "$MOUNT_POINT"; then
   mount "/dev/mapper/$VAULT_MAPPER" "$MOUNT_POINT"
-  chown -R user:user "$MOUNT_POINT"
+  chown -R medscript:medscript "$MOUNT_POINT"
 fi
 
 echo "[✓] MedScript encrypted vault is UNLOCKED and MOUNTED at $MOUNT_POINT."

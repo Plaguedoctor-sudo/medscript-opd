@@ -3,7 +3,7 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 describe('hardcoded admin recovery removal', () => {
-  it('contains no special-case admin recovery lookup in login actions', () => {
+  it('contains no special-case hardcoded admin recovery lookup in login actions', () => {
     const loginDir = path.join(process.cwd(), 'src/app/login');
     const libDir = path.join(loginDir, '_lib');
     const files = [

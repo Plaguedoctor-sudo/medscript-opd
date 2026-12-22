@@ -6,7 +6,7 @@ const { execSync, spawnSync } = require('child_process');
 const https = require('https');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
-const HOME_DIR = process.env.HOME || '/home/user';
+const HOME_DIR = process.env.HOME || '/home/medscript';
 const DESKTOP_DIR = path.join(HOME_DIR, 'Desktop');
 const DATE_STR = new Date().toISOString().slice(0, 10).replace(/-/g, '');
 const TIMESTAMP_STR = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);

@@ -15,9 +15,7 @@
   "author": [
     {
       "@type": "Person",
-      "givenName": "Author",
-      "familyName": "Plaguedoctor-sudo",
-      "honorificPrefix": "Dr.",
+      "name": "Plaguedoctor-sudo",
       "jobTitle": "Physician & Software Author",
       "affiliation": {
         "@type": "Organization",
@@ -37,9 +35,7 @@
   "copyrightHolder": [
     {
       "@type": "Person",
-      "givenName": "Author",
-      "familyName": "Plaguedoctor-sudo",
-      "honorificPrefix": "Dr."
+      "name": "Plaguedoctor-sudo"
     }
   ],
   "copyrightYear": 2026,
