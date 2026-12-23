@@ -1,4 +1,4 @@
-import { describe, it, expect }  from 'vitest';
+import { describe, it, expect, beforeAll, afterAll }  from 'vitest';
 import {
   calculatePediatricGrowthMetrics,
   zScoreToPercentile,
@@ -141,6 +141,29 @@ describe('Clinical, Statutory & Hospital Operational Systems', () => {
   });
 
   describe('Hospital Wards & Visual Bed Occupancy Management', () => {
+    let fixtureWardId: number;
+    const fixtureBedIds: number[] = [];
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+    beforeAll(() => {
+      // Fresh CI databases start with an empty schema; create an isolated ICU fixture.
+      const ward = sqlite
+        .prepare('INSERT INTO hospital_wards (name, floor, type) VALUES (?, ?, ?)')
+        .run(`Test ICU ${stamp}`, 'Test Floor', 'ICU');
+      fixtureWardId = Number(ward.lastInsertRowid);
+      for (let i = 1; i <= 4; i++) {
+        const bed = sqlite
+          .prepare('INSERT INTO hospital_beds (ward_id, ward_name, bed_number, type, status) VALUES (?, ?, ?, ?, ?)')
+          .run(fixtureWardId, `Test ICU ${stamp}`, `T${stamp}-${i}`, 'ICU', 'VACANT');
+        fixtureBedIds.push(Number(bed.lastInsertRowid));
+      }
+    });
+
+    afterAll(() => {
+      sqlite.prepare('DELETE FROM hospital_beds WHERE ward_id = ?').run(fixtureWardId);
+      sqlite.prepare('DELETE FROM hospital_wards WHERE id = ?').run(fixtureWardId);
+    });
+
     it('retrieves seeded wards and calculated live occupancy', () => {
       const wards = getHospitalWards();
       expect(wards.length).toBeGreaterThanOrEqual(1);

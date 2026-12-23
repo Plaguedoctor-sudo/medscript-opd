@@ -421,8 +421,8 @@ describe('104-Phase Security & Connection Integrity Regression Suite', () => {
     const loginId = `nurse_pin_${Date.now()}`;
     const pinHash = hashPin('5151');
     const prevSettings = sqlite
-      .prepare('SELECT staff_pin_hash FROM clinic_settings WHERE id = 1')
-      .get() as { staff_pin_hash: string | null } | undefined;
+      .prepare('SELECT pin_hash, staff_pin_hash FROM clinic_settings WHERE id = 1')
+      .get() as { pin_hash: string | null; staff_pin_hash: string | null } | undefined;
 
     const insertedUser = sqlite
       .prepare(
@@ -431,7 +431,13 @@ describe('104-Phase Security & Connection Integrity Regression Suite', () => {
       )
       .run(loginId, 'Front Desk Pin User', hashPin('StrongPass!2026'), Date.now(), Date.now());
     const uid = Number(insertedUser.lastInsertRowid);
-    sqlite.prepare('UPDATE clinic_settings SET staff_pin_hash = ? WHERE id = 1').run(pinHash);
+    // Fresh CI databases may have no clinic_settings row; create one if needed
+    // and set a doctor PIN so the staff-binding check is reached.
+    const createdSettingsRow = !prevSettings;
+    if (createdSettingsRow) {
+      sqlite.prepare('INSERT OR IGNORE INTO clinic_settings (id, clinic_name) VALUES (1, ?)').run('Test Clinic');
+    }
+    sqlite.prepare('UPDATE clinic_settings SET pin_hash = ?, staff_pin_hash = ? WHERE id = 1').run(hashPin('9999'), pinHash);
 
     try {
       const mismatch = await loginWithPin('5151', '/', undefined, 'nonexistent_staff_id');
@@ -446,9 +452,13 @@ describe('104-Phase Security & Connection Integrity Regression Suite', () => {
       expect(parsed.role).toBe('receptionist');
     } finally {
       sqlite.prepare('DELETE FROM staff_users WHERE id = ?').run(uid);
-      sqlite
-        .prepare('UPDATE clinic_settings SET staff_pin_hash = ? WHERE id = 1')
-        .run(prevSettings?.staff_pin_hash ?? null);
+      if (createdSettingsRow) {
+        sqlite.prepare('DELETE FROM clinic_settings WHERE id = 1').run();
+      } else {
+        sqlite
+          .prepare('UPDATE clinic_settings SET pin_hash = ?, staff_pin_hash = ? WHERE id = 1')
+          .run(prevSettings?.pin_hash ?? null, prevSettings?.staff_pin_hash ?? null);
+      }
     }
   });
 
