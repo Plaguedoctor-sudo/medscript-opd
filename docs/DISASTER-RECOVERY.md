@@ -1,0 +1,64 @@
+# Disaster Recovery & Key/DB Consistency
+
+This document covers local appliance recovery. It is **not** a high-availability
+design: MedScript OPD is intentionally single-node and offline-first.
+
+## Recovery objectives (targets, not yet independently audited)
+
+| Metric | Target | Notes |
+|---|---|---|
+| RPO (Recovery Point Objective) | ≤ 24 hours | Requires encrypted daily backups stored off the clinic machine |
+| RTO (Recovery Time Objective) | ≤ 4 hours | Single workstation; includes key custody restore and boot checks |
+| Verification | Every restore must pass `doctor-key-audit.ts` + `boot-security-check.ts` + a seeded clinical read | A restore is not complete until a doctor can verify a real prescription seal |
+
+## Critical coupling: SQLite + external doctor signing keys
+
+Doctor private keys live **outside** SQLite (default `security/doctor-keys/doctor-<id>.key`,
+mode `0600`), while `doctor_signing_keys` in SQLite stores the registered public key and
+fingerprint. Clinical sealing fails closed with `DOCTOR_KEY_STORE_MISMATCH` if a key file
+and the database record come from different generations.
+
+**Rule:** always back up and restore `sqlite.db` and the doctor key directory **together**
+from the same verified snapshot. Never mix a restored DB with current key files, or vice versa.
+
+Pre-flight / post-restore audit:
+
+```bash
+npx tsx scripts/doctor-key-audit.ts
+```
+
+Exit code 1 means the key store is inconsistent — do **not** sign clinical records.
+Do not silently overwrite key files to clear a mismatch; restore the matching pair or
+deliberately rotate the doctor key using the documented workflow.
+
+## Backup procedure
+
+```bash
+npm run db:backup                 # creates encrypted backup in backups/
+npm run backups:encrypt           # verify encryption policy
+npm run backups:inventory         # list and check backup inventory
+sha256sum backups/<latest>        # record digest off-machine
+```
+
+Copy the encrypted archive **and** an encrypted copy of the doctor key directory to
+off-site storage (separate physical device or location). Keep at least 3 generations.
+
+## Bare-metal restore procedure
+
+1. Install Node 22.24.0 and run `npm ci` on the replacement machine.
+2. Restore `sqlite.db` and `security/doctor-keys/` from the **same** snapshot.
+3. Run `npx tsx scripts/doctor-key-audit.ts` — must report `AUDIT PASSED`.
+4. Run `npx tsx scripts/boot-security-check.ts` — fail-closed checks must pass.
+5. Start the service and open a known prescription; verify its ECDSA seal with
+   `npm run audit:verify`.
+6. Record the restore time, snapshot digest, and any discrepancies in your clinic log.
+
+## Isolated drill (non-destructive)
+
+```bash
+npx tsx scripts/backup-restore-drill.ts
+```
+
+This exercises backup + restore in an isolated staging path. It does **not** replace a
+periodic bare-metal restore test on separate hardware. Schedule a real drill quarterly
+and retain the signed drill report for audit.
