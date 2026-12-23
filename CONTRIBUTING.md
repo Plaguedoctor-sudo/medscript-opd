@@ -70,7 +70,7 @@ Before submitting a Pull Request, ensure that:
 
 ## Pull Request Process
 
-1. Fork the repository and create your branch from `master`:
+1. Fork the repository and create your branch from `main`:
    ```bash
    git checkout -b feature/your-feature-name
    ```
@@ -84,6 +84,17 @@ Before submitting a Pull Request, ensure that:
    ```
 4. Open a Pull Request against the `main` branch of `Plaguedoctor-sudo/medscript-opd`.
 5. Clearly describe what changed and link any relevant issues.
+6. Before requesting review, complete the security review checklist:
+   - [ ] No PHI, secrets, tokens, or private keys in code, fixtures, or commits
+   - [ ] New/updated server actions start with `requirePermission`/`requireRole`
+   - [ ] Clinical writes verify doctor role where required
+   - [ ] `PRAGMA secure_delete = ON` preserved for any new SQLite configuration
+   - [ ] No user-controlled `Host`/`X-Real-IP` trusted for loopback privileges
+   - [ ] Audit event logged for state mutations and security events
+   - [ ] `npm run typecheck`, `npm run lint`, `npm test`, `npm run audit:ci` pass
+   - [ ] Clinical/dosing logic changes are flagged for clinician review
+
+All files require code-owner review (`.github/CODEOWNERS`) and passing CI before merge.
 
 ---
 

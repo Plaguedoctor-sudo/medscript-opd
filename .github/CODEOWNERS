@@ -1,0 +1,8 @@
+# Default owner for all files. Add additional reviewers as the project grows.
+* @Plaguedoctor-sudo
+
+/security/ @Plaguedoctor-sudo
+/compliance/ @Plaguedoctor-sudo
+/.github/ @Plaguedoctor-sudo
+/src/db/ @Plaguedoctor-sudo
+/src/lib/auth* @Plaguedoctor-sudo
