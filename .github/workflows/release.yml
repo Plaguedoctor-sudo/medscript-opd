@@ -50,9 +50,15 @@ jobs:
           done
 
       - name: Attest SLSA build provenance for release artifacts
+        id: attest
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: 'dist/*'
+
+      - name: Attach provenance bundle to release assets
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          cp "${{ steps.attest.outputs.bundle-path }}" "dist/medscript-opd-v${VERSION}.intoto.jsonl"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
