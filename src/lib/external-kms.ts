@@ -44,12 +44,17 @@ export function readExternalKey(): string {
   const serial = findKmsDeviceSerial();
   if (serial) {
     validateDevicePath();
-    const value = execFileSync('adb', ['-s', serial, 'shell', 'cat', DEVICE_PATH], {
-      encoding: 'utf8',
-      timeout: 5000,
-    }).trim();
-    if (!isHexKey(value)) throw new Error('EXTERNAL_KMS_KEY_INVALID');
-    return value;
+    try {
+      const value = execFileSync('adb', ['-s', serial, 'shell', 'cat', DEVICE_PATH], {
+        encoding: 'utf8',
+        timeout: 5000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+      if (isHexKey(value)) return value;
+      console.warn('[KMS] Attached device key invalid; falling back to host-bound custody.');
+    } catch {
+      console.warn('[KMS] Attached device key unavailable; falling back to host-bound custody.');
+    }
   }
 
   const hostBoundKey = readHostBoundKey('session');

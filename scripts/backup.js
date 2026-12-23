@@ -74,12 +74,50 @@ async function performBackup() {
     fs.writeFileSync(targetBackupPath, Buffer.alloc(plaintext.length), { mode: 0o600 });
     fs.unlinkSync(targetBackupPath);
 
+    // Companion bundle: doctor signing keys + physically separated compartment DBs.
+    // These MUST be backed up from the same snapshot as sqlite.db, otherwise
+    // DOCTOR_KEY_STORE_MISMATCH breaks clinical sealing on restore.
+    const keyDir = process.env.MEDSCRIPT_DOCTOR_KEY_DIR
+      ? path.resolve(process.env.MEDSCRIPT_DOCTOR_KEY_DIR)
+      : path.join(projectRoot, 'security', 'doctor-keys');
+    const companionFiles = [];
+    for (const candidate of [
+      process.env.CCTV_DATABASE_PATH || path.join(projectRoot, 'cctv-surveillance.db'),
+      process.env.DEVICE_TELEMETRY_DB_PATH || process.env.EDGE_DATABASE_PATH || path.join(projectRoot, 'device-telemetry.db'),
+    ]) {
+      if (fs.existsSync(candidate)) {
+        companionFiles.push({ name: path.basename(candidate), data: fs.readFileSync(candidate).toString('base64') });
+      }
+    }
+    if (fs.existsSync(keyDir)) {
+      for (const file of fs.readdirSync(keyDir)) {
+        const full = path.join(keyDir, file);
+        if (fs.statSync(full).isFile()) {
+          companionFiles.push({ name: `doctor-keys/${file}`, data: fs.readFileSync(full).toString('base64') });
+        }
+      }
+    }
+    const companionPlain = Buffer.from(JSON.stringify({ createdAt: new Date().toISOString(), files: companionFiles }));
+    const compSalt = crypto.randomBytes(16);
+    const compIv = crypto.randomBytes(12);
+    const compKey = crypto.scryptSync(passphrase, compSalt, 32, { N: 16384, r: 8, p: 1, maxmem: 32 * 1024 * 1024 });
+    const compCipher = crypto.createCipheriv('aes-256-gcm', compKey, compIv);
+    const compCiphertext = Buffer.concat([compCipher.update(companionPlain), compCipher.final()]);
+    const companionPath = `${targetBackupPath}.companions.enc`;
+    fs.writeFileSync(companionPath, Buffer.concat([compSalt, compIv, compCipher.getAuthTag(), compCiphertext]), { mode: 0o600 });
+    const compDecrypt = crypto.createDecipheriv('aes-256-gcm', compKey, compIv);
+    compDecrypt.setAuthTag(fs.readFileSync(companionPath).subarray(28, 44));
+    if (!Buffer.concat([compDecrypt.update(fs.readFileSync(companionPath).subarray(44)), compDecrypt.final()]).equals(companionPlain)) {
+      throw new Error('Companion bundle encryption verification failed');
+    }
+
     const finalPath = encryptedPath;
     const stats = fs.statSync(finalPath);
     const sizeKb = (stats.size / 1024).toFixed(1);
     const durationMs = Date.now() - startTime;
 
     console.log(`✓ Encrypted backup created with secure permissions! (${sizeKb} KB in ${durationMs}ms)`);
+    console.log(`✓ Encrypted companion bundle (${companionFiles.length} key/compartment files): ${path.basename(companionPath)}`);
 
     // Prune old backups if count > MAX_BACKUPS
     const backupFiles = fs
@@ -96,7 +134,10 @@ async function performBackup() {
       console.log(`Rotating backups (keeping newest ${MAX_BACKUPS})...`);
       const filesToDelete = backupFiles.slice(MAX_BACKUPS);
       for (const item of filesToDelete) {
-        fs.unlinkSync(item.fullPath);
+        const companion = item.fullPath.replace(/\.db\.enc$/, '.db.companions.enc');
+        for (const target of [item.fullPath, companion]) {
+          if (fs.existsSync(target)) fs.unlinkSync(target);
+        }
         console.log(`- Pruned older backup: ${item.name}`);
       }
     }
