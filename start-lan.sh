@@ -19,7 +19,7 @@ if command -v hostname &> /dev/null; then
 fi
 
 if [ ! -d "node_modules" ]; then
-    npm install
+    npm ci
 fi
 
 if [ ! -d ".next" ]; then
