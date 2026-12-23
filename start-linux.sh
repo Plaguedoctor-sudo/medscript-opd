@@ -26,7 +26,7 @@ fi
 # 2. Check dependencies
 if [ ! -d "node_modules" ]; then
     echo "[INFO] Installing dependencies (first-time run)..."
-    npm install
+    npm ci
 fi
 
 # 3. Initialize empty database schema if missing (never auto-seed demo patients in clinic mode)

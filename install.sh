@@ -61,9 +61,9 @@ echo ""
 # 2. Install dependencies reproducibly
 echo "📦 [1/6] Installing clinic dependencies..."
 if [ -f "$DIR/package-lock.json" ] && [ ! -d "$DIR/node_modules" ]; then
-    npm ci 2>/dev/null || npm install
+    npm ci
 elif [ ! -d "$DIR/node_modules" ]; then
-    npm install
+    npm ci
 else
     echo "✓ Dependencies already installed."
 fi

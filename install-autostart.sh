@@ -38,7 +38,7 @@ SERVICE_PATH="$NODE_DIR:$NPM_DIR:$PATH:/usr/local/bin:/usr/bin:/bin"
 if [ ! -d "$DIR/node_modules" ]; then
     echo "📦 [1/6] Installing clinic dependencies..."
     cd "$DIR"
-    npm install
+    npm ci
 fi
 
 # 4. Ensure SSL certificates exist

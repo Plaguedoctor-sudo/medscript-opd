@@ -60,7 +60,7 @@ jobs:
 
       - name: Set up Snyk CLI
         if: steps.check_token.outputs.has_token == 'true'
-        uses: snyk/actions/setup@v0.5.0
+        uses: snyk/actions/setup@de2dda699bf7276d103ed6a72a5bc5a1871ad658 # v0.5.0
 
       - name: Snyk Code (SAST) Test
         if: steps.check_token.outputs.has_token == 'true'
