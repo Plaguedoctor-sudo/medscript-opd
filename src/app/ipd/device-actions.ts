@@ -7,6 +7,8 @@ import { revalidatePath } from 'next/cache';
 import { requirePermission, getCurrentUser, canDo, safeCompare }  from '@/lib/auth';
 import { getDeviceIngestSecret } from '@/lib/key-domains';
 import { logAuditEvent } from '@/lib/audit';
+import { verifyDeviceSignature } from '@/lib/device-auth';
+import { checkPinRateLimit, recordFailedPinAttempt } from '@/lib/rate-limiter';
 import {
   calculateNews2Score,
   evaluateClinicalAlerts,
@@ -309,6 +311,8 @@ export async function updateDeviceThresholdsAction(deviceId: string, thresholds:
 export async function ingestDeviceTelemetryAction(payload: {
   deviceId: string;
   deviceSecret?: string;
+  deviceSignature?: string;
+  signedRawBody?: string;
   heartRate?: number;
   pulseRate?: number;
   spo2?: number;
@@ -369,6 +373,26 @@ export async function ingestDeviceTelemetryAction(payload: {
 
   if (!dev) {
     throw new Error(`Device ${payload.deviceId} is not registered in the system.`);
+  }
+
+  const telemetryRate = checkPinRateLimit(`telemetry:${payload.deviceId}`);
+  if (!telemetryRate.allowed) {
+    throw new Error(`Rate limit exceeded for device ${payload.deviceId}. Retry in ${telemetryRate.retryAfterSeconds ?? 60}s.`);
+  }
+
+  if (!hasSessionAuth) {
+    const signedBody = payload.signedRawBody ?? JSON.stringify({ deviceId: payload.deviceId });
+    const sig = (payload.deviceSignature || '').trim();
+    if (!verifyDeviceSignature(payload.deviceId, signedBody, sig, candidateSecret || undefined)) {
+      recordFailedPinAttempt(`telemetry:${payload.deviceId}`);
+      await logAuditEvent({
+        action: 'SECURITY_ALERT_TRIGGERED',
+        actorRole: 'ANONYMOUS',
+        details: `Direct RPC telemetry rejected without valid HMAC device signature for ${payload.deviceId}`,
+        status: 'FAILURE',
+      });
+      throw new Error('Unauthorized: signed device identity required.');
+    }
   }
 
   // Kinetic Sabotage & Physiological Telemetry Validation (IEC 60601-1-8 / State Actor Defense)

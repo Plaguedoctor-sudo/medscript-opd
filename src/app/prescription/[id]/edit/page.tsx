@@ -10,6 +10,7 @@ import { MedScriptSymbol } from "@/components/MedScriptSymbol";
 import { Patient, Prescription, SafeClinicSettings } from "@/types";
 import { requireRole } from "@/lib/auth";
 import { decryptPhi } from "@/lib/crypto-storage";
+import { decryptPatientFields } from "@/lib/patient-phi";
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -29,6 +30,8 @@ export default async function EditPrescriptionPage({ params }: { params: Promise
 
   const decryptedPrescription = {
     ...prescription,
+    chiefComplaints: decryptPhi(prescription.chiefComplaints),
+    clinicalHistory: decryptPhi(prescription.clinicalHistory),
     diagnosis: decryptPhi(prescription.diagnosis),
     medications: decryptPhi(prescription.medications),
     advice: decryptPhi(prescription.advice),
@@ -39,12 +42,7 @@ export default async function EditPrescriptionPage({ params }: { params: Promise
     where: eq(patients.id, prescription.patientId),
   });
 
-  const decryptedPatient = {
-    ...patient,
-    phone: decryptPhi(patient?.phone),
-    abhaId: decryptPhi(patient?.abhaId),
-    abhaAddress: decryptPhi(patient?.abhaAddress),
-  };
+  const decryptedPatient = patient ? decryptPatientFields(patient) : {};
 
   const rawSettings = await db.query.clinicSettings.findFirst();
   const safeSettings: SafeClinicSettings | undefined = rawSettings

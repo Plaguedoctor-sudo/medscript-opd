@@ -28,7 +28,7 @@ const result = spawnSync(process.execPath, [playwrightCli, 'test', ...process.ar
   stdio: 'inherit',
   env: {
     ...process.env,
-    PATH: fs.existsSync(runtimeBin) ? `${runtimeBin}:${process.env.PATH || ''}` : process.env.PATH,
+    PATH: major < 20 && fs.existsSync(runtimeBin) ? `${runtimeBin}:${process.env.PATH || ''}` : process.env.PATH,
     XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || '/tmp',
     XDG_CACHE_HOME: process.env.XDG_CACHE_HOME || '/tmp',
   },

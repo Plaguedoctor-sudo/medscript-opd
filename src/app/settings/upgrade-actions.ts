@@ -40,7 +40,10 @@ export async function checkComponentUpdatesAction(): Promise<UpgradeCheckResult>
   return result;
 }
 
-export async function upgradeSingleComponentAction(componentId: string): Promise<UpgradeExecutionResult> {
+export async function upgradeSingleComponentAction(
+  componentId: string,
+  signature?: string
+): Promise<UpgradeExecutionResult> {
   const role = await requirePermission('settings:clinic', '/settings');
   if (!isDoctor(role)) {
     throw new Error('Unauthorized: Only a verified Doctor / Administrator can upgrade system components.');
@@ -48,13 +51,15 @@ export async function upgradeSingleComponentAction(componentId: string): Promise
 
   const user = await getCurrentUser();
   const performedBy = user?.name || (role === 'admin_doctor' ? 'Chief Medical Officer' : 'Doctor');
-  const result = await upgradeSingleComponent(componentId, performedBy);
+  const result = await upgradeSingleComponent(componentId, performedBy, signature);
 
   revalidatePath('/settings');
   return result;
 }
 
-export async function upgradeAllComponentsAction(): Promise<UpgradeExecutionResult> {
+export async function upgradeAllComponentsAction(
+  signatures?: Record<string, string>
+): Promise<UpgradeExecutionResult> {
   const role = await requirePermission('settings:clinic', '/settings');
   if (!isDoctor(role)) {
     throw new Error('Unauthorized: Only a verified Doctor / Administrator can upgrade system components.');
@@ -62,7 +67,7 @@ export async function upgradeAllComponentsAction(): Promise<UpgradeExecutionResu
 
   const user = await getCurrentUser();
   const performedBy = user?.name || (role === 'admin_doctor' ? 'Chief Medical Officer' : 'Doctor');
-  const result = await upgradeAllComponents(performedBy);
+  const result = await upgradeAllComponents(performedBy, signatures);
 
   revalidatePath('/settings');
   return result;

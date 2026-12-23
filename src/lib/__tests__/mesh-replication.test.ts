@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { compareVectorClocks, mergeVectorClocks, incrementVectorClock, computeDeltaChecksum, mergeAllergies, verifyMeshToken, signMeshPayload, verifyMeshSignature, recordLocalDelta, applyInboundDeltas, getPendingOutboxDeltas, acknowledgeOutboxDeltas }  from '@/lib/mesh-replication';
+import { decryptPatientFields } from '@/lib/patient-phi';
 import { sqlite } from '@/db';
 import { MeshDelta } from '@/types';
 
@@ -210,9 +211,12 @@ describe('Multi-Branch Clinic Mesh Replication Subsystem', () => {
       expect(result.conflictCount).toBe(0);
       expect(result.updatedVectorClock.branch_remote_camp).toBe(1);
 
-      // Verify patient was inserted in SQLite
-      const patient = sqlite.prepare('SELECT name, allergies FROM patients WHERE id = 991').get() as { name: string; allergies: string };
-      expect(patient).toBeDefined();
+      // Verify patient was inserted encrypted at rest and decrypts cleanly
+      const rawPatient = sqlite.prepare('SELECT name, allergies FROM patients WHERE id = 991').get() as { name: string; allergies: string };
+      expect(rawPatient).toBeDefined();
+      expect(rawPatient.name.startsWith('enc:v4:')).toBe(true);
+      expect(rawPatient.allergies.startsWith('enc:v4:')).toBe(true);
+      const patient = decryptPatientFields(rawPatient);
       expect(patient.name).toBe('Suresh Raina');
       expect(patient.allergies).toBe('Ciprofloxacin');
 

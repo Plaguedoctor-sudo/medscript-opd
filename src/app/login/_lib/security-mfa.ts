@@ -517,18 +517,33 @@ export async function disableMfaImpl(pin: string): Promise<{ success: boolean; m
   };
 }
 
+const CLIENT_LOGGABLE_ACTIONS: ReadonlySet<AuditAction> = new Set([
+  'PRESCRIPTION_VIEWED',
+  'PRESCRIPTION_PRINTED',
+  'PRESCRIPTION_PDF_DOWNLOADED',
+  'PRESCRIPTION_DISPATCHED_WHATSAPP',
+  'PRESCRIPTION_DISPATCHED_SMS',
+  'PATIENT_VIEWED',
+  'LAB_REPORT_PRINTED',
+  'LAB_REPORT_DISPATCHED',
+  'LETTERHEAD_PRINTED',
+]);
+
 /**
- * Lightweight action to record clinical viewing, printing, and exporting events for compliance
+ * Lightweight action to record authenticated clinical viewing, printing, and dispatch events.
  */
 export async function logClinicalAuditImpl(
   action: AuditAction,
   details: string,
   status: AuditStatus = 'SUCCESS'
 ): Promise<void> {
-  const role = await getCurrentUserRole();
-  if (!role) {
-    return; // Silently discard unauthenticated requests to prevent audit log flooding
+  if (!(await isAuthenticated())) {
+    return;
   }
+  if (!CLIENT_LOGGABLE_ACTIONS.has(action)) {
+    return;
+  }
+  const role = await getCurrentUserRole();
   const actorRole = role.toUpperCase();
   await logAuditEvent({
     action,
@@ -550,8 +565,9 @@ export async function runDatabaseDiagnosticsImpl(): Promise<{
   pageCount: number;
   totalSizeBytes: number;
 }> {
+  const authed = await isAuthenticated();
   const role = await getCurrentUserRole();
-  if (!isDoctor(role)) {
+  if (!authed || !isDoctor(role)) {
     return {
       healthy: false,
       integrityResult: 'Unauthorized: Doctor credentials required',

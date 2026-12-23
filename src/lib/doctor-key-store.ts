@@ -10,11 +10,16 @@ const APPLIANCE_KEY_DIR = '/sdcard/MedScriptKeys/doctor-keys';
 
 export function doctorKeyDirectory(): string {
   const configured = process.env.MEDSCRIPT_DOCTOR_KEY_DIR?.trim();
-  const directory = configured
-    ? path.resolve(configured)
-    : process.env.NODE_ENV === 'test'
-      ? path.resolve(process.cwd(), '.staging', 'doctor-keys')
-      : APPLIANCE_KEY_DIR;
+  let directory: string;
+  if (configured) {
+    directory = path.resolve(configured);
+  } else if (process.env.NODE_ENV === 'test') {
+    directory = path.resolve(process.cwd(), '.staging', 'doctor-keys');
+  } else if (fs.existsSync('/sdcard/MedScriptKeys')) {
+    directory = APPLIANCE_KEY_DIR;
+  } else {
+    directory = path.resolve(process.cwd(), 'security', 'doctor-keys');
+  }
   if (/[;&|`$<>]/.test(directory)) throw new Error('DOCTOR_KEY_DIR_INVALID');
   return directory;
 }

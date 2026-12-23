@@ -4,6 +4,7 @@ import { db } from '@/db';
 import { prescriptions, patients } from '@/db/schema';
 import { eq, desc } from 'drizzle-orm';
 import { prescriptionToFhirBundle, FhirBundle, FhirMedicationRequest } from '@/lib/fhir/fhir-converter';
+import { decryptPatientFields } from '@/lib/patient-phi';
 import { logAuditEvent } from '@/lib/audit';
 
 import { getClientIp, checkFhirQueryRateLimit, recordFhirQueryAttempt } from '@/lib/rate-limiter';
@@ -125,7 +126,7 @@ export async function GET(request: Request) {
       if (patient) {
         const bundle = prescriptionToFhirBundle({
           prescription: rx,
-          patient,
+          patient: decryptPatientFields(patient),
         });
 
         for (const entry of bundle.entry) {

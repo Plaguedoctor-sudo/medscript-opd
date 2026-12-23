@@ -10,9 +10,12 @@ const dbPath = path.join(tmpDir, 'sqlite.db');
 const telemetryPath = path.join(tmpDir, 'telemetry.db');
 const cctvPath = path.join(tmpDir, 'cctv.db');
 
-const nodeBin = fs.existsSync(path.join(process.cwd(), 'runtime', 'node', 'bin', 'node'))
-  ? path.join(process.cwd(), 'runtime', 'node', 'bin', 'node')
-  : process.execPath;
+const majorNodeVersion = Number(process.versions.node.split('.')[0] || 0);
+const bundledNode = path.join(process.cwd(), 'runtime', 'node', 'bin', 'node');
+const nodeBin =
+  majorNodeVersion < 20 && fs.existsSync(bundledNode)
+    ? bundledNode
+    : process.execPath;
 
 const env = {
   ...process.env,

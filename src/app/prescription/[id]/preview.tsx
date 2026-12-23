@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
-import { PDFViewer, PDFDownloadLink } from '@react-pdf/renderer';
+import { PDFViewer } from '@react-pdf/renderer';
 import QRCode from 'qrcode';
 import { PrescriptionPDF } from '@/components/PrescriptionPDF';
 import { Button } from '@/components/ui/button';
@@ -434,32 +434,16 @@ export default function PrescriptionPreview({
             </Button>
 
             {/* PDF Download */}
-            {isClient && (
-              <PDFDownloadLink
-                document={
-                  <PrescriptionPDF
-                    prescription={prescription}
-                    patient={patient}
-                    settings={settings}
-                    attendingDoctor={attendingDoctor}
-                    pageSize={pageSize}
-                    preprintedPad={preprintedPad}
-                    topMarginPt={topMarginPt}
-                    copyLabel={copyLabel}
-                    qrCodeDataUrl={qrCodeDataUrl}
-                  />
-                }
-                fileName={fileName}
-                onClick={handleDownloadPdfAudit}
-              >
-                {({ loading }) => (
-                  <Button variant="outline" size="sm" disabled={loading} className="h-8 gap-1.5 text-indigo-700 border-indigo-200 bg-indigo-50/60 hover:bg-indigo-100 cursor-pointer">
-                    <Download className="w-4 h-4" />
-                    {loading ? 'Preparing...' : 'PDF'}
-                  </Button>
-                )}
-              </PDFDownloadLink>
-            )}
+            <a
+              href={`/api/prescription/${prescription.id}/pdf?pageSize=${pageSize}&preprintedPad=${preprintedPad ? '1' : '0'}&topMarginPt=${topMarginPt}&copyLabel=${encodeURIComponent(copyLabel)}`}
+              download={fileName}
+              onClick={handleDownloadPdfAudit}
+            >
+              <Button variant="outline" size="sm" className="h-8 gap-1.5 text-indigo-700 border-indigo-200 bg-indigo-50/60 hover:bg-indigo-100 cursor-pointer">
+                <Download className="w-4 h-4" />
+                PDF
+              </Button>
+            </a>
           </div>
         </div>
 

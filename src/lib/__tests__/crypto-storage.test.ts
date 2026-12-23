@@ -1,15 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
-import crypto from 'crypto';
-import { getSessionSecret } from '@/lib/auth';
+import { createSessionToken } from '@/lib/auth';
 
 vi.mock('next/headers', () => ({
   cookies: vi.fn(async () => ({
     get: vi.fn((name: string) => {
       if (name === 'medscript_session') {
-        const ts = Date.now().toString();
-        const role = 'doctor';
-        const sig = crypto.createHmac('sha256', getSessionSecret()).update(`session:${ts}:${role}`).digest('hex');
-        return { value: `${ts}.${role}.${sig}` };
+        return { value: createSessionToken('doctor', 0, '127.0.0.1') };
       }
       return undefined;
     }),
@@ -146,15 +142,15 @@ describe('Cryptographic Storage & PHI Protection', () => {
       .prepare('SELECT phone, abha_id FROM patients WHERE id = ?')
       .get(regRes.patient!.id) as { phone: string; abha_id: string };
 
-    expect(patRow.phone).toMatch(/^enc:v2:/);
+    expect(patRow.phone).toMatch(/^enc:v4:/);
     expect(patRow.phone).not.toContain('9876543210');
-    expect(patRow.abha_id).toMatch(/^enc:v2:/);
+    expect(patRow.abha_id).toMatch(/^enc:v4:/);
     expect(patRow.abha_id).not.toContain('1234-5678');
 
     expect(decryptPhi(patRow.phone)).toBe('+91 9876543210');
     expect(decryptPhi(patRow.abha_id)).toBe('14-1234-5678-9012');
 
-    // 2. Test importPatientsFromCsvAction encrypts imported phone and abhaId
+    // 2. Test importPatientsFromCsvAction encrypts imported name, phone and abhaId
     const csvData = [
       'Name,Age,Gender,Phone,Allergies,Blood Group,ABHA ID',
       'CSV Encrypted Subject,38,Female,+91 9123456789,Penicillin,B+,14-9999-8888-7777',
@@ -165,12 +161,14 @@ describe('Cryptographic Storage & PHI Protection', () => {
     expect(csvRes.importedCount).toBe(1);
 
     const csvPatRow = sqlite
-      .prepare('SELECT phone, abha_id FROM patients WHERE name = ? ORDER BY id DESC LIMIT 1')
-      .get('CSV Encrypted Subject') as { phone: string; abha_id: string };
+      .prepare('SELECT name, phone, abha_id FROM patients ORDER BY id DESC LIMIT 1')
+      .get() as { name: string; phone: string; abha_id: string };
 
-    expect(csvPatRow.phone).toMatch(/^enc:v2:/);
+    expect(csvPatRow.name).toMatch(/^enc:v4:/);
+    expect(decryptPhi(csvPatRow.name)).toBe('CSV Encrypted Subject');
+    expect(csvPatRow.phone).toMatch(/^enc:v4:/);
     expect(csvPatRow.phone).not.toContain('9123456789');
-    expect(csvPatRow.abha_id).toMatch(/^enc:v2:/);
+    expect(csvPatRow.abha_id).toMatch(/^enc:v4:/);
     expect(csvPatRow.abha_id).not.toContain('9999-8888');
 
     expect(decryptPhi(csvPatRow.phone)).toBe('+91 9123456789');

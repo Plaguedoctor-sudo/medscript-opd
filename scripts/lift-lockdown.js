@@ -44,13 +44,15 @@ try {
     console.log('• Trigger Reason:         ', currentSettings.lockdown_reason);
   }
 
-  // 2. Lift Lockdown in clinic_settings
+  // 2. Lift Lockdown, Deception, and Citadel flags in clinic_settings
   db.prepare(`
     UPDATE clinic_settings 
     SET lockdown_active = 0, 
         lockdown_reason = NULL, 
         lockdown_triggered_at = NULL, 
-        deception_mode_active = 0 
+        deception_mode_active = 0,
+        citadel_active = 0,
+        citadel_reason = NULL
     WHERE id = 1
   `).run();
 

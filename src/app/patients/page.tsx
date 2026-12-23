@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { patients, prescriptions } from "@/db/schema";
-import { desc, like, or, count } from "drizzle-orm";
+import { desc, count } from "drizzle-orm";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -17,7 +17,7 @@ import { SecurityAlertBell } from "@/components/SecurityAlertBell";
 import { MedScriptSymbol } from "@/components/MedScriptSymbol";
 import { EditPatientModal } from "@/app/patient/[id]/EditPatientModal";
 import { PatientsImportButton } from "@/components/PatientsImportButton";
-import { decryptPhi } from "@/lib/crypto-storage";
+import { decryptPatientFields, matchesPatientQuery } from "@/lib/patient-phi";
 
 export const dynamic = 'force-dynamic';
 
@@ -30,36 +30,17 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
   ]);
   const query = (await searchParams)?.q;
   const clean = query ? query.trim() : "";
-  let hyphenated = clean;
-  if (/^\d{9,}$/.test(clean)) {
-    hyphenated = `${clean.slice(0, 8)}-${clean.slice(8)}`;
-  }
-  const digitsOnly = clean.replace(/\D/g, "");
 
-  // Fetch patients, optionally filtered by search
-  const patientList = await db
+  // Fetch patients, decrypt PHI fields, and filter in-memory so encrypted columns remain searchable
+  const rawPatientList = await db
     .select()
     .from(patients)
-    .where(
-      clean
-        ? or(
-            like(patients.name, `%${clean}%`),
-            like(patients.phone, `%${clean}%`),
-            digitsOnly.length >= 3 ? like(patients.phone, `%${digitsOnly}%`) : undefined,
-            like(patients.abhaId, `%${clean}%`),
-            like(patients.regNo, `%${clean}%`),
-            like(patients.regNo, `%${hyphenated}%`)
-          )
-        : undefined
-    )
     .orderBy(desc(patients.createdAt));
 
-  const decryptedPatients = patientList.map(p => ({
-    ...p,
-    phone: decryptPhi(p.phone),
-    abhaId: decryptPhi(p.abhaId),
-    abhaAddress: decryptPhi(p.abhaAddress),
-  }));
+  const allDecrypted = rawPatientList.map((p) => decryptPatientFields(p));
+  const decryptedPatients = clean
+    ? allDecrypted.filter((p) => matchesPatientQuery(p, clean))
+    : allDecrypted;
 
   // Get prescription counts per patient
   const prescriptionCounts = await db

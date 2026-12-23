@@ -9,7 +9,8 @@ Steps 1–96 and 99 are implemented with automated verification. Step 100 requir
 - External key custody, signed key-custody record, ECDSA-only clinical seals with doctor identity binding, WORM audit mirror, RFC 6962 Merkle root and signed anchor, signed audit exports, insert-only audit triggers with tamper alerts.
 - Lockdown/Citadel mutation freezes, inbound body/WAF inspection, SSRF policy, nonce-based CSP, HSTS on all hosts, gateway secret persistence, honeypot quarantine wiring.
 - Backup encryption by default, retention, shredding verification, off-site artifact staging, decoy isolation and MFA-gated arming.
-- Live ward map, signed device telemetry, ABDM production gate, approved fee master, signed upgrades, placeholder scanning.
+- Live ward map, signed device telemetry, ABDM production gate, approved fee master, signed upgrades (including batch upgrade verification), placeholder scanning.
+- Gateway & LAN mirroring connection integrity: `server.js`/`proxy.ts` mTLS & IP HMAC verification, WebSocket upgrade gating, `clinicFetch` Clinic Root CA trust, staged `applyReplicationSnapshot` live framing + replay window, per-device SQLite telemetry secrets, `enc:v4:` PHI encryption + decrypted search/FHIR parity, PIN `staff_users.id` binding, and Root CA SHA-256 display/pinning.
 
 ### Externally blocked or requiring an authority (honest status)
 - **88 Validated FIPS module:** no FIPS 140-3 validated module certificate in this environment (`npm run fips:verify-module` fails closed until one is supplied).

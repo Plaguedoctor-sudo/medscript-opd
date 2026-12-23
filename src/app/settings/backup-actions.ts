@@ -4,6 +4,8 @@ import { isAuthenticated, getCurrentUserRole, isDoctor, requireStepUpAuth } from
 import { sqlite } from '@/db';
 import { logAuditEvent, computeAuditTrailIntegrityHash } from '@/lib/audit';
 import { restoreBackupToDatabase } from '@/lib/backup-restore';
+import { encryptBufferAesGcm } from '@/lib/crypto-storage';
+import { shredFile } from '@/lib/backup-inventory';
 import { readExternalKey } from '@/lib/external-kms';
 import { getBackupArchiveKey } from '@/lib/key-domains';
 import fs from 'fs';
@@ -45,11 +47,17 @@ export async function createManualBackupSnapshot(mfaCode?: string): Promise<{ su
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     const timestamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
-    const targetPath = path.join(backupsDir, `medscript-backup-${timestamp}.db`);
+    const tempPlainPath = path.join(backupsDir, `medscript-temp-${timestamp}-${Date.now()}.db`);
+    const targetName = `medscript-backup-${timestamp}.enc.db`;
+    const targetPath = path.join(backupsDir, targetName);
 
-    await sqlite.backup(targetPath);
+    await sqlite.backup(tempPlainPath);
+    const plainBytes = fs.readFileSync(tempPlainPath);
+    shredFile(tempPlainPath);
 
-    // Enforce POSIX 0600 (owner read-write only)
+    const encryptedBytes = encryptBufferAesGcm(plainBytes, getBackupArchiveKey());
+    fs.writeFileSync(targetPath, encryptedBytes, { mode: 0o600 });
+
     try {
       fs.chmodSync(targetPath, 0o600);
     } catch {
@@ -58,7 +66,7 @@ export async function createManualBackupSnapshot(mfaCode?: string): Promise<{ su
 
     await logAuditEvent({
       action: 'BACKUP_SNAPSHOT_CREATED',
-      details: `Created snapshot: medscript-backup-${timestamp}.db`,
+      details: `Created encrypted snapshot: ${targetName}`,
       status: 'SUCCESS',
     });
 
@@ -66,7 +74,7 @@ export async function createManualBackupSnapshot(mfaCode?: string): Promise<{ su
 
     return {
       success: true,
-      message: `Snapshot created: medscript-backup-${timestamp}.db`,
+      message: `Encrypted snapshot created: ${targetName}`,
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Unknown backup error';
@@ -239,20 +247,20 @@ export async function restoreLocalDatabaseSnapshotAction(
       // Ignore if cannot truncate
     }
 
-    // 3. Collect candidate backup decryption keys if snapshot is encrypted
+    // 3. Collect candidate backup decryption keys (domain-separated key first)
     const candidatePassphrases: string[] = [];
     if (process.env.MEDSCRIPT_BACKUP_KEY?.trim()) {
       candidatePassphrases.push(process.env.MEDSCRIPT_BACKUP_KEY.trim());
     }
     try {
-      candidatePassphrases.push(readExternalKey());
-    } catch {
-      // External KMS may be unavailable when restoring app-domain or plaintext backups
-    }
-    try {
       candidatePassphrases.push(getBackupArchiveKey());
     } catch {
       // Ignore if domain key unavailable
+    }
+    try {
+      candidatePassphrases.push(readExternalKey());
+    } catch {
+      // Legacy pre-domain-separation fallback
     }
 
     // 4. Decrypt (if encrypted), verify PRAGMA integrity_check + FK check, and atomically restore

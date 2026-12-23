@@ -14,10 +14,10 @@ export NODE_ENV="production"
 APP_DIR="/app/lib/medscript-opd"
 cd "$APP_DIR"
 
-# Seed initial database if first-time run
+# Initialize clean clinic database schema on first-time run (without demo patients)
 if [ ! -f "$DATABASE_PATH" ]; then
-  echo "[Flatpak] Initializing first-time clinic database at $DATABASE_PATH..."
-  npm run db:seed
+  echo "[Flatpak] Initializing clean clinic database at $DATABASE_PATH..."
+  npx --no-install tsx -e "import('./src/db/index.js').then(() => process.exit(0))"
   chmod -f 600 "$DATABASE_PATH" 2>/dev/null || true
 fi
 
@@ -28,9 +28,9 @@ fi
   if command -v flatpak-spawn &>/dev/null; then
     flatpak-spawn --host xdg-open "https://localhost:$PORT" 2>/dev/null || xdg-open "https://localhost:$PORT" 2>/dev/null || true
   elif command -v google-chrome &>/dev/null; then
-    google-chrome --app="https://localhost:$PORT" --ignore-certificate-errors &>/dev/null || true
+    google-chrome --app="https://localhost:$PORT" &>/dev/null || true
   elif command -v chromium &>/dev/null; then
-    chromium --app="https://localhost:$PORT" --ignore-certificate-errors &>/dev/null || true
+    chromium --app="https://localhost:$PORT" &>/dev/null || true
   elif command -v xdg-open &>/dev/null; then
     xdg-open "https://localhost:$PORT" &>/dev/null || true
   fi

@@ -10,7 +10,6 @@ import { desc } from 'drizzle-orm';
 import { getClientIp } from './rate-limiter';
 import { getAuditIntegrityKey } from './key-domains';
 import { appendWormEvent } from './audit-worm';
-import { readExternalKey } from './external-kms';
 
 export type AuditAction =
   | 'AUTH_LOGIN_SUCCESS'
@@ -223,7 +222,7 @@ export async function logAuditEvent({
           status,
           ipAddress: ip,
         },
-        readExternalKey()
+        getAuditIntegrityKey()
       );
     } catch (err) {
       console.error('Failed to append WORM audit mirror:', err);

@@ -16,7 +16,7 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
-import { Patient, IpdVitals } from "@/types";
+import { Patient, IpdVitals, HospitalWard, HospitalBed } from "@/types";
 import { searchPatients, getPatientById } from "@/app/prescription/new/actions";
 import { createIpdAdmission } from "./actions";
 import { STANDARD_WARDS } from "@/lib/ipd-constants";
@@ -33,6 +33,8 @@ import {
 interface AdmitPatientModalProps {
   initialPatient?: Patient | null;
   initialPatientId?: number | null;
+  wards?: HospitalWard[];
+  beds?: HospitalBed[];
   triggerButton?: React.ReactElement;
   onSuccess?: (admissionId: number) => void;
 }
@@ -40,12 +42,19 @@ interface AdmitPatientModalProps {
 export function AdmitPatientModal({
   initialPatient,
   initialPatientId,
+  wards = [],
+  beds = [],
   triggerButton,
   onSuccess,
 }: AdmitPatientModalProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const availableWards =
+    wards.length > 0
+      ? wards.map((w) => ({ name: w.name, type: w.type }))
+      : STANDARD_WARDS.map((w) => ({ name: w.name, type: w.type }));
 
   // Patient Selection
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(initialPatient || null);
@@ -54,9 +63,13 @@ export function AdmitPatientModal({
   const [isSearching, setIsSearching] = useState(false);
 
   // Admission Info
-  const [ward, setWard] = useState<string>("General Male Ward");
-  const [bedNo, setBedNo] = useState("Bed-01");
-  const [roomType, setRoomType] = useState("General");
+  const defaultWard = availableWards[0];
+  const firstVacantBed = beds.find(
+    (b) => b.wardName === defaultWard?.name && b.status === "VACANT"
+  );
+  const [ward, setWard] = useState<string>(defaultWard?.name || "General Male Ward");
+  const [bedNo, setBedNo] = useState(firstVacantBed?.bedNumber || "Bed-01");
+  const [roomType, setRoomType] = useState<string>(defaultWard?.type || "General");
   const [attendingDoctor, setAttendingDoctor] = useState("");
   const [admittingDiagnosis, setAdmittingDiagnosis] = useState("");
   const [chiefComplaints, setChiefComplaints] = useState("");
@@ -102,10 +115,15 @@ export function AdmitPatientModal({
 
   const handleWardChange = (wardName: string) => {
     setWard(wardName);
-    const found = STANDARD_WARDS.find((w) => w.name === wardName);
+    const found = availableWards.find((w) => w.name === wardName);
     if (found) {
       setRoomType(found.type);
-      setBedNo(`${found.type === "ICU" ? "ICU" : "Bed"}-01`);
+      const vacantInWard = beds.find(
+        (b) => b.wardName === wardName && b.status === "VACANT"
+      );
+      setBedNo(
+        vacantInWard?.bedNumber || `${found.type === "ICU" ? "ICU" : "Bed"}-01`
+      );
     }
   };
 
@@ -287,7 +305,7 @@ export function AdmitPatientModal({
                   className="w-full h-9 px-2.5 border border-slate-300 rounded-md bg-white text-slate-900 text-xs focus:ring-2 focus:ring-purple-500"
                   required
                 >
-                  {STANDARD_WARDS.map((w) => (
+                  {availableWards.map((w) => (
                     <option key={w.name} value={w.name}>
                       {w.name} ({w.type})
                     </option>
@@ -298,12 +316,22 @@ export function AdmitPatientModal({
               <div className="space-y-1">
                 <Label className="text-xs">Bed / Room No. *</Label>
                 <Input
+                  list="available-ward-beds"
                   value={bedNo}
                   onChange={(e) => setBedNo(e.target.value)}
-                  placeholder="e.g. Bed-03, ICU-2"
+                  placeholder="e.g. Bed-01, ICU-02"
                   className="h-9 text-xs"
                   required
                 />
+                <datalist id="available-ward-beds">
+                  {beds
+                    .filter((b) => b.wardName === ward && b.status !== 'OCCUPIED')
+                    .map((b) => (
+                      <option key={b.id} value={b.bedNumber}>
+                        {b.bedNumber} ({b.status})
+                      </option>
+                    ))}
+                </datalist>
               </div>
 
               <div className="space-y-1">

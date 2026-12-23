@@ -20,6 +20,25 @@ async function processBackupDownload({
 }) {
   const role = await getCurrentUserRole();
 
+  // Strict Zero-Trust Rule: An explicit verified session token belonging to admin_doctor is MANDATORY
+  // before inspecting lockdown/deception state or generating any archive.
+  const clientIp = await getClientIp();
+  const cookieStore = await cookies();
+  const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const parsed = parseSessionToken(sessionCookie, clientIp);
+
+  if (!parsed.valid || parsed.role !== 'admin_doctor') {
+    await logAuditEvent({
+      action: 'SECURITY_ALERT_TRIGGERED',
+      actorRole: role ? role.toUpperCase() : 'ANONYMOUS',
+      details: 'Unauthorized raw database download attempt blocked: valid Admin Doctor cryptographic session required',
+      status: 'FAILURE',
+    });
+    return new NextResponse('Forbidden: Only the Chief Medical Officer (Admin Doctor) with an active verified session has authority to export raw clinical database archives.', {
+      status: 403,
+    });
+  }
+
   // Check if system is in breach containment or active deception mode
   let isLockdown = false;
   let isDeception = false;
@@ -63,24 +82,6 @@ async function processBackupDownload({
         'X-Security-Sentinel': 'ACTIVE-DECEPTION-ENGAGED',
         'X-Encryption-Standard': isEncrypted ? 'AES-256-GCM-SCRYPT' : 'none',
       },
-    });
-  }
-
-  // Strict Zero-Trust Rule: An explicit verified session token belonging to admin_doctor is MANDATORY.
-  const clientIp = await getClientIp();
-  const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  const parsed = parseSessionToken(sessionCookie, clientIp);
-
-  if (!parsed.valid || parsed.role !== 'admin_doctor') {
-    await logAuditEvent({
-      action: 'SECURITY_ALERT_TRIGGERED',
-      actorRole: role ? role.toUpperCase() : 'ANONYMOUS',
-      details: 'Unauthorized raw database download attempt blocked: valid Admin Doctor cryptographic session required',
-      status: 'FAILURE',
-    });
-    return new NextResponse('Forbidden: Only the Chief Medical Officer (Admin Doctor) with an active verified session has authority to export raw clinical database archives.', {
-      status: 403,
     });
   }
 
@@ -167,27 +168,23 @@ async function processBackupDownload({
  */
 export async function GET(request?: Request) {
   let isEncrypted = false;
-  let customPassphrase: string | null = null;
 
   if (request) {
     try {
       const url = new URL(request.url);
       isEncrypted = url.searchParams.get('encrypted') === 'true' || url.searchParams.get('encrypted') === '1';
-      const rawPassphrase = url.searchParams.get('passphrase')?.trim();
-      if (rawPassphrase) {
-        // Log deprecation warning; for security, prefer POST body
-        customPassphrase = rawPassphrase;
+      if (url.searchParams.has('passphrase')) {
+        return new NextResponse(
+          'Bad Request: Supplying passphrases via GET query parameter is prohibited (CWE-598). Use POST body instead.',
+          { status: 400 }
+        );
       }
     } catch {
       // Ignore URL parsing errors
     }
   }
 
-  const response = await processBackupDownload({ isEncrypted, customPassphrase });
-  if (customPassphrase) {
-    response.headers.set('X-Security-Warning', 'Supplying passphrases via GET query parameter is deprecated (CWE-598). Use POST body instead.');
-  }
-  return response;
+  return processBackupDownload({ isEncrypted });
 }
 
 /**

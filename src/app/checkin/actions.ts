@@ -1,11 +1,13 @@
 'use server';
 
+import crypto from 'crypto';
 import { db, sqlite } from '@/db';
 import { patients }  from '@/db/schema';
 import { eq }  from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { logAuditEvent } from '@/lib/audit';
-import { decryptPhi, encryptPhiV2 } from '@/lib/crypto-storage';
+import { decryptPhi, encryptPhiV4 } from '@/lib/crypto-storage';
+import { getSessionSecret, isAuthenticated, safeCompare } from '@/lib/auth';
 import { maskPhoneNumber } from '@/lib/phi-sanitizer';
 import {
   getClientIp,
@@ -17,6 +19,7 @@ import {
 
 export interface SelfCheckinInput {
   patientId?: number;
+  checkinToken?: string;
   name?: string;
   age?: number;
   gender?: string;
@@ -24,6 +27,30 @@ export interface SelfCheckinInput {
   bloodGroup?: string;
   allergies?: string;
   chiefComplaint?: string;
+}
+
+function signKioskCheckinToken(patientId: number, cleanPhone: string): string {
+  const ts = String(Date.now());
+  const sig = crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(`kiosk-checkin:${patientId}:${cleanPhone}:${ts}`)
+    .digest('hex');
+  return `${patientId}.${ts}.${sig}`;
+}
+
+function verifyKioskCheckinToken(token: string, cleanPhone: string): number | null {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [idStr, tsStr, sig] = parts;
+  const patientId = Number(idStr);
+  const ts = Number(tsStr);
+  if (!Number.isSafeInteger(patientId) || patientId <= 0 || !Number.isFinite(ts)) return null;
+  if (Date.now() - ts > 15 * 60 * 1000 || Date.now() < ts) return null;
+  const expected = crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(`kiosk-checkin:${patientId}:${cleanPhone}:${tsStr}`)
+    .digest('hex');
+  return safeCompare(sig, expected) ? patientId : null;
 }
 
 export interface SelfCheckinResult {
@@ -76,11 +103,15 @@ interface CheckinPatientRow {
   bloodGroup?: string | null;
 }
 
-export async function lookupReturningPatientAction(rawPhone: string): Promise<{
+export async function lookupReturningPatientAction(
+  rawPhone: string,
+  verificationHint?: string
+): Promise<{
   found: boolean;
   error?: string;
   patient?: {
     id: number;
+    checkinToken: string;
     name: string;
     age: number | null;
     gender: string | null;
@@ -103,6 +134,22 @@ export async function lookupReturningPatientAction(rawPhone: string): Promise<{
   const clean = rawPhone.replace(/\D/g, '');
   if (clean.length < 10) return { found: false };
 
+  // Second-factor confirmation (name prefix >= 2 chars or RegNo suffix >= 3 chars) prevents
+  // anonymous single-phone demographic probing unless called from an authenticated session.
+  let authed = false;
+  try {
+    authed = await isAuthenticated();
+  } catch {
+    authed = false;
+  }
+  const cleanHint = (verificationHint || '').trim().toLowerCase();
+  if (!authed && cleanHint.length < 2) {
+    return {
+      found: false,
+      error: 'Please enter the first 2+ letters of your name or Reg No suffix to verify your lookup.',
+    };
+  }
+
   const last10 = clean.slice(-10);
 
   try {
@@ -124,7 +171,7 @@ export async function lookupReturningPatientAction(rawPhone: string): Promise<{
           FROM patients
           WHERE phone LIKE 'enc:%'
           ORDER BY id DESC
-          LIMIT 100
+          LIMIT 250
         `)
         .all() as CheckinPatientRow[];
 
@@ -142,15 +189,27 @@ export async function lookupReturningPatientAction(rawPhone: string): Promise<{
     }
 
     if (row) {
-      // Redact sensitive demographics (age, gender, clinical details) and mask phone/regNo (CWE-200 / CWE-359)
+      const decryptedName = row.name ? decryptPhi(row.name) : '';
+      if (!authed) {
+        const nameLower = decryptedName.trim().toLowerCase();
+        const regLower = (row.regNo || '').trim().toLowerCase();
+        const matchesName = nameLower.startsWith(cleanHint);
+        const matchesReg = cleanHint.length >= 3 && regLower.endsWith(cleanHint);
+        if (!matchesName && !matchesReg) {
+          return { found: false };
+        }
+      }
+
+      // Redact sensitive demographics and omit raw internal ID; issue short-lived HMAC checkinToken.
       const maskedPhone = row.phone ? maskPhoneNumber(row.phone.startsWith('enc:') ? decryptPhi(row.phone) : row.phone) : null;
       const maskedRegNo = row.regNo ? row.regNo.replace(/^(PAT-)?(\w{1,3})(\w+)(\w{2})$/, '$1$2***$4') : null;
 
       return {
         found: true,
         patient: {
-          id: row.id,
-          name: maskPatientName(row.name),
+          id: 0,
+          checkinToken: signKioskCheckinToken(row.id, last10),
+          name: maskPatientName(decryptedName),
           age: null, // Redacted for public waiting-room kiosk
           gender: null, // Redacted for public waiting-room kiosk
           phone: maskedPhone,
@@ -192,7 +251,9 @@ export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfChe
     const clinicName = settings?.clinicName || 'Clinic OPD';
     const doctorName = settings?.doctorName || 'Dr. On Duty';
 
-    let patientId = data.patientId;
+    let patientId = data.checkinToken
+      ? verifyKioskCheckinToken(data.checkinToken, cleanPhone) ?? undefined
+      : data.patientId;
     let patientName = data.name?.trim() || '';
     let regNo = '';
 
@@ -200,7 +261,7 @@ export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfChe
       // Returning patient
       const pat = await db.query.patients.findFirst({ where: eq(patients.id, patientId) });
       if (pat) {
-        // Enforce phone matching to prevent IDOR demographic harvesting (CWE-284 / CWE-359)
+        // Enforce non-empty phone matching to prevent IDOR demographic harvesting (CWE-284 / CWE-359)
         let patPhone = pat.phone || '';
         if (patPhone.startsWith('enc:')) {
           try {
@@ -208,10 +269,10 @@ export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfChe
           } catch {}
         }
         const patClean = patPhone.replace(/\D/g, '').slice(-10);
-        if (patClean && patClean !== cleanPhone) {
+        if (!patClean || patClean !== cleanPhone) {
           return { success: false, error: 'Verification failed: Provided mobile number does not match registered patient record.' };
         }
-        patientName = pat.name;
+        patientName = decryptPhi(pat.name);
         regNo = pat.regNo || `PAT-${pat.id}`;
       } else {
         patientId = undefined;
@@ -237,13 +298,13 @@ export async function selfCheckinAction(data: SelfCheckinInput): Promise<SelfChe
       const [insertedPat] = await db
         .insert(patients)
         .values({
-          name: patientName.slice(0, 100),
+          name: encryptPhiV4(patientName.slice(0, 100)),
           age,
           gender,
-          phone: encryptPhiV2(cleanPhone),
+          phone: encryptPhiV4(cleanPhone),
           regNo,
-          allergies: data.allergies?.trim().slice(0, 200) || null,
-          bloodGroup: data.bloodGroup?.trim().slice(0, 10) || null,
+          allergies: data.allergies?.trim() ? encryptPhiV4(data.allergies.trim().slice(0, 200)) : null,
+          bloodGroup: data.bloodGroup?.trim() ? encryptPhiV4(data.bloodGroup.trim().slice(0, 10)) : null,
           createdAt: new Date(),
         })
         .returning({ id: patients.id });

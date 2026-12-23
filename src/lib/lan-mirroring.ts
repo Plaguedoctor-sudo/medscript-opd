@@ -1,9 +1,13 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import Database from 'better-sqlite3';
 import { sqlite } from '@/db';
 import { logAuditEvent } from '@/lib/audit';
 import { safeCompare } from '@/lib/auth';
+import { clinicFetch } from '@/lib/clinic-tls';
+
+const SQLITE_MAGIC = Buffer.from('SQLite format 3\0');
 
 export type LanMirrorRole = 'PRIMARY_MASTER' | 'STANDBY_REPLICA' | 'STANDALONE';
 export type LanClusterHealth = 'HEALTHY' | 'SYNCING' | 'LAGGING' | 'PEER_UNREACHABLE' | 'DEGRADED' | 'STANDALONE';
@@ -257,6 +261,40 @@ export async function saveLanMirrorConfig(
   });
 }
 
+export interface ReplayWindowState {
+  lastSeq: number;
+  floor: number;
+  seen: number[];
+}
+
+export function loadReplayWindow(windowPath: string): ReplayWindowState {
+  try {
+    if (fs.existsSync(windowPath)) {
+      const parsed = JSON.parse(fs.readFileSync(windowPath, 'utf8'));
+      if (Array.isArray(parsed)) {
+        const cleaned = parsed.filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
+        const maxVal = cleaned.length > 0 ? Math.max(...cleaned) : 0;
+        return { lastSeq: maxVal, floor: 0, seen: cleaned.slice(-500) };
+      }
+      if (parsed && typeof parsed === 'object') {
+        return {
+          lastSeq: Number(parsed.lastSeq) || 0,
+          floor: Number(parsed.floor) || 0,
+          seen: Array.isArray(parsed.seen) ? parsed.seen.slice(-500) : [],
+        };
+      }
+    }
+  } catch {}
+  return { lastSeq: 0, floor: 0, seen: [] };
+}
+
+export function saveReplayWindow(windowPath: string, state: ReplayWindowState): void {
+  try {
+    fs.mkdirSync(path.dirname(windowPath), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(windowPath, JSON.stringify(state), { mode: 0o600 });
+  } catch {}
+}
+
 /**
  * Creates a signed snapshot package of the SQLite database for LAN peer replication.
  */
@@ -272,35 +310,22 @@ export async function createReplicationPackage(clusterSecret: string, seqNum?: n
     fs.mkdirSync(tempDir, { recursive: true, mode: 0o700 });
   }
 
-  // Initialize replay tracking window if not already stored
   const replayWindowPath = path.join(process.cwd(), '.secure-channel', 'replay_window.json');
-  let replayWindow: number[] = [0]; // Track last 100 sequence numbers
-  try {
-    if (fs.existsSync(replayWindowPath)) {
-      const stored = JSON.parse(fs.readFileSync(replayWindowPath, 'utf8'));
-      replayWindow = stored.slice(-100); // Keep last 100 seq nums
-    }
-  } catch {
-    // Start fresh
-  }
+  const state = loadReplayWindow(replayWindowPath);
 
-  // Skip sequence number if it's already in the window (replay prevention)
-  let effectiveSeq = seqNum !== undefined ? seqNum : Date.now() % 65536;
-  if (replayWindow.includes(effectiveSeq)) {
-    // Generate a new sequence number to avoid replay
-    effectiveSeq = (effectiveSeq + 1) % 65536;
+  let effectiveSeq = seqNum !== undefined ? seqNum : state.lastSeq + 1;
+  if (effectiveSeq <= state.lastSeq || state.seen.includes(effectiveSeq)) {
+    effectiveSeq = state.lastSeq + 1;
   }
-  replayWindow.push(effectiveSeq);
-  // Keep only last 100 entries
-  if (replayWindow.length > 100) {
-    replayWindow = replayWindow.slice(-100);
+  state.lastSeq = effectiveSeq;
+  state.seen.push(effectiveSeq);
+  if (state.seen.length > 500) {
+    const evicted = state.seen.shift();
+    if (typeof evicted === 'number' && evicted > state.floor) {
+      state.floor = evicted;
+    }
   }
-  // Persist updated replay window
-  try {
-    fs.writeFileSync(replayWindowPath, JSON.stringify(replayWindow), { mode: 0o600 });
-  } catch {
-    // Ignore persistence errors
-  }
+  saveReplayWindow(replayWindowPath, state);
 
   const tempFile = path.join(tempDir, `snap-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.db`);
 
@@ -367,17 +392,22 @@ export async function applyReplicationSnapshot(
 
   const newHash = crypto.createHash('sha256').update(snapshotBuffer).digest('hex');
 
-  // If testing against an isolated target database path
-  // Strip 4-byte sequence number prefix prepended by createReplicationPackage
+  // Always strip the 4-byte sequence number prefix prepended by createReplicationPackage.
   const dbBuffer = snapshotBuffer.length > 4 ? snapshotBuffer.subarray(4) : snapshotBuffer;
+  if (dbBuffer.length < SQLITE_MAGIC.length || !dbBuffer.subarray(0, SQLITE_MAGIC.length).equals(SQLITE_MAGIC)) {
+    throw new Error('INVALID_SQLITE_SNAPSHOT: Snapshot payload is missing SQLite header after framing decode');
+  }
+
   if (customDbPath) {
-    fs.writeFileSync(customDbPath, dbBuffer);
-    const Database = require('better-sqlite3');
-    const tempDb = new Database(customDbPath);
-    const check = tempDb.pragma('integrity_check') as Array<{ integrity_check: string }>;
-    tempDb.close();
-    if (!check || !check[0] || check[0].integrity_check !== 'ok') {
-      throw new Error(`Integrity check failed: ${check?.[0]?.integrity_check || 'Corrupted'}`);
+    fs.writeFileSync(customDbPath, dbBuffer, { mode: 0o600 });
+    const tempDb = new Database(customDbPath, { readonly: true, fileMustExist: true });
+    try {
+      const check = tempDb.pragma('integrity_check') as Array<{ integrity_check: string }>;
+      if (!check || !check[0] || check[0].integrity_check !== 'ok') {
+        throw new Error(`Integrity check failed: ${check?.[0]?.integrity_check || 'Corrupted'}`);
+      }
+    } finally {
+      tempDb.close();
     }
     return { success: true, hash: newHash };
   }
@@ -396,15 +426,32 @@ export async function applyReplicationSnapshot(
     console.warn('Failed to take pre-sync safety snapshot, proceeding with caution:', backupErr);
   }
 
+  const stagedPath = path.join(
+    path.dirname(dbPath),
+    `${path.basename(dbPath)}.sync-stage-${process.pid}-${Date.now()}.db`
+  );
+
   try {
-    // 3. Truncate WAL and write replicated bytes
+    // 3. Stage and verify integrity BEFORE touching live database
+    fs.writeFileSync(stagedPath, dbBuffer, { mode: 0o600 });
+    const stagedDb = new Database(stagedPath, { readonly: true, fileMustExist: true });
+    try {
+      const check = stagedDb.pragma('integrity_check') as Array<{ integrity_check: string }>;
+      if (!check || !check[0] || check[0].integrity_check !== 'ok') {
+        throw new Error(`Staged integrity check failed: ${check?.[0]?.integrity_check || 'Corrupted'}`);
+      }
+    } finally {
+      stagedDb.close();
+    }
+
+    // 4. Truncate WAL and atomically replace dbPath with verified staged snapshot
     try {
       sqlite.pragma('wal_checkpoint(TRUNCATE)');
     } catch {
       // Best-effort WAL truncation
     }
 
-    fs.writeFileSync(dbPath, snapshotBuffer);
+    fs.renameSync(stagedPath, dbPath);
 
     // Remove obsolete WAL/SHM files
     try {
@@ -421,11 +468,10 @@ export async function applyReplicationSnapshot(
       // Ignore
     }
 
-    // 4. Verify SQLite block integrity on the newly applied database
+    // 5. Verify SQLite block integrity on the newly applied database
     const check = sqlite.pragma('integrity_check') as Array<{ integrity_check: string }>;
     if (!check || !check[0] || check[0].integrity_check !== 'ok') {
       const integrityErr = check?.[0]?.integrity_check || 'Database integrity corrupted';
-      // Rollback to preSyncFile
       if (fs.existsSync(preSyncFile)) {
         fs.copyFileSync(preSyncFile, dbPath);
       }
@@ -510,12 +556,13 @@ export async function checkPeerHeartbeat(
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 4000);
 
-    const res = await fetch(`${cleanUrl}/api/lan-mirror/heartbeat`, {
+    const res = await clinicFetch(`${cleanUrl}/api/lan-mirror/heartbeat`, {
       method: 'GET',
       headers: {
         [HA_TOKEN_HEADER]: clusterSecret,
         Accept: 'application/json',
       },
+      timeoutMs: 4000,
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
@@ -530,7 +577,12 @@ export async function checkPeerHeartbeat(
       };
     }
 
-    const data = await res.json();
+    const data = await res.json<{
+      role?: LanMirrorRole;
+      nodeName?: string;
+      dbHash?: string;
+      uptime?: number;
+    }>();
     return {
       reachable: true,
       latencyMs,
@@ -572,11 +624,12 @@ export async function syncFromPeer(
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s max for snapshot transfer
 
-    const res = await fetch(`${cleanUrl}/api/lan-mirror/sync`, {
+    const res = await clinicFetch(`${cleanUrl}/api/lan-mirror/sync`, {
       method: 'GET',
       headers: {
         [HA_TOKEN_HEADER]: clusterSecret,
       },
+      timeoutMs: 15000,
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
@@ -716,39 +769,33 @@ export async function getLanMirrorFullStatus(): Promise<LanMirrorStatus> {
 }
 
 /** mTLS authentication check for incoming requests.
- * Returns { authenticated, clientFingerprint, useMtls, certPem } if the request has
- * mTLS established (x-tls-established header), or falls back to PSK token verification.
- * Extracts the client certificate fingerprint from the TLS handshake for granular
- * trust decisions and revocation checks against the device identity store.
+ * Accepts ONLY:
+ * 1) Gateway-verified mTLS client certificates whose HMAC signature matches `INTERNAL_GATEWAY_SECRET`, OR
+ * 2) Constant-time PSK cluster secret via `x-medscript-ha-token`.
+ * Never trusts spoofable raw `x-tls-established` headers.
  */
 export function checkMtlsAuthentication(
   request: Request,
   expectedSecret?: string | null
 ): { authenticated: boolean; clientFingerprint: string | null; useMtls: boolean; certPem: string | null } {
-  const tlsEstablished = request.headers.get('x-tls-established') === 'true';
   const incomingToken = request.headers.get('x-medscript-ha-token');
+  const tlsVerified = request.headers.get('x-medscript-tls-verified') === 'true';
+  const verifiedIp = request.headers.get('x-medscript-verified-ip') || '';
+  const tlsFp = request.headers.get('x-medscript-client-cert-fp') || '';
+  const tlsSig = request.headers.get('x-medscript-tls-sig') || '';
+  const gatewaySecret = process.env.INTERNAL_GATEWAY_SECRET || '';
 
-  if (tlsEstablished) {
-    // mTLS is in effect; extract client certificate fingerprint from TLS socket
-    // The server TLS layer validates the client cert automatically.
-    // Try to get the peer certificate from the request's TLS context.
-    try {
-      // Access TLS properties via the socket context (set by TLS middleware)
-      // Pattern matched by existing commented code in route handlers
-      const peerCertPem = (request as unknown as { tls?: { peerCertPem?: string } })?.tls?.peerCertPem;
-      if (peerCertPem) {
-        const fingerprint = crypto.createHash('sha256').update(peerCertPem.trim()).digest('hex');
-        return { authenticated: true, clientFingerprint: fingerprint, useMtls: true, certPem: peerCertPem };
-      }
-      // If no peerCertPem, still consider mTLS established but return null fingerprint
-      return { authenticated: true, clientFingerprint: null, useMtls: true, certPem: null };
-    } catch {
-      // Fingerprint extraction error - connection still authenticated
-      return { authenticated: true, clientFingerprint: null, useMtls: true, certPem: null };
+  if (tlsVerified && verifiedIp && tlsFp && tlsSig && gatewaySecret) {
+    const expectedTlsSig = crypto
+      .createHmac('sha256', gatewaySecret)
+      .update(`mtls:${verifiedIp}:${tlsFp}`)
+      .digest('hex');
+    if (safeCompare(tlsSig, expectedTlsSig)) {
+      return { authenticated: true, clientFingerprint: tlsFp, useMtls: true, certPem: null };
     }
   }
 
-  // Fallback: PSK token authentication (backward compatible)
+  // Fallback: PSK token authentication
   if (incomingToken && expectedSecret && verifyClusterToken(incomingToken, expectedSecret)) {
     return { authenticated: true, clientFingerprint: incomingToken, useMtls: false, certPem: null };
   }

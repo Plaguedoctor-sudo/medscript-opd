@@ -7,6 +7,7 @@ import { SafeClinicSettings, Patient, Prescription } from "@/types";
 import { requirePermission } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { decryptPhi } from "@/lib/crypto-storage";
+import { decryptPatientFields } from "@/lib/patient-phi";
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -31,6 +32,8 @@ export default async function PrescriptionPage({
 
   const decryptedPrescription = {
     ...prescription,
+    chiefComplaints: decryptPhi(prescription.chiefComplaints),
+    clinicalHistory: decryptPhi(prescription.clinicalHistory),
     diagnosis: decryptPhi(prescription.diagnosis),
     medications: decryptPhi(prescription.medications),
     advice: decryptPhi(prescription.advice),
@@ -43,18 +46,13 @@ export default async function PrescriptionPage({
 
   if (!patient) notFound();
 
-  const decryptedPatient = {
-    ...patient,
-    phone: decryptPhi(patient.phone),
-    abhaId: decryptPhi(patient.abhaId),
-    abhaAddress: decryptPhi(patient.abhaAddress),
-  };
+  const decryptedPatient = decryptPatientFields(patient);
 
-  // Log clinical audit event for record viewing
+  // Log clinical audit event for record viewing (no plaintext patient name)
   await logAuditEvent({
     action: 'PRESCRIPTION_VIEWED',
     actorRole: role.toUpperCase(),
-    details: `Prescription #${prescriptionId} viewed for patient ${patient.name} (Patient ID: ${patient.id})`,
+    details: `Prescription #${prescriptionId} viewed (patientId=${patient.id})`,
     status: 'SUCCESS',
   });
 

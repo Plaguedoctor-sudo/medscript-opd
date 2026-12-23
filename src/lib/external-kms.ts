@@ -5,7 +5,7 @@ import { readHostBoundKey } from './host-bound-keys';
 const DEVICE_PATH = process.env.MEDSCRIPT_KMS_DEVICE_PATH || '/sdcard/MedScriptKeys/master.key';
 
 function isHexKey(value: string): boolean {
-  return /^[0-9a-fA-F]{16,}$/.test(value);
+  return /^[0-9a-fA-F]{64,}$/.test(value);
 }
 
 function validateDevicePath(): void {
@@ -62,8 +62,20 @@ export function writeExternalKey(key: string): void {
   validateDevicePath();
   const serial = resolveKmsDeviceSerial();
   const directory = DEVICE_PATH.slice(0, DEVICE_PATH.lastIndexOf('/'));
-  const command = `mkdir -p ${directory} && printf '%s' ${key} > ${DEVICE_PATH} && chmod 600 ${DEVICE_PATH}`;
-  execFileSync('adb', ['-s', serial, 'shell', command], { encoding: 'utf8', timeout: 5000 });
+  execFileSync('adb', ['-s', serial, 'shell', 'mkdir', '-p', directory], {
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  execFileSync('adb', ['-s', serial, 'shell', 'tee', DEVICE_PATH], {
+    input: key,
+    encoding: 'utf8',
+    timeout: 5000,
+    stdio: ['pipe', 'ignore', 'pipe'],
+  });
+  execFileSync('adb', ['-s', serial, 'shell', 'chmod', '600', DEVICE_PATH], {
+    encoding: 'utf8',
+    timeout: 5000,
+  });
   const verified = execFileSync('adb', ['-s', serial, 'shell', 'cat', DEVICE_PATH], {
     encoding: 'utf8',
     timeout: 5000,

@@ -7,7 +7,7 @@ const PHI_KEY_PATH = process.env.MEDSCRIPT_PHI_KEY_DEVICE_PATH || '/sdcard/MedSc
 export const BASELINE_PHI_KEY_VERSION = 'v1';
 
 function isHexKey(value: string): boolean {
-  return /^[0-9a-fA-F]{16,}$/.test(value);
+  return /^[0-9a-fA-F]{64,}$/.test(value);
 }
 
 function validateVersion(version: string): void {
@@ -99,8 +99,20 @@ export function writePhiKey(key: string): void {
   validatePath();
   const serial = resolveDevice();
   const directory = PHI_KEY_PATH.slice(0, PHI_KEY_PATH.lastIndexOf('/'));
-  const command = `mkdir -p ${directory} && printf '%s' ${key} > ${PHI_KEY_PATH} && chmod 600 ${PHI_KEY_PATH}`;
-  execFileSync('adb', ['-s', serial, 'shell', command], { encoding: 'utf8', timeout: 5000 });
+  execFileSync('adb', ['-s', serial, 'shell', 'mkdir', '-p', directory], {
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  execFileSync('adb', ['-s', serial, 'shell', 'tee', PHI_KEY_PATH], {
+    input: key,
+    encoding: 'utf8',
+    timeout: 5000,
+    stdio: ['pipe', 'ignore', 'pipe'],
+  });
+  execFileSync('adb', ['-s', serial, 'shell', 'chmod', '600', PHI_KEY_PATH], {
+    encoding: 'utf8',
+    timeout: 5000,
+  });
   const value = execFileSync('adb', ['-s', serial, 'shell', 'cat', PHI_KEY_PATH], {
     encoding: 'utf8',
     timeout: 5000,

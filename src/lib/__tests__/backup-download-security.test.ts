@@ -35,7 +35,7 @@ describe('SEC-08: Eliminate Query-String Passphrase Exposure in Database Backup 
     expect(res.status).toBe(403);
 
     // Nurse session token
-    mockSessionToken = createSessionToken('nurse', 0);
+    mockSessionToken = createSessionToken('nurse', 0, '127.0.0.1');
     const postReq = new Request('http://localhost:3000/api/backup/download', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -45,18 +45,18 @@ describe('SEC-08: Eliminate Query-String Passphrase Exposure in Database Backup 
     expect(postRes.status).toBe(403);
   });
 
-  it('emits deprecation warning header when custom passphrase is sent via GET query string (CWE-598)', async () => {
-    mockSessionToken = createSessionToken('admin_doctor', 0);
+  it('rejects GET requests carrying custom passphrase in query string (CWE-598)', async () => {
+    mockSessionToken = createSessionToken('admin_doctor', 0, '127.0.0.1');
     const req = new Request('http://localhost:3000/api/backup/download?encrypted=true&passphrase=DeprecatedQueryKey123');
     const res = await GET(req);
 
-    expect(res.status).toBe(200);
-    expect(res.headers.get('X-Security-Warning')).toContain('Supplying passphrases via GET query parameter is deprecated (CWE-598)');
-    expect(res.headers.get('Content-Disposition')).toContain('medscript-backup-');
+    expect(res.status).toBe(400);
+    const body = await res.text();
+    expect(body).toContain('prohibited (CWE-598)');
   });
 
   it('securely handles custom passphrase via POST body and does not log passphrase in audit log', async () => {
-    mockSessionToken = createSessionToken('admin_doctor', 0);
+    mockSessionToken = createSessionToken('admin_doctor', 0, '127.0.0.1');
     const secretPassphrase = 'UltraSecurePostVaultPassphrase2026!';
 
     const req = new Request('http://localhost:3000/api/backup/download', {
@@ -86,8 +86,8 @@ describe('SEC-08: Eliminate Query-String Passphrase Exposure in Database Backup 
     expect(auditRow?.details).not.toContain(secretPassphrase);
   });
 
-  it('serves synthetic decoy honeypot archive when lockdown or deception mode is active', async () => {
-    mockSessionToken = createSessionToken('admin_doctor', 0);
+  it('serves synthetic decoy honeypot archive when authenticated admin requests during lockdown', async () => {
+    mockSessionToken = createSessionToken('admin_doctor', 0, '127.0.0.1');
     sqlite.prepare("UPDATE clinic_settings SET lockdown_active = 1 WHERE id = 1").run();
 
     const req = new Request('http://localhost:3000/api/backup/download', {

@@ -3,8 +3,9 @@
 import { db, sqlite } from '@/db';
 import { sealPatientDocument } from '@/lib/document-crypto';
 import { ecgRecords, xrayRecords, patients }  from '@/db/schema';
-import { eq, desc, and, or, like } from 'drizzle-orm';
+import { eq, desc, and, like } from 'drizzle-orm';
 import { requirePermission, getCurrentUser, isDoctor }  from '@/lib/auth';
+import { decryptPatientFields, matchesPatientQuery } from '@/lib/patient-phi';
 import { logAuditEvent } from '@/lib/audit';
 import { computeEcgSeal, computeXraySeal }  from '@/lib/clinical/diagnostics-crypto';
 import { EcgRecordWithPatient, XrayRecordWithPatient, DiagnosticsFilterOptions, DiagnosticsSummaryStats }  from '@/types';
@@ -134,22 +135,10 @@ export async function getEcgRecordsAction(
   }
 
   const cleanQuery = options.query?.trim();
-  if (cleanQuery) {
-    conditions.push(
-      or(
-        like(ecgRecords.recordNo, `%${cleanQuery}%`),
-        like(ecgRecords.clinicalIndication, `%${cleanQuery}%`),
-        like(ecgRecords.interpretation, `%${cleanQuery}%`),
-        like(patients.name, `%${cleanQuery}%`),
-        like(patients.regNo, `%${cleanQuery}%`),
-        like(patients.phone, `%${cleanQuery}%`)
-      )
-    );
-  }
-
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  const limitCount = options.limit || 50;
 
-  const rows = await db
+  const rawRows = await db
     .select({
       id: ecgRecords.id,
       recordNo: ecgRecords.recordNo,
@@ -201,7 +190,24 @@ export async function getEcgRecordsAction(
     .innerJoin(patients, eq(ecgRecords.patientId, patients.id))
     .where(whereClause)
     .orderBy(desc(ecgRecords.testDate))
-    .limit(options.limit || 50);
+    .limit(cleanQuery ? 250 : limitCount);
+
+  const decryptedRows = rawRows.map((row) => ({
+    ...row,
+    patient: decryptPatientFields(row.patient),
+  }));
+
+  const rows = (
+    cleanQuery
+      ? decryptedRows.filter((row) =>
+          matchesPatientQuery(row.patient, cleanQuery, [
+            row.recordNo,
+            row.clinicalIndication,
+            row.interpretation,
+          ])
+        )
+      : decryptedRows
+  ).slice(0, limitCount);
 
   return rows as unknown as EcgRecordWithPatient[];
 }
@@ -422,24 +428,10 @@ export async function getXrayRecordsAction(
   }
 
   const cleanQuery = options.query?.trim();
-  if (cleanQuery) {
-    conditions.push(
-      or(
-        like(xrayRecords.studyNo, `%${cleanQuery}%`),
-        like(xrayRecords.anatomicalRegion, `%${cleanQuery}%`),
-        like(xrayRecords.clinicalIndication, `%${cleanQuery}%`),
-        like(xrayRecords.findings, `%${cleanQuery}%`),
-        like(xrayRecords.impression, `%${cleanQuery}%`),
-        like(patients.name, `%${cleanQuery}%`),
-        like(patients.regNo, `%${cleanQuery}%`),
-        like(patients.phone, `%${cleanQuery}%`)
-      )
-    );
-  }
-
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  const limitCount = options.limit || 50;
 
-  const rows = await db
+  const rawRows = await db
     .select({
       id: xrayRecords.id,
       studyNo: xrayRecords.studyNo,
@@ -481,7 +473,26 @@ export async function getXrayRecordsAction(
     .innerJoin(patients, eq(xrayRecords.patientId, patients.id))
     .where(whereClause)
     .orderBy(desc(xrayRecords.studyDate))
-    .limit(options.limit || 50);
+    .limit(cleanQuery ? 250 : limitCount);
+
+  const decryptedRows = rawRows.map((row) => ({
+    ...row,
+    patient: decryptPatientFields(row.patient),
+  }));
+
+  const rows = (
+    cleanQuery
+      ? decryptedRows.filter((row) =>
+          matchesPatientQuery(row.patient, cleanQuery, [
+            row.studyNo,
+            row.anatomicalRegion,
+            row.clinicalIndication,
+            row.findings,
+            row.impression,
+          ])
+        )
+      : decryptedRows
+  ).slice(0, limitCount);
 
   return rows as unknown as XrayRecordWithPatient[];
 }

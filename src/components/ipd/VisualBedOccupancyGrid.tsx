@@ -1,27 +1,78 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Bed, RefreshCw, Wind, Activity, HeartPulse, Sparkles, Wrench, Clock, UserCheck }  from 'lucide-react';
-import { HospitalWard, HospitalBed, BedStatus } from '@/types';
-import { updateBedStatusAction, getHospitalBedsAction } from '@/app/actions/bed-actions';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { toast } from '@/components/ui/toast';
+import { Bed, RefreshCw, Wind, Activity, HeartPulse, Sparkles, Wrench, Clock, UserCheck, Plus, Building2 } from 'lucide-react';
+import { HospitalWard, HospitalBed, BedStatus, BedType } from '@/types';
+import {
+  updateBedStatusAction,
+  getHospitalBedsAction,
+  getHospitalWardsAction,
+  createHospitalWardAction,
+  createHospitalBedAction,
+} from '@/app/actions/bed-actions';
 
 interface VisualBedOccupancyGridProps {
   initialWards: HospitalWard[];
   initialBeds: HospitalBed[];
   isDoctorOrNurse: boolean;
+  canManageBeds?: boolean;
 }
+
+const BED_TYPES: Array<{ value: BedType; label: string }> = [
+  { value: 'GENERAL', label: 'General Ward' },
+  { value: 'SEMI_PRIVATE', label: 'Semi-Private' },
+  { value: 'PRIVATE', label: 'Private Suite' },
+  { value: 'ICU', label: 'ICU / Critical Care' },
+  { value: 'EMERGENCY', label: 'Emergency / Day Care' },
+  { value: 'NICU', label: 'NICU' },
+  { value: 'POST_OP', label: 'Post-Op Recovery' },
+];
 
 export function VisualBedOccupancyGrid({
   initialWards,
   initialBeds,
   isDoctorOrNurse,
+  canManageBeds = false,
 }: VisualBedOccupancyGridProps) {
-  const [wards] = useState<HospitalWard[]>(initialWards);
+  const router = useRouter();
+  const [wards, setWards] = useState<HospitalWard[]>(initialWards);
   const [beds, setBeds] = useState<HospitalBed[]>(initialBeds);
   const [selectedWardId, setSelectedWardId] = useState<number | 'ALL'>('ALL');
   const [isPending, startTransition] = useTransition();
+
+  // Add Ward modal state
+  const [wardModalOpen, setWardModalOpen] = useState(false);
+  const [wardName, setWardName] = useState('');
+  const [wardFloor, setWardFloor] = useState('Ground Floor');
+  const [wardType, setWardType] = useState<BedType>('GENERAL');
+  const [nurseInCharge, setNurseInCharge] = useState('');
+  const [initialBedsCount, setInitialBedsCount] = useState('0');
+  const [bedPrefix, setBedPrefix] = useState('Bed-');
+  const [wardDailyRate, setWardDailyRate] = useState('1200');
+
+  // Add Bed modal state
+  const [bedModalOpen, setBedModalOpen] = useState(false);
+  const [bedWardId, setBedWardId] = useState<string>(initialWards[0]?.id ? String(initialWards[0].id) : '');
+  const [newBedNumber, setNewBedNumber] = useState('');
+  const [newBedRate, setNewBedRate] = useState('1200');
+  const [newBedOxygen, setNewBedOxygen] = useState(true);
+  const [newBedVentilator, setNewBedVentilator] = useState(false);
+  const [newBedMonitor, setNewBedMonitor] = useState(false);
+  const [newBedNotes, setNewBedNotes] = useState('');
 
   const filteredBeds = selectedWardId === 'ALL'
     ? beds
@@ -33,12 +84,97 @@ export function VisualBedOccupancyGrid({
   const cleaningBeds = beds.filter((b) => b.status === 'CLEANING').length;
   const occupancyRate = totalBeds > 0 ? Math.round((occupiedBeds / totalBeds) * 100) : 0;
 
-  const refreshBeds = () => {
+  const refreshFloor = () => {
     startTransition(async () => {
-      const res = await getHospitalBedsAction();
-      if (res.success && res.beds) {
-        setBeds(res.beds);
+      const [wardsRes, bedsRes] = await Promise.all([
+        getHospitalWardsAction(),
+        getHospitalBedsAction(),
+      ]);
+      if (wardsRes.success) {
+        setWards(wardsRes.wards);
+        if (!bedWardId && wardsRes.wards[0]) {
+          setBedWardId(String(wardsRes.wards[0].id));
+        }
       }
+      if (bedsRes.success && bedsRes.beds) {
+        setBeds(bedsRes.beds);
+      }
+      router.refresh();
+    });
+  };
+
+  const handleCreateWard = (e: React.FormEvent) => {
+    e.preventDefault();
+    startTransition(async () => {
+      const res = await createHospitalWardAction({
+        name: wardName,
+        floor: wardFloor,
+        type: wardType,
+        nurseInCharge,
+        initialBedsCount: Number(initialBedsCount) || 0,
+        bedPrefix,
+        dailyRate: Number(wardDailyRate) || 1200,
+      });
+      if (!res.success || !res.ward) {
+        toast.show({
+          title: 'Could Not Add Ward',
+          description: res.error || 'Please check ward details.',
+          type: 'error',
+        });
+        return;
+      }
+      toast.show({
+        title: 'Ward Added',
+        description: `Created "${res.ward.name}" with ${res.bedsCreated ?? 0} bed(s).`,
+        type: 'success',
+      });
+      setWardModalOpen(false);
+      setWardName('');
+      setNurseInCharge('');
+      setInitialBedsCount('0');
+      setBedWardId(String(res.ward.id));
+      refreshFloor();
+    });
+  };
+
+  const handleCreateBed = (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericWardId = Number(bedWardId);
+    if (!numericWardId) {
+      toast.show({
+        title: 'Ward Required',
+        description: 'Please create or select a ward first.',
+        type: 'error',
+      });
+      return;
+    }
+    startTransition(async () => {
+      const res = await createHospitalBedAction({
+        wardId: numericWardId,
+        bedNumber: newBedNumber,
+        dailyRate: Number(newBedRate) || 1200,
+        hasOxygen: newBedOxygen,
+        hasVentilator: newBedVentilator,
+        hasMonitor: newBedMonitor,
+        notes: newBedNotes,
+      });
+      if (!res.success || !res.bed) {
+        toast.show({
+          title: 'Could Not Add Bed',
+          description: res.error || 'Please check bed details.',
+          type: 'error',
+        });
+        return;
+      }
+      toast.show({
+        title: 'Bed Added',
+        description: `Added "${res.bed.bedNumber}" to ${res.bed.wardName}.`,
+        type: 'success',
+      });
+      setBedModalOpen(false);
+      setNewBedNumber('');
+      setNewBedNotes('');
+      refreshFloor();
     });
   };
 
@@ -46,7 +182,7 @@ export function VisualBedOccupancyGrid({
     startTransition(async () => {
       const res = await updateBedStatusAction(bedId, newStatus);
       if (res.success) {
-        refreshBeds();
+        refreshFloor();
       }
     });
   };
@@ -114,16 +250,45 @@ export function VisualBedOccupancyGrid({
           </div>
         </div>
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={refreshBeds}
-          disabled={isPending}
-          className="border-sky-200 bg-white hover:bg-sky-50 text-slate-700 text-xs self-end sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isPending ? 'animate-spin' : ''}`} />
-          Refresh Floor
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+          {canManageBeds && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setWardModalOpen(true)}
+                className="border-purple-200 bg-white hover:bg-purple-50 text-purple-800 text-xs font-semibold"
+              >
+                <Building2 className="w-3.5 h-3.5 mr-1.5" />
+                Add Ward
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  if (!bedWardId && wards[0]) setBedWardId(String(wards[0].id));
+                  setBedModalOpen(true);
+                }}
+                disabled={wards.length === 0}
+                className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5 mr-1.5" />
+                Add Bed
+              </Button>
+            </>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={refreshFloor}
+            disabled={isPending}
+            className="border-sky-200 bg-white hover:bg-sky-50 text-slate-700 text-xs"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isPending ? 'animate-spin' : ''}`} />
+            Refresh Floor
+          </Button>
+        </div>
       </div>
 
       {/* Metrics Ribbon */}
@@ -311,6 +476,208 @@ export function VisualBedOccupancyGrid({
           </div>
         ))}
       </div>
+
+      {filteredBeds.length === 0 && (
+        <div className="mt-5 rounded-xl border border-dashed border-sky-200 bg-white/70 p-8 text-center">
+          <Bed className="w-8 h-8 text-sky-400 mx-auto mb-2" />
+          <p className="text-sm font-medium text-slate-700">
+            {wards.length === 0
+              ? 'No hospital wards or beds configured yet.'
+              : 'No beds configured in this ward yet.'}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">
+            {canManageBeds
+              ? 'Add wards and beds to match your hospital capacity (any number of beds).'
+              : 'Ask an attending doctor or CMO to add wards and beds.'}
+          </p>
+        </div>
+      )}
+
+      {/* Add Ward Modal */}
+      <Dialog open={wardModalOpen} onOpenChange={setWardModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add Hospital Ward</DialogTitle>
+            <DialogDescription>
+              Create a ward and optionally auto-generate its starting beds. You can add more beds anytime.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateWard} className="space-y-3">
+            <div className="space-y-1">
+              <Label className="text-xs">Ward Name *</Label>
+              <Input
+                value={wardName}
+                onChange={(e) => setWardName(e.target.value)}
+                placeholder="e.g. General Ward, Critical Care ICU"
+                required
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Floor</Label>
+                <Input
+                  value={wardFloor}
+                  onChange={(e) => setWardFloor(e.target.value)}
+                  placeholder="Ground Floor"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Ward Type</Label>
+                <select
+                  value={wardType}
+                  onChange={(e) => {
+                    const nextType = e.target.value as BedType;
+                    setWardType(nextType);
+                    setBedPrefix(nextType === 'ICU' ? 'ICU-' : nextType === 'EMERGENCY' ? 'ER-' : 'Bed-');
+                    setWardDailyRate(nextType === 'ICU' ? '4500' : '1200');
+                  }}
+                  className="w-full h-9 px-2.5 border border-slate-300 rounded-md bg-white text-xs"
+                >
+                  {BED_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>{t.label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Nurse in Charge</Label>
+              <Input
+                value={nurseInCharge}
+                onChange={(e) => setNurseInCharge(e.target.value)}
+                placeholder="Optional"
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Initial Beds</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={200}
+                  value={initialBedsCount}
+                  onChange={(e) => setInitialBedsCount(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Bed Prefix</Label>
+                <Input
+                  value={bedPrefix}
+                  onChange={(e) => setBedPrefix(e.target.value)}
+                  placeholder="Bed-"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Daily Rate (₹)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={wardDailyRate}
+                  onChange={(e) => setWardDailyRate(e.target.value)}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setWardModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isPending}>
+                Create Ward
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Bed Modal */}
+      <Dialog open={bedModalOpen} onOpenChange={setBedModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add New Bed</DialogTitle>
+            <DialogDescription>
+              Add a bed to an existing ward with its daily charge and bedside equipment.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateBed} className="space-y-3">
+            <div className="space-y-1">
+              <Label className="text-xs">Ward *</Label>
+              <select
+                value={bedWardId}
+                onChange={(e) => setBedWardId(e.target.value)}
+                className="w-full h-9 px-2.5 border border-slate-300 rounded-md bg-white text-xs"
+                required
+              >
+                {wards.map((w) => (
+                  <option key={w.id} value={String(w.id)}>
+                    {w.name} ({w.floor})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Bed Number *</Label>
+                <Input
+                  value={newBedNumber}
+                  onChange={(e) => setNewBedNumber(e.target.value)}
+                  placeholder="e.g. Bed-01, ICU-03"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Daily Rate (₹)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={newBedRate}
+                  onChange={(e) => setNewBedRate(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-4 pt-1 text-xs">
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newBedOxygen}
+                  onChange={(e) => setNewBedOxygen(e.target.checked)}
+                />
+                Piped O2
+              </label>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newBedMonitor}
+                  onChange={(e) => setNewBedMonitor(e.target.checked)}
+                />
+                Multipara Monitor
+              </label>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newBedVentilator}
+                  onChange={(e) => setNewBedVentilator(e.target.checked)}
+                />
+                Ventilator
+              </label>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Notes</Label>
+              <Input
+                value={newBedNotes}
+                onChange={(e) => setNewBedNotes(e.target.value)}
+                placeholder="Optional room or equipment notes"
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setBedModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isPending}>
+                Add Bed
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

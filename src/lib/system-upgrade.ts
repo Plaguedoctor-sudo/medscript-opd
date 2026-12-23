@@ -370,7 +370,8 @@ export function createPreUpgradeSnapshot(): string {
  */
 export async function upgradeSingleComponent(
   componentId: string,
-  performedBy = 'Administrator'
+  performedBy = 'Administrator',
+  explicitSignature?: string
 ): Promise<UpgradeExecutionResult> {
   ensureComponentsSeeded();
   const component = sqlite
@@ -420,7 +421,7 @@ export async function upgradeSingleComponent(
   const fromVersion = component.installed_version;
   const toVersion = component.available_version;
   const signingKey = process.env.MEDSCRIPT_UPGRADE_SIGNING_KEY || '';
-  const signature = process.env.MEDSCRIPT_UPGRADE_SIGNATURE || '';
+  const signature = explicitSignature?.trim() || resolveComponentSignature(component.id) || '';
   if (!signingKey || !verifyUpgradeArtifact(component.id, toVersion, signature, signingKey)) {
     throw new Error('UPGRADE_SIGNATURE_REQUIRED: a valid signed upgrade artifact is mandatory');
   }
@@ -471,10 +472,30 @@ export async function upgradeSingleComponent(
   };
 }
 
+function resolveComponentSignature(
+  componentId: string,
+  explicitSignatures?: Record<string, string>
+): string {
+  if (explicitSignatures && typeof explicitSignatures[componentId] === 'string') {
+    return explicitSignatures[componentId].trim();
+  }
+  const jsonMap = process.env.MEDSCRIPT_UPGRADE_SIGNATURES?.trim();
+  if (jsonMap) {
+    try {
+      const parsed = JSON.parse(jsonMap) as Record<string, string>;
+      if (typeof parsed[componentId] === 'string') return parsed[componentId].trim();
+    } catch {}
+  }
+  return process.env.MEDSCRIPT_UPGRADE_SIGNATURE?.trim() || '';
+}
+
 /**
  * Upgrades all components with pending updates (like `apt-get upgrade -y`).
  */
-export async function upgradeAllComponents(performedBy = 'Administrator'): Promise<UpgradeExecutionResult> {
+export async function upgradeAllComponents(
+  performedBy = 'Administrator',
+  explicitSignatures?: Record<string, string>
+): Promise<UpgradeExecutionResult> {
   ensureComponentsSeeded();
   const pending = sqlite
     .prepare("SELECT * FROM system_components WHERE status != 'UP_TO_DATE' OR installed_version != available_version")
@@ -497,6 +518,14 @@ export async function upgradeAllComponents(performedBy = 'Administrator'): Promi
       components: getSystemComponents(),
       logs,
     };
+  }
+
+  const signingKey = process.env.MEDSCRIPT_UPGRADE_SIGNING_KEY || '';
+  for (const comp of pending) {
+    const signature = resolveComponentSignature(comp.id, explicitSignatures);
+    if (!signingKey || !verifyUpgradeArtifact(comp.id, comp.available_version, signature, signingKey)) {
+      throw new Error(`UPGRADE_SIGNATURE_REQUIRED: a valid signed upgrade artifact is mandatory for ${comp.id}`);
+    }
   }
 
   // 1. Create Pre-Upgrade Safety Snapshot

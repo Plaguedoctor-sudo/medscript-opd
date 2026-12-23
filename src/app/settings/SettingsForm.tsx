@@ -17,6 +17,7 @@ export default function SettingsForm({
   initialBackups,
   initialAuditLogs = [],
   currentRole,
+  section,
 }: SettingsFormProps) {
   const router = useRouter();
   const isAdmin = currentRole === "admin_doctor";
@@ -27,52 +28,70 @@ export default function SettingsForm({
   const [isMfaModalOpen, setIsMfaModalOpen] = useState(false);
   const [isElevateModalOpen, setIsElevateModalOpen] = useState(false);
 
+  const showDoctor = !section || section === "doctor";
+  const showSecurity = !section || section === "security";
+  const showBackup = !section || section === "backup";
+  const showOther = !section || section === "other";
+  const showData = !section || section === "data";
+
   return (
     <div className="max-w-3xl mx-auto space-y-8">
-      <ClinicProfileSection
-        settings={settings}
-        isAdmin={isAdmin}
-        onOpenElevateModal={() => setIsElevateModalOpen(true)}
-      />
+      {showDoctor && (
+        <ClinicProfileSection
+          settings={settings}
+          isAdmin={isAdmin}
+          onOpenElevateModal={() => setIsElevateModalOpen(true)}
+        />
+      )}
 
-      <SecurityGovernanceSection
-        securityConfig={securityConfig}
-        mfaEnabled={mfaEnabled}
-        autoLockMinutes={autoLockMinutes}
-        onAutoLockMinutesChange={setAutoLockMinutes}
-        stepUpMfa={stepUpMfa}
-        onStepUpMfaChange={setStepUpMfa}
-        onOpenMfaModal={() => setIsMfaModalOpen(true)}
-      />
+      {showSecurity && (
+        <SecurityGovernanceSection
+          securityConfig={securityConfig}
+          mfaEnabled={mfaEnabled}
+          autoLockMinutes={autoLockMinutes}
+          onAutoLockMinutesChange={setAutoLockMinutes}
+          stepUpMfa={stepUpMfa}
+          onStepUpMfaChange={setStepUpMfa}
+          onOpenMfaModal={() => setIsMfaModalOpen(true)}
+        />
+      )}
 
-      <BackupRecoverySection
-        initialBackups={initialBackups}
-        stepUpMfa={stepUpMfa}
-      />
+      {showBackup && (
+        <BackupRecoverySection
+          initialBackups={initialBackups}
+          stepUpMfa={stepUpMfa}
+        />
+      )}
 
-      <AuditTrailSection
-        initialAuditLogs={initialAuditLogs}
-        autoLockMinutes={autoLockMinutes}
-        stepUpMfa={stepUpMfa}
-      />
+      {showOther && (
+        <AuditTrailSection
+          initialAuditLogs={initialAuditLogs}
+          autoLockMinutes={autoLockMinutes}
+          stepUpMfa={stepUpMfa}
+        />
+      )}
 
-      <InteroperabilitySection />
+      {showData && <InteroperabilitySection />}
 
-      <MfaSetupModal
-        isOpen={isMfaModalOpen}
-        onClose={() => setIsMfaModalOpen(false)}
-        mfaEnabled={mfaEnabled}
-        pinRequired={Boolean(securityConfig.pinConfigured)}
-        onStatusChange={(newStatus) => {
-          setMfaEnabled(newStatus);
-          router.refresh();
-        }}
-      />
+      {showSecurity && (
+        <MfaSetupModal
+          isOpen={isMfaModalOpen}
+          onClose={() => setIsMfaModalOpen(false)}
+          mfaEnabled={mfaEnabled}
+          pinRequired={Boolean(securityConfig.pinConfigured)}
+          onStatusChange={(newStatus) => {
+            setMfaEnabled(newStatus);
+            router.refresh();
+          }}
+        />
+      )}
 
-      <ElevateAdminModal
-        open={isElevateModalOpen}
-        onOpenChange={setIsElevateModalOpen}
-      />
+      {showDoctor && (
+        <ElevateAdminModal
+          open={isElevateModalOpen}
+          onOpenChange={setIsElevateModalOpen}
+        />
+      )}
     </div>
   );
 }

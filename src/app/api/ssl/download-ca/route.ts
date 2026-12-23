@@ -7,8 +7,31 @@ import { logAuditEvent } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request?: Request) {
   const clientIp = await getClientIp();
+
+  // Look for MedScript Root CA in certificates/ or public/
+  const certPath = path.join(process.cwd(), 'certificates', 'MedScript-Clinic-Root-CA.crt');
+  const fallbackPath = path.join(process.cwd(), 'public', 'MedScript-Clinic-Root-CA.crt');
+
+  let activePath = '';
+  if (fs.existsSync(certPath)) {
+    activePath = certPath;
+  } else if (fs.existsSync(fallbackPath)) {
+    activePath = fallbackPath;
+  }
+
+  const reqUrl = request ? new URL(request.url) : null;
+  if (reqUrl?.searchParams.get('format') === 'info') {
+    if (!activePath) {
+      return NextResponse.json({ available: false, sha256: null }, { status: 404 });
+    }
+    const sha256Digest = crypto.createHash('sha256').update(fs.readFileSync(activePath)).digest('hex');
+    return NextResponse.json(
+      { available: true, sha256: sha256Digest },
+      { headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate' } }
+    );
+  }
 
   // Rate Limiting Safeguard (route-scoped per client IP)
   const rateKey = `ssl-ca:${clientIp}`;
@@ -29,17 +52,6 @@ export async function GET() {
     );
   }
   recordApkDownloadAttempt(rateKey);
-
-  // Look for MedScript Root CA in certificates/ or public/
-  const certPath = path.join(process.cwd(), 'certificates', 'MedScript-Clinic-Root-CA.crt');
-  const fallbackPath = path.join(process.cwd(), 'public', 'MedScript-Clinic-Root-CA.crt');
-
-  let activePath = '';
-  if (fs.existsSync(certPath)) {
-    activePath = certPath;
-  } else if (fs.existsSync(fallbackPath)) {
-    activePath = fallbackPath;
-  }
 
   if (!activePath) {
     return new NextResponse('MedScript Root CA certificate not found on server.', { status: 404 });

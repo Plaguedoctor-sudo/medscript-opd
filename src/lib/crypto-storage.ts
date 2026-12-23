@@ -295,6 +295,28 @@ export function decryptPhi(encryptedString: string | null | undefined, customSec
 }
 
 /**
+ * Strict PHI/secret decryption that throws on malformed envelopes or AES-GCM authentication failure.
+ * Use for secrets, MFA seeds, API tokens, and private keys where silent failure is unsafe.
+ */
+export function decryptPhiStrict(encryptedString: string | null | undefined, customSecret?: string): string {
+  if (!encryptedString) return '';
+  if (
+    !encryptedString.startsWith('enc:v1:') &&
+    !encryptedString.startsWith('enc:v2:') &&
+    !encryptedString.startsWith('enc:v3:') &&
+    !encryptedString.startsWith('enc:v4:')
+  ) {
+    return encryptedString;
+  }
+
+  const decrypted = decryptPhi(encryptedString, customSecret);
+  if (decrypted === '[Encrypted PHI - Decryption Failed]') {
+    throw new Error('PHI_DECRYPTION_OR_TAMPER_ERROR');
+  }
+  return decrypted;
+}
+
+/**
  * Validates password/PIN policy:
  * - Minimum length requirement (e.g. 4-12 characters)
  * - Character complexity requirement (digits, letters, symbols)

@@ -1,10 +1,10 @@
-import { getSettings } from "./actions";
+import { getSettings, getGoogleDriveConfigAction, getSslCertificateInfoAction } from "./actions";
 import SettingsForm from "./SettingsForm";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, BarChart3, Bed, FlaskConical, CalendarCheck, Pill, Users } from "lucide-react";
 import { MedScriptSymbol } from "@/components/MedScriptSymbol";
-import { requirePermission, getSecurityConfig, getCurrentUserRole, getCurrentUser } from "@/lib/auth";
+import { requirePermission, getSecurityConfig, getCurrentUserRole, getCurrentUser, isDoctor } from "@/lib/auth";
 import { getLocalBackupSnapshots } from "./backup-actions";
 import { LockDeskButton } from "@/components/LockDeskButton";
 import { getRecentAuditLogs } from "@/lib/audit";
@@ -13,7 +13,6 @@ import { UserProfileMenu } from "@/components/UserProfileMenu";
 import { SecurityAlertBell } from "@/components/SecurityAlertBell";
 import { StaffManagementSection } from "./StaffManagementSection";
 import { getStaffUsers } from "@/app/login/actions";
-import { getGoogleDriveConfigAction } from "./actions";
 import { GoogleDriveBackupCard } from "@/components/GoogleDriveBackupCard";
 import { MilitarySecurityCommandCenter } from "@/components/MilitarySecurityCommandCenter";
 import { getMilitarySecurityDataAction } from "./military-actions";
@@ -22,31 +21,64 @@ import { getLanMirrorStatusAction } from "./lan-mirror-actions";
 import { getLanMirrorConfig } from "@/lib/lan-mirroring";
 import { MeshReplicationCard } from "@/components/MeshReplicationCard";
 import { getMeshClusterOverview } from "@/lib/mesh-replication";
-import { isDoctor } from "@/lib/auth";
 import { SslCertificateTrustCard } from "@/components/SslCertificateTrustCard";
-import { getSslCertificateInfoAction } from "./actions";
 import { SystemComponentUpgradeCard } from "@/components/SystemComponentUpgradeCard";
 import { getSystemComponents } from "@/lib/system-upgrade";
+import {
+  isCitadelModeEnabled,
+  isExperimentalDefenseEnabled,
+  isLanMirroringEnabled,
+  isMeshReplicationEnabled,
+} from "@/lib/feature-gates";
+import { parseSettingsSection } from "./settings-sections";
+import { SettingsSectionNav } from "./components/SettingsSectionNav";
 
 export const dynamic = 'force-dynamic';
 
-export default async function SettingsPage() {
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ section?: string | string[] }>;
+}) {
   await requirePermission('settings:clinic', '/settings');
-  const [settings, securityConfig, backupSnapshots, recentAuditLogs, role, currentUser, staffUsers, gdriveConfig, militaryData, lanMirrorStatus, lanMirrorConfig, meshOverview, sslInfo, systemComponents] = await Promise.all([
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const activeSection = parseSettingsSection(resolvedSearchParams.section);
+
+  const showMilitaryOps =
+    activeSection === 'security' && (isExperimentalDefenseEnabled() || isCitadelModeEnabled());
+  const showLanMirroring = activeSection === 'other' && isLanMirroringEnabled();
+  const showMeshReplication = activeSection === 'other' && isMeshReplicationEnabled();
+
+  const [
+    settings,
+    securityConfig,
+    backupSnapshots,
+    recentAuditLogs,
+    role,
+    currentUser,
+    staffUsers,
+    gdriveConfig,
+    militaryData,
+    lanMirrorStatus,
+    lanMirrorConfig,
+    meshOverview,
+    sslInfo,
+    systemComponents,
+  ] = await Promise.all([
     getSettings(),
     getSecurityConfig(),
-    getLocalBackupSnapshots(),
-    getRecentAuditLogs(30),
+    activeSection === 'backup' ? getLocalBackupSnapshots() : Promise.resolve([]),
+    activeSection === 'other' ? getRecentAuditLogs(30) : Promise.resolve([]),
     getCurrentUserRole(),
     getCurrentUser(),
-    getStaffUsers(),
-    getGoogleDriveConfigAction(),
-    getMilitarySecurityDataAction(),
-    getLanMirrorStatusAction(),
-    Promise.resolve(getLanMirrorConfig()),
-    Promise.resolve(getMeshClusterOverview()),
-    getSslCertificateInfoAction(),
-    Promise.resolve(getSystemComponents()),
+    activeSection === 'doctor' ? getStaffUsers() : Promise.resolve([]),
+    activeSection === 'backup' ? getGoogleDriveConfigAction() : Promise.resolve(null),
+    showMilitaryOps ? getMilitarySecurityDataAction() : Promise.resolve(null),
+    showLanMirroring ? getLanMirrorStatusAction() : Promise.resolve(null),
+    showLanMirroring ? Promise.resolve(getLanMirrorConfig()) : Promise.resolve(null),
+    showMeshReplication ? Promise.resolve(getMeshClusterOverview()) : Promise.resolve(null),
+    activeSection === 'security' ? getSslCertificateInfoAction() : Promise.resolve(null),
+    activeSection === 'updates' ? Promise.resolve(getSystemComponents()) : Promise.resolve([]),
   ]);
 
   return (
@@ -110,43 +142,62 @@ export default async function SettingsPage() {
         </div>
       </nav>
 
+      <SettingsSectionNav active={activeSection} />
+
       <main className="container mx-auto px-4 py-8 space-y-8">
-        <MilitarySecurityCommandCenter
-          initialDefcon={militaryData.defcon}
-          initialQuarantinedIps={militaryData.quarantinedIps}
-          isAdmin={role === 'admin_doctor'}
-        />
-        <SystemComponentUpgradeCard
-          initialComponents={systemComponents}
-          isDoctor={isDoctor(role)}
-        />
-        <StaffManagementSection
-          initialStaffUsers={staffUsers}
-          currentRole={role}
-        />
-        <GoogleDriveBackupCard
-          initialConfig={gdriveConfig}
-        />
-        <SslCertificateTrustCard
-          initialInfo={sslInfo}
-          isAdmin={role === 'admin_doctor'}
-        />
-        <LanMirroringCard
-          initialStatus={lanMirrorStatus}
-          initialConfig={lanMirrorConfig}
-          isDoctor={isDoctor(role)}
-        />
-        <MeshReplicationCard
-          initialOverview={meshOverview}
-          isDoctor={isDoctor(role)}
-        />
-        <SettingsForm
-          settings={settings}
-          securityConfig={securityConfig}
-          initialBackups={backupSnapshots}
-          initialAuditLogs={recentAuditLogs}
-          currentRole={role}
-        />
+        {activeSection === 'security' && militaryData && (
+          <MilitarySecurityCommandCenter
+            initialDefcon={militaryData.defcon}
+            initialQuarantinedIps={militaryData.quarantinedIps}
+            isAdmin={role === 'admin_doctor'}
+          />
+        )}
+        {activeSection === 'updates' && (
+          <SystemComponentUpgradeCard
+            initialComponents={systemComponents}
+            isDoctor={isDoctor(role)}
+          />
+        )}
+        {activeSection === 'doctor' && (
+          <StaffManagementSection
+            initialStaffUsers={staffUsers}
+            currentRole={role}
+          />
+        )}
+        {activeSection === 'backup' && gdriveConfig && (
+          <GoogleDriveBackupCard
+            initialConfig={gdriveConfig}
+          />
+        )}
+        {activeSection === 'security' && sslInfo && (
+          <SslCertificateTrustCard
+            initialInfo={sslInfo}
+            isAdmin={role === 'admin_doctor'}
+          />
+        )}
+        {activeSection === 'other' && lanMirrorStatus && lanMirrorConfig && (
+          <LanMirroringCard
+            initialStatus={lanMirrorStatus}
+            initialConfig={lanMirrorConfig}
+            isDoctor={isDoctor(role)}
+          />
+        )}
+        {activeSection === 'other' && meshOverview && (
+          <MeshReplicationCard
+            initialOverview={meshOverview}
+            isDoctor={isDoctor(role)}
+          />
+        )}
+        {activeSection !== 'updates' && (
+          <SettingsForm
+            settings={settings}
+            securityConfig={securityConfig}
+            initialBackups={backupSnapshots}
+            initialAuditLogs={recentAuditLogs}
+            currentRole={role}
+            section={activeSection}
+          />
+        )}
       </main>
     </div>
   );

@@ -1,6 +1,7 @@
 import type { ClinicSettings, SafeClinicSettings, UserRole } from "@/types";
 import type { AuditLogItem } from "@/lib/audit";
 import type { BackupItem } from "../backup-actions";
+import type { SettingsSectionId } from "../settings-sections";
 
 export interface SecurityConfigSummary {
   securityEnabled: boolean;
@@ -24,4 +25,5 @@ export interface SettingsFormProps {
   initialBackups: BackupItem[];
   initialAuditLogs?: AuditLogItem[];
   currentRole?: UserRole;
+  section?: SettingsSectionId;
 }

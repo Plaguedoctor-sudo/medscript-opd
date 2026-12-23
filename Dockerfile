@@ -44,4 +44,4 @@ ENV DATABASE_PATH=/app/data/sqlite.db
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "if [ ! -f $DATABASE_PATH ]; then node scripts/seed.js; fi && npx --no-install tsx scripts/boot-security-check.ts && npm run start"]
+CMD ["sh", "-c", "if [ ! -f $DATABASE_PATH ]; then npx --no-install tsx -e \"import('./src/db/index.js').then(() => process.exit(0))\"; fi && npx --no-install tsx scripts/boot-security-check.ts && npm run start"]

@@ -33,6 +33,7 @@ export function SystemComponentUpgradeCard({
   ]);
   const [showTerminal, setShowTerminal] = useState(false);
   const [activeAction, setActiveAction] = useState<string | null>(null);
+  const [signatureInput, setSignatureInput] = useState('');
   const [isPending, startTransition] = useTransition();
 
   const totalCount = components.length;
@@ -117,14 +118,36 @@ export function SystemComponentUpgradeCard({
     });
   };
 
+  const parseBatchSignatures = (): Record<string, string> | undefined => {
+    const clean = signatureInput.trim();
+    if (!clean) return undefined;
+    if (clean.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(clean) as Record<string, string>;
+        if (parsed && typeof parsed === 'object') return parsed;
+      } catch {
+        // Fallback to applying as single signature map for pending components
+      }
+    }
+    const map: Record<string, string> = {};
+    for (const comp of components) {
+      if (comp.status !== 'UP_TO_DATE') {
+        map[comp.id] = clean;
+      }
+    }
+    return map;
+  };
+
   const handleUpgradeSingle = (componentId: string, packageName: string) => {
     if (!isDoctor) return;
     setActiveAction(`upgrade-${componentId}`);
     setShowTerminal(true);
+    const sigMap = signatureInput.trim().startsWith('{') ? parseBatchSignatures() : undefined;
+    const explicitSig = sigMap?.[componentId] || signatureInput.trim() || undefined;
 
     startTransition(async () => {
       try {
-        const result = await upgradeSingleComponentAction(componentId);
+        const result = await upgradeSingleComponentAction(componentId, explicitSig);
         setComponents(result.components);
         setTerminalLogs(result.logs);
       } catch (err) {
@@ -142,10 +165,11 @@ export function SystemComponentUpgradeCard({
     if (!isDoctor) return;
     setActiveAction('upgrade-all');
     setShowTerminal(true);
+    const signatures = parseBatchSignatures();
 
     startTransition(async () => {
       try {
-        const result = await upgradeAllComponentsAction();
+        const result = await upgradeAllComponentsAction(signatures);
         setComponents(result.components);
         setTerminalLogs(result.logs);
       } catch (err) {
@@ -232,6 +256,21 @@ export function SystemComponentUpgradeCard({
 
       {/* Main Body: Category Filters & Component List */}
       <div className="p-6 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <label htmlFor="upgrade-signature-input" className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+            Release Manifest / Signature:
+          </label>
+          <input
+            id="upgrade-signature-input"
+            type="text"
+            value={signatureInput}
+            onChange={(e) => setSignatureInput(e.target.value)}
+            placeholder="Paste package signature hex or JSON manifest map ({&quot;comp-id&quot;:&quot;sig&quot;})"
+            disabled={isPending || !isDoctor}
+            className="flex-1 text-xs font-mono bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+
         {/* Category Filter Pills */}
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">

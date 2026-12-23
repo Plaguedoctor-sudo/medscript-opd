@@ -52,9 +52,11 @@ export default function WaitingRoomCheckinPage() {
 
   // Returning state
   const [searchPhone, setSearchPhone] = useState('');
+  const [verificationHint, setVerificationHint] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [matchedPatient, setMatchedPatient] = useState<{
     id: number;
+    checkinToken: string;
     name: string;
     age: number | null;
     gender: string | null;
@@ -89,13 +91,10 @@ export default function WaitingRoomCheckinPage() {
     return () => clearInterval(interval);
   }, []);
 
-  const handlePhoneSearch = async (phoneToSearch: string) => {
-    const clean = phoneToSearch.replace(/\D/g, '');
-    setSearchPhone(clean);
-
-    if (clean.length === 10) {
+  const runReturningLookup = async (cleanPhone: string, hint: string) => {
+    if (cleanPhone.length === 10 && hint.trim().length >= 2) {
       setIsSearching(true);
-      const res = await lookupReturningPatientAction(clean);
+      const res = await lookupReturningPatientAction(cleanPhone, hint.trim());
       setIsSearching(false);
       if (res.found && res.patient) {
         setMatchedPatient(res.patient);
@@ -110,6 +109,17 @@ export default function WaitingRoomCheckinPage() {
     } else {
       setMatchedPatient(null);
     }
+  };
+
+  const handlePhoneSearch = async (phoneToSearch: string) => {
+    const clean = phoneToSearch.replace(/\D/g, '');
+    setSearchPhone(clean);
+    await runReturningLookup(clean, verificationHint);
+  };
+
+  const handleHintChange = async (hint: string) => {
+    setVerificationHint(hint);
+    await runReturningLookup(searchPhone, hint);
   };
 
   const toggleSymptom = (sym: string) => {
@@ -145,8 +155,8 @@ export default function WaitingRoomCheckinPage() {
         }
 
         result = await selfCheckinAction({
-          patientId: matchedPatient.id,
-          phone: matchedPatient.phone || searchPhone,
+          checkinToken: matchedPatient.checkinToken,
+          phone: searchPhone,
           chiefComplaint: complaint || 'Follow-up Consultation',
         });
       } else {
@@ -393,8 +403,16 @@ export default function WaitingRoomCheckinPage() {
                       />
                     </div>
                     <p className="text-xs text-slate-400">
-                      Type your 10-digit mobile number to automatically find your patient chart.
+                      Type your 10-digit mobile number and the first 2+ letters of your name (or Reg No suffix).
                     </p>
+                    <Input
+                      type="text"
+                      maxLength={32}
+                      value={verificationHint}
+                      onChange={(e) => handleHintChange(e.target.value)}
+                      placeholder="First 2+ letters of your name (e.g. Ra) or Reg No suffix"
+                      className="h-11 bg-slate-900 border-slate-700 text-white rounded-xl text-sm"
+                    />
                   </div>
 
                   {matchedPatient ? (
@@ -409,7 +427,7 @@ export default function WaitingRoomCheckinPage() {
                       </div>
                       <div className="text-right">
                         <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-900/60 px-2.5 py-1 rounded-lg border border-emerald-700">
-                          {matchedPatient.regNo || `ID #${matchedPatient.id}`}
+                          {matchedPatient.regNo || 'Verified Chart'}
                         </span>
                       </div>
                     </div>

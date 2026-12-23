@@ -1,5 +1,6 @@
 import fs from 'fs';
 import { decryptBufferAesGcm, encryptBufferAesGcm } from '@/lib/crypto-storage';
+import { getCctvStorageKey } from '@/lib/key-domains';
 import { readExternalKey } from '@/lib/external-kms';
 import path from 'path';
 import crypto from 'crypto';
@@ -68,7 +69,18 @@ export async function updateCctvStorageConfig(
   actorRole = 'DOCTOR'
 ): Promise<void> {
   const current = getCctvStorageConfig();
-  const storagePath = config.storagePath ? config.storagePath.trim() : current.storagePath;
+  let storagePath = config.storagePath ? config.storagePath.trim() : current.storagePath;
+  const approvedRoot = path.resolve(process.cwd(), 'cctv_recordings');
+  const resolvedTarget = path.isAbsolute(storagePath)
+    ? path.resolve(storagePath)
+    : path.resolve(process.cwd(), storagePath);
+  if (
+    storagePath.includes('..') ||
+    (!resolvedTarget.startsWith(approvedRoot + path.sep) && resolvedTarget !== approvedRoot)
+  ) {
+    throw new Error('CCTV_STORAGE_PATH_INVALID: storagePath must stay inside cctv_recordings');
+  }
+  storagePath = resolvedTarget;
   const retentionDays = config.retentionDays !== undefined ? Number(config.retentionDays) : current.retentionDays;
   const maxStorageGb = config.maxStorageGb !== undefined ? Number(config.maxStorageGb) : current.maxStorageGb;
   const autoPurgeEnabled = config.autoPurgeEnabled !== undefined ? (config.autoPurgeEnabled ? 1 : 0) : (current.autoPurgeEnabled ? 1 : 0);
@@ -203,7 +215,7 @@ export async function saveRecordingSegment(data: {
   const fullPath = path.join(rootDir, filename);
 
   const fileBuffer = data.buffer || Buffer.from(`[MEDSCRIPT-CCTV-STREAM-SEGMENT: ${filename}]`);
-  fs.writeFileSync(fullPath, encryptBufferAesGcm(fileBuffer, readExternalKey()));
+  fs.writeFileSync(fullPath, encryptBufferAesGcm(fileBuffer, getCctvStorageKey()));
 
   try {
     fs.chmodSync(fullPath, 0o600);
@@ -435,7 +447,14 @@ export async function verifyRecordingIntegrity(recordingId: number): Promise<{
   }
 
   try {
-    const buffer = decryptBufferAesGcm(fs.readFileSync(row.file_path), readExternalKey());
+    const rawEnc = fs.readFileSync(row.file_path);
+    let buffer: Buffer;
+    try {
+      buffer = decryptBufferAesGcm(rawEnc, getCctvStorageKey());
+    } catch {
+      // Fallback for legacy segments encrypted before CCTV key-domain separation
+      buffer = decryptBufferAesGcm(rawEnc, readExternalKey());
+    }
     const actualHash = crypto.createHash('sha256').update(buffer).digest('hex');
     const verified = crypto.timingSafeEqual(Buffer.from(actualHash), Buffer.from(row.checksum_sha256));
 

@@ -33,11 +33,11 @@ done
 
 # 3. Launch UI in dedicated app window or default browser
 if command -v google-chrome &>/dev/null; then
-  exec google-chrome --app="$URL" --ignore-certificate-errors 2>/dev/null || true
+  exec google-chrome --app="$URL" 2>/dev/null || true
 elif command -v chromium &>/dev/null; then
-  exec chromium --app="$URL" --ignore-certificate-errors 2>/dev/null || true
+  exec chromium --app="$URL" 2>/dev/null || true
 elif command -v brave-browser &>/dev/null; then
-  exec brave-browser --app="$URL" --ignore-certificate-errors 2>/dev/null || true
+  exec brave-browser --app="$URL" 2>/dev/null || true
 elif command -v xdg-open &>/dev/null; then
   exec xdg-open "$URL" 2>/dev/null || true
 elif command -v open &>/dev/null; then

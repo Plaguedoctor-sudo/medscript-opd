@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate } from "@/lib/utils";
-import { IpdAdmissionWithPatient } from "@/types";
+import { IpdAdmissionWithPatient, HospitalWard, HospitalBed } from "@/types";
 import { AdmitPatientModal } from "./AdmitPatientModal";
 import { STANDARD_WARDS } from "@/lib/ipd-constants";
 import {
@@ -29,8 +29,11 @@ interface IpdDashboardProps {
     totalAdmitted: number;
     totalDischarged: number;
     totalAdmissions: number;
+    totalBeds?: number;
     occupancyRate: number;
   };
+  wards?: HospitalWard[];
+  beds?: HospitalBed[];
   userRole?: string;
   initialQuery?: string;
   initialStatus?: string;
@@ -40,10 +43,17 @@ interface IpdDashboardProps {
 export function IpdDashboard({
   admissions,
   stats,
+  wards = [],
+  beds = [],
   initialQuery = "",
   initialStatus = "ADMITTED",
   initialWard = "All",
 }: IpdDashboardProps) {
+  const effectiveWards =
+    wards.length > 0
+      ? wards.map((w) => ({ name: w.name, type: w.type }))
+      : STANDARD_WARDS.map((w) => ({ name: w.name, type: w.type }));
+  const totalClinicBeds = stats.totalBeds ?? beds.length;
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
   const [selectedStatus, setSelectedStatus] = useState(initialStatus);
@@ -102,7 +112,7 @@ export function IpdDashboard({
             <div className="flex-1">
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Bed Occupancy</p>
               <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{stats.occupancyRate}%</h3>
-              <p className="text-[11px] text-slate-400 mt-0.5">40 total clinic beds</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">{totalClinicBeds} total clinic beds</p>
             </div>
             <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
               <Activity className="w-5 h-5" />
@@ -157,6 +167,8 @@ export function IpdDashboard({
           </Link>
 
           <AdmitPatientModal
+            wards={wards}
+            beds={beds}
             triggerButton={
               <Button className="gap-1.5 bg-slate-900 hover:bg-slate-800 text-white shadow-2xs">
                 <PlusCircle className="w-4 h-4" /> New Inpatient Admission
@@ -230,7 +242,7 @@ export function IpdDashboard({
             >
               All Wards
             </button>
-            {STANDARD_WARDS.map((w) => (
+            {effectiveWards.map((w) => (
               <button
                 key={w.name}
                 type="button"
@@ -261,6 +273,8 @@ export function IpdDashboard({
                   : "No inpatient admission records match your filters."}
               </p>
               <AdmitPatientModal
+                wards={wards}
+                beds={beds}
                 triggerButton={
                   <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white">
                     Admit Inpatient

@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { Medication, Patient, Prescription, IpdAdmission, LabReport, LabResultParameter, MedicalCertificate } from "@/types";
 import { decryptPhi } from "@/lib/crypto-storage";
+import { decryptPatientFields } from "@/lib/patient-phi";
 import { EditPatientModal } from "./EditPatientModal";
 import { PatientVitalsAnalytics } from "./PatientVitalsAnalytics";
 import { PatientParameterTrends } from "./PatientParameterTrends";
@@ -66,11 +67,11 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
 
   if (!patient) notFound();
 
-  // Log clinical audit trail for record viewing
+  // Log clinical audit trail for record viewing (no plaintext patient name)
   await logAuditEvent({
     action: 'PATIENT_VIEWED',
     actorRole: role.toUpperCase(),
-    details: `Patient medical profile viewed: ${patient.name} (Patient ID: ${patient.id}, Reg: ${patient.regNo || 'N/A'})`,
+    details: `Patient medical profile viewed (patientId=${patient.id}, Reg: ${patient.regNo || 'N/A'})`,
     status: 'SUCCESS',
   });
 
@@ -96,16 +97,29 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
     }),
   ]);
 
-  const typedPatient = {
-    ...patient,
-    phone: decryptPhi(patient.phone),
-    abhaId: decryptPhi(patient.abhaId),
-    abhaAddress: decryptPhi(patient.abhaAddress),
-  } as Patient;
-  const typedPrescriptions = patientPrescriptions as Prescription[];
+  const typedPatient = decryptPatientFields(patient) as Patient;
+  const typedPrescriptions = (patientPrescriptions || []).map((rx) => ({
+    ...rx,
+    chiefComplaints: rx.chiefComplaints ? decryptPhi(rx.chiefComplaints) : rx.chiefComplaints,
+    clinicalHistory: rx.clinicalHistory ? decryptPhi(rx.clinicalHistory) : rx.clinicalHistory,
+    diagnosis: rx.diagnosis ? decryptPhi(rx.diagnosis) : rx.diagnosis,
+    medications: rx.medications ? decryptPhi(rx.medications) : rx.medications,
+    advice: rx.advice ? decryptPhi(rx.advice) : rx.advice,
+    labTests: rx.labTests ? decryptPhi(rx.labTests) : rx.labTests,
+  })) as Prescription[];
   const typedAdmissions = patientAdmissions as IpdAdmission[];
-  const typedLabReports = patientLabReports as LabReport[];
-  const typedCertificates = (patientCertificatesData || []) as MedicalCertificate[];
+  const typedLabReports = (patientLabReports || []).map((r) => ({
+    ...r,
+    results: decryptPhi(r.results),
+    interpretation: r.interpretation ? decryptPhi(r.interpretation) : r.interpretation,
+    notes: r.notes ? decryptPhi(r.notes) : r.notes,
+  })) as LabReport[];
+  const typedCertificates = (patientCertificatesData || []).map((c) => ({
+    ...c,
+    diagnosis: c.diagnosis ? decryptPhi(c.diagnosis) : c.diagnosis,
+    treatmentDetails: c.treatmentDetails ? decryptPhi(c.treatmentDetails) : c.treatmentDetails,
+    remarks: c.remarks ? decryptPhi(c.remarks) : c.remarks,
+  })) as MedicalCertificate[];
 
   return (
     <div className="min-h-screen bg-background pb-12">

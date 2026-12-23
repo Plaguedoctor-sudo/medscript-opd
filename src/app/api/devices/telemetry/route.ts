@@ -146,10 +146,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const signature = req.headers.get('x-device-signature') || '';
     const result = await ingestDeviceTelemetryAction({
       ...payload,
       deviceId: String(payload.deviceId || ''),
       deviceSecret: candidateSecret || undefined,
+      deviceSignature: signature || undefined,
+      signedRawBody: rawBody,
     });
 
     return NextResponse.json({

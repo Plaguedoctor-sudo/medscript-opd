@@ -11,7 +11,8 @@ export interface PhiColumnTarget {
 }
 
 export const PHI_COLUMN_TARGETS: PhiColumnTarget[] = [
-  { table: 'patients', columns: ['name', 'blood_group', 'allergies', 'address', 'city'] },
+  { table: 'patients', columns: ['name', 'phone', 'abha_id', 'abha_address', 'blood_group', 'allergies', 'address', 'city'] },
+  { table: 'prescriptions', columns: ['chief_complaints', 'clinical_history', 'diagnosis', 'medications', 'advice', 'lab_tests'] },
   { table: 'ipd_rounds', columns: ['notes', 'treatment_orders', 'vitals'] },
   { table: 'ipd_nursing_notes', columns: ['observations', 'vitals_summary', 'handover_notes'] },
   { table: 'lab_reports', columns: ['results', 'interpretation', 'notes'] },

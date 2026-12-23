@@ -2,9 +2,11 @@
 
 import { db } from '@/db';
 import { invoices, patients, prescriptions, ipdAdmissions }  from '@/db/schema';
-import { desc, eq, like, or, and }  from 'drizzle-orm';
+import { desc, eq, like } from 'drizzle-orm';
 import { InvoiceItem, Invoice, InvoiceWithPatient, Patient, SafeClinicSettings } from '@/types';
 import { requirePermission, getCurrentUser, isDoctor, isReceptionist } from '@/lib/auth';
+import { decryptPatientFields, matchesPatientQuery } from '@/lib/patient-phi';
+import { decryptPhi } from '@/lib/crypto-storage';
 import { logAuditEvent } from '@/lib/audit';
 import { revalidatePath } from 'next/cache';
 
@@ -74,29 +76,30 @@ export async function getBillingSummary(params?: {
   const statusFilter = params?.status && params.status !== 'ALL' ? params.status : undefined;
   const limitCount = params?.limit || 50;
 
-  // Retrieve invoices joined with patient data
-  const rows = await db
+  // Retrieve invoices joined with patient data, then decrypt and filter in-memory so encrypted PHI matches
+  const rawRows = await db
     .select({
       invoice: invoices,
       patient: patients,
     })
     .from(invoices)
     .innerJoin(patients, eq(invoices.patientId, patients.id))
-    .where(
-      and(
-        statusFilter ? eq(invoices.paymentStatus, statusFilter) : undefined,
-        cleanQuery
-          ? or(
-              like(invoices.invoiceNo, `%${cleanQuery}%`),
-              like(patients.name, `%${cleanQuery}%`),
-              like(patients.phone, `%${cleanQuery}%`),
-              like(patients.regNo, `%${cleanQuery}%`)
-            )
-          : undefined
-      )
-    )
+    .where(statusFilter ? eq(invoices.paymentStatus, statusFilter) : undefined)
     .orderBy(desc(invoices.createdAt))
-    .limit(limitCount);
+    .limit(cleanQuery ? 250 : limitCount);
+
+  const decryptedRows = rawRows.map((r) => ({
+    invoice: r.invoice,
+    patient: decryptPatientFields(r.patient),
+  }));
+
+  const rows = (
+    cleanQuery
+      ? decryptedRows.filter((r) =>
+          matchesPatientQuery(r.patient, cleanQuery, [r.invoice.invoiceNo])
+        )
+      : decryptedRows
+  ).slice(0, limitCount);
 
   // Compute metrics across all invoices
   const allInvoices = await db.select().from(invoices);
@@ -248,7 +251,7 @@ export async function createInvoiceAction(data: {
     await logAuditEvent({
       action: 'INVOICE_CREATED',
       actorRole: role.toUpperCase(),
-      details: `Generated OPD Invoice ${invoiceNo} for ${patientExists.name} (Amount: ₹${totalAmount.toFixed(2)}, Status: ${paymentStatus})`,
+      details: `Generated OPD Invoice ${invoiceNo} (patientId=${data.patientId}, Amount: ₹${totalAmount.toFixed(2)}, Status: ${paymentStatus})`,
       status: 'SUCCESS',
     });
 
@@ -297,7 +300,7 @@ export async function getInvoiceDetails(id: number): Promise<{
   if (row.length === 0) return null;
 
   const inv = row[0].invoice;
-  const pat = row[0].patient;
+  const pat = decryptPatientFields(row[0].patient);
   const rawSettings = (await db.query.clinicSettings.findFirst()) || null;
   const settings: SafeClinicSettings | null = rawSettings
     ? {
@@ -330,7 +333,7 @@ export async function getInvoiceDetails(id: number): Promise<{
       where: eq(prescriptions.id, inv.prescriptionId),
     });
     if (rx) {
-      prescriptionDetails = { diagnosis: rx.diagnosis, createdAt: rx.createdAt };
+      prescriptionDetails = { diagnosis: decryptPhi(rx.diagnosis), createdAt: rx.createdAt };
     }
   }
 
@@ -483,29 +486,12 @@ export async function searchPatientsForBilling(query: string): Promise<Patient[]
   const clean = query.trim();
   if (!clean) {
     const recent = await db.select().from(patients).orderBy(desc(patients.id)).limit(10);
-    return recent;
+    return recent.map((p) => decryptPatientFields(p));
   }
 
-  let hyphenated = clean;
-  if (/^\d{9,}$/.test(clean)) {
-    hyphenated = `${clean.slice(0, 8)}-${clean.slice(8)}`;
-  }
-  const digitsOnly = clean.replace(/\D/g, "");
-
-  const results = await db
-    .select()
-    .from(patients)
-    .where(
-      or(
-        like(patients.name, `%${clean}%`),
-        like(patients.phone, `%${clean}%`),
-        digitsOnly.length >= 3 ? like(patients.phone, `%${digitsOnly}%`) : undefined,
-        like(patients.regNo, `%${clean}%`),
-        like(patients.regNo, `%${hyphenated}%`),
-        like(patients.abhaId, `%${clean}%`)
-      )
-    )
-    .limit(10);
-
-  return results;
+  const allPatients = await db.select().from(patients).orderBy(desc(patients.id));
+  return allPatients
+    .map((p) => decryptPatientFields(p))
+    .filter((p) => matchesPatientQuery(p, clean))
+    .slice(0, 10);
 }

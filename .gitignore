@@ -89,6 +89,7 @@ android/local.properties
 /test-results/
 /tsconfig.json.turbopack
 /src/.next/
+/.secure-channel/
 
 
 

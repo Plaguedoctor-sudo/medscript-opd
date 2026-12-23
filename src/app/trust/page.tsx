@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { ShieldCheck, Download, Terminal, Copy, Check, AlertCircle, Lock, Globe, Monitor, Laptop, Smartphone, Tablet, ArrowLeft, CheckCircle2 }  from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,8 +15,22 @@ const subscribe = () => () => {};
 export default function TrustOnboardingPage() {
   const [activeTab, setActiveTab] = useState<TabKey>('chrome');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [caSha256, setCaSha256] = useState<string | null>(null);
   // Derive client-only location values without setState in an effect.
   const currentOrigin = useSyncExternalStore(subscribe, () => window.location.origin, () => '');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/ssl/download-ca?format=info')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { sha256?: string } | null) => {
+        if (active && data?.sha256) setCaSha256(data.sha256);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const copyToClipboard = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -68,21 +82,19 @@ export default function TrustOnboardingPage() {
 
       {/* Main Body */}
       <main className="max-w-6xl mx-auto px-4 py-8 flex-1 w-full space-y-8">
-        {/* Quickest Fix Banner: thisisunsafe / proceed anyway */}
+        {/* TLS Trust Policy Banner */}
         <div className="bg-amber-50 border border-amber-300 rounded-2xl p-5 shadow-sm">
           <div className="flex items-start gap-4">
-            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 font-black text-lg">⚡</div>
+            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <AlertCircle className="w-5 h-5" />
+            </div>
             <div className="flex-1 min-w-0">
-              <div className="font-bold text-amber-900 text-sm mb-1">Quickest Fix: Bypass the SSL Warning in 2 Seconds</div>
+              <div className="font-bold text-amber-900 text-sm mb-1">Do Not Bypass TLS Warnings</div>
               <p className="text-xs text-amber-800 leading-relaxed">
-                If Chrome / Edge is showing <strong>&quot;Your connection is not private&quot;</strong>, you can skip the warning
-                immediately without installing any certificate:
+                If your browser shows a certificate warning on first visit, install the verified{' '}
+                <strong>MedScript Clinic Root CA</strong> below and compare its SHA-256 fingerprint before trusting.
+                Never click through unverified certificate prompts or disable browser TLS checks on clinic devices.
               </p>
-              <ol className="mt-2 space-y-1 text-xs text-amber-800 list-decimal pl-4">
-                <li>Click anywhere on the <strong>grey background</strong> of the browser warning page (not on any button)</li>
-                <li>Type the hidden passphrase: <code className="bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded font-mono font-bold text-amber-900 select-all">thisisunsafe</code> — no Enter key needed</li>
-                <li>The page will immediately load MedScript OPD. For a permanent fix, follow the platform guide below.</li>
-              </ol>
             </div>
           </div>
         </div>
@@ -111,6 +123,23 @@ export default function TrustOnboardingPage() {
                 </Button>
               </a>
             </div>
+            {caSha256 && (
+              <div className="pt-2">
+                <div className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-slate-950/70 border border-slate-700/80 px-3 py-2 text-xs">
+                  <span className="text-slate-400 font-semibold">Root CA SHA-256:</span>
+                  <code className="font-mono text-emerald-300 break-all select-all">{caSha256}</code>
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(caSha256, 'ca-sha256')}
+                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600"
+                    title="Copy Root CA SHA-256 Fingerprint"
+                  >
+                    {copiedKey === 'ca-sha256' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedKey === 'ca-sha256' ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

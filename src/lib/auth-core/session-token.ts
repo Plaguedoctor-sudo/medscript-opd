@@ -52,22 +52,21 @@ export function createSessionToken(role: UserRole = 'doctor', userId?: number, c
     token = `${timestamp}.${role}.${uId}.${signature}`;
   }
 
-  // Persist a per-token session record so individual tokens can be revoked
-  // (P0-C) without invalidating every other active session for the user.
-  try {
-    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const expiresAt = Date.now() + SESSION_DURATION_MS;
-    sqlite
-      .prepare(
-        `INSERT INTO sessions (token_hash, user_id, user_role, ip_address, expires_at, created_at, last_used_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(tokenHash, userId ?? null, role, clientIp ?? null, expiresAt, Date.now(), Date.now());
-  } catch (err) {
-    // Never let a recording failure prevent issuing a token; fail open here
-    // so login still works while revocation coverage is degraded.
-    console.error('Failed to persist session record:', err);
-  }
+  // Persist a per-token session record so individual tokens can be revoked (P0-C)
+  // and idle timeouts enforced. Fail closed if persistence fails.
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const expiresAt = Date.now() + SESSION_DURATION_MS;
+  const now = Date.now();
+  sqlite
+    .prepare(
+      `INSERT INTO sessions (token_hash, user_id, user_role, ip_address, expires_at, created_at, last_used_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(token_hash) DO UPDATE SET
+         expires_at = excluded.expires_at,
+         revoked_at = NULL,
+         last_used_at = excluded.last_used_at`
+    )
+    .run(tokenHash, userId ?? null, role, clientIp ?? null, expiresAt, now, now);
 
   return token;
 }
@@ -131,13 +130,12 @@ function isSessionRevoked(tokenHash: string): boolean {
       .get(tokenHash) as
         | { revoked_at?: number | null; expires_at?: number | null }
         | undefined;
-    // No persisted record => legacy token issued before P0-C; allow it.
-    if (!row) return false;
+    // Fail closed: any token not backed by an active row in `sessions` is rejected.
+    if (!row) return true;
     if (row.revoked_at) return true;
     if (row.expires_at && Date.now() > row.expires_at) return true;
     return false;
-  } catch (err) {
-    if (isSchemaMigrationError(err)) return false;
+  } catch {
     return true;
   }
 }
@@ -196,9 +194,12 @@ function finalizeSessionActivity(token: string, parsed: ParsedSessionToken): Par
     const row = sqlite
       .prepare('SELECT last_used_at FROM sessions WHERE token_hash = ?')
       .get(tokenHash) as { last_used_at?: number | null } | undefined;
+    if (!row || row.last_used_at == null) {
+      return { valid: false, role: 'receptionist' };
+    }
     const now = Date.now();
     const idleLimitMs = minutes * 60 * 1000;
-    const lastUsed = row?.last_used_at ?? now;
+    const lastUsed = row.last_used_at;
     if (now - lastUsed > idleLimitMs) {
       sqlite
         .prepare('UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL')
@@ -260,6 +261,8 @@ export function parseSessionToken(token: string | undefined | null, clientIp?: s
   }
 
   if (parts.length === 4) {
+    // Unbound 4-part tokens are never accepted when a request clientIp is present.
+    if (clientIp) return { valid: false, role: 'receptionist' };
     const [timestampStr, roleStr, userIdStr, signature] = parts;
     if (!isValidUserRole(roleStr)) return { valid: false, role: 'receptionist' };
     const expectedSignature = crypto
@@ -281,31 +284,6 @@ export function parseSessionToken(token: string | undefined | null, clientIp?: s
       role: staffStatus.effectiveRole,
       userId: isNaN(userId) || userId === 0 ? undefined : userId,
     });
-  }
-
-  if (parts.length === 3) {
-    const [timestampStr, roleStr, signature] = parts;
-    if (!isValidUserRole(roleStr)) return { valid: false, role: 'receptionist' };
-    const expectedSignature = crypto
-      .createHmac('sha256', secret)
-      .update(`session:${timestampStr}:${roleStr}`)
-      .digest('hex');
-    if (!safeCompare(signature, expectedSignature)) return { valid: false, role: 'receptionist' };
-    if (verifyTimestampWindow(timestampStr) === null) return { valid: false, role: 'receptionist' };
-    if (isSessionRevoked(tokenHash)) return { valid: false, role: 'receptionist' };
-    return finalizeSessionActivity(token, { valid: true, role: roleStr });
-  }
-
-  if (parts.length === 2) {
-    const [timestampStr, signature] = parts;
-    const expectedSignature = crypto
-      .createHmac('sha256', secret)
-      .update(`session:${timestampStr}`)
-      .digest('hex');
-    if (!safeCompare(signature, expectedSignature)) return { valid: false, role: 'receptionist' };
-    if (verifyTimestampWindow(timestampStr) === null) return { valid: false, role: 'receptionist' };
-    if (isSessionRevoked(tokenHash)) return { valid: false, role: 'receptionist' };
-    return finalizeSessionActivity(token, { valid: true, role: 'doctor' });
   }
 
   return { valid: false, role: 'receptionist' };

@@ -145,6 +145,8 @@ try {
   // Ignore on non-POSIX filesystems
 }
 
-seedInitialClinicData(sqlite, process.env.MEDSCRIPT_ALLOW_SIMULATED_CCTV === 'true');
+if (process.env.MEDSCRIPT_DEMO_SEED === 'true') {
+  seedInitialClinicData(sqlite, process.env.MEDSCRIPT_ALLOW_SIMULATED_CCTV === 'true');
+}
 
 export const db = drizzle(sqlite, { schema });

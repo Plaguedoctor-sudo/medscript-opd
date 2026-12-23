@@ -1,7 +1,7 @@
 import { db, sqlite } from '@/db';
 import { clinicSettings } from '@/db/schema';
 import { eq } from 'drizzle-orm';
-import { encryptPhiV2, decryptPhi } from '@/lib/crypto-storage';
+import { encryptPhiV4, decryptPhiStrict } from '@/lib/crypto-storage';
 import { verifyAndConsumeBackupCode, verifyTotpToken } from '@/lib/totp';
 
 export interface EffectiveMfaState {
@@ -48,7 +48,7 @@ export async function resolveEffectiveMfa(userId?: number | null): Promise<Effec
       if (staff && Boolean(staff.mfa_enabled) && staff.mfa_secret) {
         return {
           enabled: true,
-          secret: decryptPhi(staff.mfa_secret),
+          secret: decryptPhiStrict(staff.mfa_secret),
           backupCodesJson: staff.mfa_backup_codes ?? null,
           source: 'user',
           sourceUserId: userId,
@@ -78,7 +78,7 @@ export async function resolveEffectiveMfa(userId?: number | null): Promise<Effec
   if (settings?.mfaEnabled && settings.mfaSecret) {
     return {
       enabled: true,
-      secret: decryptPhi(settings.mfaSecret),
+      secret: decryptPhiStrict(settings.mfaSecret),
       backupCodesJson: settings.mfaBackupCodes ?? null,
       source: 'clinic',
       sourceUserId: userId ?? null,
@@ -141,7 +141,7 @@ export async function enablePerUserMfa(params: {
   secret: string;
   backupCodesJson: string;
 }): Promise<void> {
-  const encryptedSecret = encryptPhiV2(params.secret);
+  const encryptedSecret = encryptPhiV4(params.secret);
 
   if (params.userId && params.userId > 0) {
     sqlite
@@ -154,7 +154,7 @@ export async function enablePerUserMfa(params: {
       .update(clinicSettings)
       .set({
         mfaEnabled: true,
-        mfaSecret: params.secret,
+        mfaSecret: encryptedSecret,
         mfaBackupCodes: params.backupCodesJson,
       })
       .where(eq(clinicSettings.id, 1));

@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { SESSION_COOKIE_NAME, parseSessionToken } from '@/lib/auth';
 import { getClientIp } from '@/lib/rate-limiter';
 import { canDo } from '@/lib/role-scope';
-import { readExternalKey } from '@/lib/external-kms';
+import { getAuditIntegrityKey } from '@/lib/key-domains';
 import { readWormEntries } from '@/lib/audit-worm';
 import { auditMerkleRoot } from '@/lib/merkle-audit';
 import { signAuditExport } from '@/lib/audit-export';
@@ -27,7 +27,7 @@ export async function GET() {
       merkleRoot: auditMerkleRoot(),
       entries,
     },
-    readExternalKey()
+    getAuditIntegrityKey()
   );
 
   await logAuditEvent({

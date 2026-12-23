@@ -5,6 +5,7 @@ import { hospitalBeds, hospitalWards, ipdAdmissions, patients } from '@/db/schem
 import { eq, and, inArray } from 'drizzle-orm';
 import { requirePermission } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
+import { decryptPhi } from '@/lib/crypto-storage';
 
 export interface WardMapData {
   wards: Array<{
@@ -61,13 +62,14 @@ export async function getWardMapDataAction(): Promise<WardMapData> {
     })),
     beds: beds.map((bed) => {
       const admission = bed.currentAdmissionId ? byId.get(bed.currentAdmissionId) : undefined;
+      const rawName = admission?.patientName ?? bed.patientName;
       return {
         id: bed.id,
         wardId: bed.wardId,
         wardName: bed.wardName,
         bedNumber: bed.bedNumber,
         status: bed.status,
-        patientName: admission?.patientName ?? bed.patientName,
+        patientName: rawName ? decryptPhi(rawName) : null,
         patientRegNo: admission?.patientRegNo ?? bed.patientRegNo,
         currentAdmissionId: bed.currentAdmissionId,
       };

@@ -43,6 +43,7 @@ KMS_ENV_FILE="$DIR/security/local-kms.env"
 # Local development fallback for appliances with no attached hardware KMS device.
 # Operator-injected secrets and a connected KMS device always take precedence.
 ensure_local_kms_keys() {
+    [ "${MEDSCRIPT_HOST_BOUND_KEYS:-}" = "true" ] && return 0
     [ -f "$KMS_ENV_FILE" ] && { chmod 600 "$KMS_ENV_FILE" 2>/dev/null || true; return 0; }
     [ -n "${MEDSCRIPT_KMS_KEY:-}" ] && return 0
     [ -n "${SESSION_SECRET:-}" ] && return 0

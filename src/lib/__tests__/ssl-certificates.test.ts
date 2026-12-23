@@ -65,7 +65,9 @@ describe('Clinic SSL Certificate & Browser Trust Engine', () => {
 
     const text = await res.text();
     expect(text).toContain('certutil -addstore -f "ROOT"');
-    expect(text).toContain('https://192.168.1.100:3000/MedScript-Clinic-Root-CA.crt');
+    expect(text).toContain('http://192.168.1.100:3000/api/ssl/download-ca');
+    expect(text).toContain('Get-FileHash');
+    expect(text).not.toContain('ServerCertificateValidationCallback');
   });
 
   it('neutralizes malicious Host header injection in /api/ssl/download-installer (SEC-01 / CWE-94)', async () => {
@@ -85,7 +87,7 @@ describe('Clinic SSL Certificate & Browser Trust Engine', () => {
       const res = await getDownloadInstaller(req);
       const text = await res.text();
       expect(text).not.toContain(badHost);
-      expect(text).toContain('https://localhost:3000/MedScript-Clinic-Root-CA.crt');
+      expect(text).toContain('http://localhost:3000/api/ssl/download-ca');
     }
   });
 

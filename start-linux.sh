@@ -29,10 +29,14 @@ if [ ! -d "node_modules" ]; then
     npm install
 fi
 
-# 3. Check database
+# 3. Initialize empty database schema if missing (never auto-seed demo patients in clinic mode)
 if [ ! -f "sqlite.db" ]; then
-    echo "[INFO] Initializing new clinic database..."
-    npm run db:seed
+    echo "[INFO] Initializing clean clinic database schema..."
+    if [ -x "$DIR/node_modules/.bin/tsx" ]; then
+        "$DIR/node_modules/.bin/tsx" -e "import('./src/db/index.js').then(() => process.exit(0))"
+    else
+        npx tsx -e "import('./src/db/index.js').then(() => process.exit(0))"
+    fi
 fi
 
 # 4. Check production build
@@ -45,11 +49,11 @@ fi
 (
     sleep 2
     if command -v google-chrome &> /dev/null; then
-        google-chrome --app="https://localhost:3000" --ignore-certificate-errors &> /dev/null || true
+        google-chrome --app="https://localhost:3000" &> /dev/null || true
     elif command -v chromium &> /dev/null; then
-        chromium --app="https://localhost:3000" --ignore-certificate-errors &> /dev/null || true
+        chromium --app="https://localhost:3000" &> /dev/null || true
     elif command -v brave-browser &> /dev/null; then
-        brave-browser --app="https://localhost:3000" --ignore-certificate-errors &> /dev/null || true
+        brave-browser --app="https://localhost:3000" &> /dev/null || true
     elif command -v xdg-open &> /dev/null; then
         xdg-open "https://localhost:3000" &> /dev/null || true
     elif command -v open &> /dev/null; then

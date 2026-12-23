@@ -120,8 +120,25 @@ describe('Linux-Style System Component Upgrade & Package Manager Engine', () => 
     }
   });
 
-  it('upgrades all remaining components in batch like apt-get upgrade -y', async () => {
-    const res = await upgradeAllComponents('CMO Admin');
+  it('rejects batch upgradeAllComponents without valid signed artifacts', async () => {
+    const prevKey = process.env.MEDSCRIPT_UPGRADE_SIGNING_KEY;
+    delete process.env.MEDSCRIPT_UPGRADE_SIGNING_KEY;
+    await expect(upgradeAllComponents('CMO Admin')).rejects.toThrow(/UPGRADE_SIGNATURE_REQUIRED/);
+    if (prevKey !== undefined) process.env.MEDSCRIPT_UPGRADE_SIGNING_KEY = prevKey;
+  });
+
+  it('upgrades all remaining components in batch like apt-get upgrade -y when signatures are valid', async () => {
+    const signingKey = 'upgrade-signing-key-0123456789abcdef0123456789abcdef';
+    process.env.MEDSCRIPT_UPGRADE_SIGNING_KEY = signingKey;
+    const pendingBefore = getSystemComponents().filter(
+      (c) => c.status !== 'UP_TO_DATE' || c.installedVersion !== c.availableVersion
+    );
+    const signatures: Record<string, string> = {};
+    for (const comp of pendingBefore) {
+      signatures[comp.id] = signUpgradeArtifact(comp.id, comp.availableVersion, signingKey);
+    }
+
+    const res = await upgradeAllComponents('CMO Admin', signatures);
     expect(res.success).toBe(true);
     expect(res.logs.some((l) => l.includes('$ medscript-apt upgrade -y'))).toBe(true);
     expect(res.logs.some((l) => l.includes('All'))).toBe(true);

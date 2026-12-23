@@ -3,7 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import { db } from "@/db";
 import { clinicSettings, patients, prescriptions } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -11,7 +11,7 @@ import { revalidatePath } from "next/cache";
 import { SafeClinicSettings } from "@/types";
 import { requireRole } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
-import { encryptPhi, decryptPhi } from "@/lib/crypto-storage";
+import { encryptPhiV4, decryptPhiStrict } from "@/lib/crypto-storage";
 
 export async function getSettings(): Promise<SafeClinicSettings | null> {
   await requireRole(['doctor'], '/settings');
@@ -133,10 +133,10 @@ export async function saveSettings(formData: FormData): Promise<SafeClinicSettin
     data.logoUrl = logoUrl;
   }
   if (whatsappCloudToken !== undefined && whatsappCloudToken !== "") {
-    data.whatsappCloudToken = encryptPhi(whatsappCloudToken);
+    data.whatsappCloudToken = encryptPhiV4(whatsappCloudToken);
   }
   if (cloudSyncApiKey !== undefined && cloudSyncApiKey !== "") {
-    data.cloudSyncApiKey = encryptPhi(cloudSyncApiKey);
+    data.cloudSyncApiKey = encryptPhiV4(cloudSyncApiKey);
   }
 
   if (role !== 'admin_doctor' && existing) {
@@ -208,11 +208,11 @@ export async function seedDemoData(): Promise<void> {
       .insert(patients)
       .values({
         regNo: "20260826-1",
-        name: "Amit Verma",
+        name: encryptPhiV4("Amit Verma"),
         age: 42,
         gender: "Male",
-        phone: "+91 98765 43210",
-        abhaId: "14-2345-6789-0123",
+        phone: encryptPhiV4("+91 98765 43210"),
+        abhaId: encryptPhiV4("14-2345-6789-0123"),
         createdAt: new Date(now - 28 * DAY),
       })
       .returning();
@@ -221,11 +221,11 @@ export async function seedDemoData(): Promise<void> {
       .insert(patients)
       .values({
         regNo: "20260913-1",
-        name: "Priya Patel",
+        name: encryptPhiV4("Priya Patel"),
         age: 29,
         gender: "Female",
-        phone: "+91 98234 56789",
-        abhaId: "14-9876-5432-1098",
+        phone: encryptPhiV4("+91 98234 56789"),
+        abhaId: encryptPhiV4("14-9876-5432-1098"),
         createdAt: new Date(now - 10 * DAY),
       })
       .returning();
@@ -239,10 +239,10 @@ export async function seedDemoData(): Promise<void> {
         pulse: "84",
         temp: "99.2",
         spo2: "97",
-        chiefComplaints: "Headache, persistent fatigue, and elevated BP readings at home",
-        clinicalHistory: "Sedentary lifestyle, high sodium diet, no prior BP medication",
-        diagnosis: "Essential Stage 2 Hypertension & Mild Viral Pharyngitis",
-        medications: JSON.stringify([
+        chiefComplaints: encryptPhiV4("Headache, persistent fatigue, and elevated BP readings at home"),
+        clinicalHistory: encryptPhiV4("Sedentary lifestyle, high sodium diet, no prior BP medication"),
+        diagnosis: encryptPhiV4("Essential Stage 2 Hypertension & Mild Viral Pharyngitis"),
+        medications: encryptPhiV4(JSON.stringify([
           {
             name: "Telmisartan",
             strength: "40mg",
@@ -267,9 +267,9 @@ export async function seedDemoData(): Promise<void> {
             duration: "5 days",
             instruction: "At night before sleeping",
           },
-        ]),
-        advice: "Strict low sodium diet (< 2g/day), avoid fried snacks, 30 min daily brisk walk",
-        labTests: "Serum Creatinine, Fasting Blood Sugar, Lipid Profile, ECG",
+        ])),
+        advice: encryptPhiV4("Strict low sodium diet (< 2g/day), avoid fried snacks, 30 min daily brisk walk"),
+        labTests: encryptPhiV4("Serum Creatinine, Fasting Blood Sugar, Lipid Profile, ECG"),
         followUpDate: new Date(now - 14 * DAY).toISOString().split("T")[0],
         createdAt: new Date(now - 28 * DAY),
       },
@@ -281,10 +281,10 @@ export async function seedDemoData(): Promise<void> {
         pulse: "78",
         temp: "98.6",
         spo2: "98",
-        chiefComplaints: "Follow-up for BP review. Headache improved, mild pedal puffiness in evenings",
-        clinicalHistory: "Responding favorably to Telmisartan",
-        diagnosis: "Essential Hypertension - Stage 1 (Improving)",
-        medications: JSON.stringify([
+        chiefComplaints: encryptPhiV4("Follow-up for BP review. Headache improved, mild pedal puffiness in evenings"),
+        clinicalHistory: encryptPhiV4("Responding favorably to Telmisartan"),
+        diagnosis: encryptPhiV4("Essential Hypertension - Stage 1 (Improving)"),
+        medications: encryptPhiV4(JSON.stringify([
           {
             name: "Telmisartan",
             strength: "40mg",
@@ -301,9 +301,9 @@ export async function seedDemoData(): Promise<void> {
             duration: "30 days",
             instruction: "Added for tighter evening control",
           },
-        ]),
-        advice: "Maintain daily salt restriction, continue morning walking routine",
-        labTests: "Repeat serum electrolytes in 4 weeks",
+        ])),
+        advice: encryptPhiV4("Maintain daily salt restriction, continue morning walking routine"),
+        labTests: encryptPhiV4("Repeat serum electrolytes in 4 weeks"),
         followUpDate: new Date(now + 14 * DAY).toISOString().split("T")[0],
         createdAt: new Date(now - 14 * DAY),
       },
@@ -315,10 +315,10 @@ export async function seedDemoData(): Promise<void> {
         pulse: "72",
         temp: "98.4",
         spo2: "99",
-        chiefComplaints: "Routine follow-up. Feeling energetic, no headaches, no visual disturbances",
-        clinicalHistory: "Well-controlled hypertension on combination therapy",
-        diagnosis: "Essential Hypertension - Target Controlled (Normal Range)",
-        medications: JSON.stringify([
+        chiefComplaints: encryptPhiV4("Routine follow-up. Feeling energetic, no headaches, no visual disturbances"),
+        clinicalHistory: encryptPhiV4("Well-controlled hypertension on combination therapy"),
+        diagnosis: encryptPhiV4("Essential Hypertension - Target Controlled (Normal Range)"),
+        medications: encryptPhiV4(JSON.stringify([
           {
             name: "Telmisartan",
             strength: "40mg",
@@ -335,9 +335,9 @@ export async function seedDemoData(): Promise<void> {
             duration: "60 days",
             instruction: "Evening bedtime dose",
           },
-        ]),
-        advice: "Excellent response. Continue regular physical activity and diet control",
-        labTests: "Annual wellness panel after 6 months",
+        ])),
+        advice: encryptPhiV4("Excellent response. Continue regular physical activity and diet control"),
+        labTests: encryptPhiV4("Annual wellness panel after 6 months"),
         followUpDate: new Date(now + 60 * DAY).toISOString().split("T")[0],
         createdAt: new Date(now - 2 * DAY),
       },
@@ -349,10 +349,10 @@ export async function seedDemoData(): Promise<void> {
         pulse: "74",
         temp: "98.4",
         spo2: "99",
-        chiefComplaints: "Epigastric burning sensation, post-prandial fullness for 1 week",
-        clinicalHistory: "Frequent skipping of meals, high tea/coffee consumption",
-        diagnosis: "Non-Ulcer Dyspepsia (GERD / Acid Peptic Disease)",
-        medications: JSON.stringify([
+        chiefComplaints: encryptPhiV4("Epigastric burning sensation, post-prandial fullness for 1 week"),
+        clinicalHistory: encryptPhiV4("Frequent skipping of meals, high tea/coffee consumption"),
+        diagnosis: encryptPhiV4("Non-Ulcer Dyspepsia (GERD / Acid Peptic Disease)"),
+        medications: encryptPhiV4(JSON.stringify([
           {
             name: "Pantoprazole + Domperidone",
             strength: "40mg/30mg",
@@ -369,9 +369,9 @@ export async function seedDemoData(): Promise<void> {
             duration: "7 days",
             instruction: "Shake well before use, avoid food for 30 mins after syrup",
           },
-        ]),
-        advice: "Small frequent meals, avoid spicy/fried foods and caffeine, elevate head while sleeping",
-        labTests: "Ultrasound Abdomen if symptoms persist",
+        ])),
+        advice: encryptPhiV4("Small frequent meals, avoid spicy/fried foods and caffeine, elevate head while sleeping"),
+        labTests: encryptPhiV4("Ultrasound Abdomen if symptoms persist"),
         followUpDate: new Date(now).toISOString().split("T")[0],
         createdAt: new Date(now - 10 * DAY),
       },
@@ -383,10 +383,10 @@ export async function seedDemoData(): Promise<void> {
         pulse: "70",
         temp: "98.5",
         spo2: "99",
-        chiefComplaints: "Follow-up for GERD. Burning significantly subsided, no regurgitation",
-        clinicalHistory: "Complete resolution of acute symptoms",
-        diagnosis: "Acid Peptic Disease - Symptomatically Controlled",
-        medications: JSON.stringify([
+        chiefComplaints: encryptPhiV4("Follow-up for GERD. Burning significantly subsided, no regurgitation"),
+        clinicalHistory: encryptPhiV4("Complete resolution of acute symptoms"),
+        diagnosis: encryptPhiV4("Acid Peptic Disease - Symptomatically Controlled"),
+        medications: encryptPhiV4(JSON.stringify([
           {
             name: "Pantoprazole",
             strength: "40mg",
@@ -395,9 +395,9 @@ export async function seedDemoData(): Promise<void> {
             duration: "14 days",
             instruction: "Taper to single agent before breakfast",
           },
-        ]),
-        advice: "Continue regular meal timings, reduce stress and late-night snacking",
-        labTests: "None required at present",
+        ])),
+        advice: encryptPhiV4("Continue regular meal timings, reduce stress and late-night snacking"),
+        labTests: encryptPhiV4("None required at present"),
         followUpDate: new Date(now + 30 * DAY).toISOString().split("T")[0],
         createdAt: new Date(now - 1 * DAY),
       },
@@ -520,9 +520,9 @@ export async function saveGoogleDriveConfigAction(data: {
       });
     }
 
-    // Encrypt sensitive cloud private keys & passphrases at rest using AES-256-GCM (WSTG-CRYP-04)
-    const storedPrivateKey = cleanPrivateKey ? encryptPhi(cleanPrivateKey) : undefined;
-    const storedEncryptionKey = cleanEncryptionKey ? encryptPhi(cleanEncryptionKey) : undefined;
+    // Encrypt sensitive cloud private keys & passphrases at rest using AES-256-GCM (v4 per-record DEK)
+    const storedPrivateKey = cleanPrivateKey ? encryptPhiV4(cleanPrivateKey) : undefined;
+    const storedEncryptionKey = cleanEncryptionKey ? encryptPhiV4(cleanEncryptionKey) : undefined;
 
     // If private key was provided, update it; otherwise preserve existing
     if (storedPrivateKey) {
@@ -589,7 +589,7 @@ export async function testGoogleDriveAction(data: {
     const existing = sqlite
       .prepare('SELECT gdrive_private_key FROM clinic_settings WHERE id = 1')
       .get() as { gdrive_private_key?: string } | undefined;
-    keyToUse = existing?.gdrive_private_key ? decryptPhi(existing.gdrive_private_key) : undefined;
+    keyToUse = existing?.gdrive_private_key ? decryptPhiStrict(existing.gdrive_private_key) : undefined;
   }
 
   if (!keyToUse) {
@@ -685,7 +685,7 @@ export async function regenerateSslCertificatesAction(): Promise<{ success: bool
       throw new Error('generate-ssl.sh script not found on server.');
     }
 
-    execSync(`bash "${scriptPath}"`, { stdio: 'pipe' });
+    execFileSync('bash', [scriptPath], { stdio: 'pipe' });
 
     // Verify Root CA exists and copy to public
     const certDir = path.join(process.cwd(), 'certificates');

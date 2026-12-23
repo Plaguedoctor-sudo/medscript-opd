@@ -37,7 +37,8 @@ import {
 export async function loginWithPinImpl(
   pin: string,
   targetRedirect?: string,
-  mfaCode?: string
+  mfaCode?: string,
+  staffLoginId?: string
 ): Promise<LoginResult> {
   const trimmedPin = pin.trim();
   const clientIp = await getClientIp();
@@ -115,7 +116,42 @@ export async function loginWithPinImpl(
     };
   }
 
-  // 2a. Verify 24-Hour Role Authorization Policy
+  // 2a. Resolve bound staff identity and verify 24-Hour Role Authorization Policy
+  let boundStaffUser: { id: number; role: string } | undefined;
+  const cleanStaffLoginId = staffLoginId?.trim();
+  if (cleanStaffLoginId) {
+    boundStaffUser = sqlite
+      .prepare('SELECT id, role FROM staff_users WHERE login_id = ? AND is_active = 1 LIMIT 1')
+      .get(cleanStaffLoginId) as { id: number; role: string } | undefined;
+    if (!boundStaffUser) {
+      return {
+        success: false,
+        error: 'Specified Staff Login ID is inactive or unknown.',
+      };
+    }
+    const roleMatches = isDoctor(userRole)
+      ? isDoctor(boundStaffUser.role as UserRole)
+      : !isDoctor(boundStaffUser.role as UserRole);
+    if (!roleMatches) {
+      return {
+        success: false,
+        error: 'Desk PIN role does not match the specified Staff Login ID.',
+      };
+    }
+    userRole = boundStaffUser.role as UserRole;
+  } else if (userRole === 'admin_doctor') {
+    boundStaffUser = sqlite
+      .prepare("SELECT id, role FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1 ORDER BY id ASC LIMIT 1")
+      .get() as { id: number; role: string } | undefined;
+  } else {
+    const receptionistMatches = sqlite
+      .prepare("SELECT id, role FROM staff_users WHERE role = 'receptionist' AND is_active = 1 ORDER BY id ASC LIMIT 2")
+      .all() as { id: number; role: string }[];
+    if (receptionistMatches.length === 1) {
+      boundStaffUser = receptionistMatches[0];
+    }
+  }
+
   // For security reasons, desk PIN can only be used if a user with that role has logged in with full credentials within 24 hours
   const rolePinStatus = getRolePinStatus(userRole);
   if (!rolePinStatus.isActive) {
@@ -134,12 +170,9 @@ export async function loginWithPinImpl(
     };
   }
 
-  // 2b. If Doctor and Multi-Factor Authentication (MFA) is enabled, verify 2nd factor with dual rate limiting
-  if (isDoctor(userRole)) {
-    const deskAdminRow = sqlite
-      .prepare("SELECT id FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1 ORDER BY id ASC LIMIT 1")
-      .get() as { id: number } | undefined;
-    const pinMfaState = await resolveEffectiveMfa(deskAdminRow?.id);
+  // 2b. If Doctor or per-user MFA is enabled, verify 2nd factor with dual rate limiting
+  if (isDoctor(userRole) || boundStaffUser?.id) {
+    const pinMfaState = await resolveEffectiveMfa(boundStaffUser?.id);
     if (pinMfaState.enabled && pinMfaState.secret) {
       const mfaOutcome = await verifyDualRateLimitedMfaChallenge({
         mfaCode,
@@ -191,13 +224,7 @@ export async function loginWithPinImpl(
   });
 
   // 4. Create cryptographically signed role session token and set secure HTTP-only cookie
-  let userIdToUse: number | undefined = undefined;
-  if (userRole === 'admin_doctor') {
-    const adminUser = sqlite
-      .prepare("SELECT id FROM staff_users WHERE role = 'admin_doctor' AND is_active = 1 LIMIT 1")
-      .get() as { id: number } | undefined;
-    userIdToUse = adminUser?.id;
-  }
+  const userIdToUse = boundStaffUser?.id;
   const token = createSessionToken(userRole, userIdToUse, clientIp);
   const cookieStore = await cookies();
 

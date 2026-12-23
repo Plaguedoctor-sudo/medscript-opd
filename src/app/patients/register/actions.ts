@@ -3,7 +3,7 @@
 import { sqlite } from '@/db';
 import { requirePermission, getCurrentUser } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
-import { encryptPhiV2 } from '@/lib/crypto-storage';
+import { encryptPhiV4 } from '@/lib/crypto-storage';
 import { revalidatePath } from 'next/cache';
 import { assertClinicalMutationsAllowed } from '@/lib/lockdown-guard';
 
@@ -50,20 +50,23 @@ export async function registerPatientAction(
   const regNo = `${datePrefix}-${nextSeq}`;
 
   try {
-    const encryptedPhone = phone ? encryptPhiV2(phone.trim()) : null;
-    const encryptedAbhaId = abhaId ? encryptPhiV2(abhaId.trim()) : null;
+    const encryptedName = encryptPhiV4(name.trim());
+    const encryptedPhone = phone ? encryptPhiV4(phone.trim()) : null;
+    const encryptedBloodGroup = bloodGroup?.trim() ? encryptPhiV4(bloodGroup.trim()) : null;
+    const encryptedAllergies = allergies?.trim() ? encryptPhiV4(allergies.trim()) : null;
+    const encryptedAbhaId = abhaId ? encryptPhiV4(abhaId.trim()) : null;
 
     const stmt = sqlite.prepare(
       `INSERT INTO patients (name, age, gender, phone, blood_group, allergies, abha_id, reg_no, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     const result = stmt.run(
-      name.trim(),
+      encryptedName,
       age,
       gender,
       encryptedPhone,
-      bloodGroup || null,
-      allergies?.trim() || null,
+      encryptedBloodGroup,
+      encryptedAllergies,
       encryptedAbhaId,
       regNo,
       Date.now()
@@ -74,7 +77,7 @@ export async function registerPatientAction(
     await logAuditEvent({
       action: 'PATIENT_CREATED',
       actorRole: role.toUpperCase(),
-      details: `Patient "${name}" (Reg: ${regNo}) registered by ${user?.name || role}`,
+      details: `Patient registered (patientId=${newId}, Reg: ${regNo}) by userId=${user?.id ?? 'unknown'}`,
       status: 'SUCCESS',
     });
 

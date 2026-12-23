@@ -183,6 +183,11 @@ export async function getSecurityConfig(): Promise<{
   }
 }
 
+function allowsLocalhostAutoAdmin(): boolean {
+  if (process.env.NODE_ENV === 'production') return false;
+  return process.env.MEDSCRIPT_ALLOW_LOCALHOST_AUTO_ADMIN === 'true';
+}
+
 export async function getCurrentUser(): Promise<SafeStaffUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
@@ -190,33 +195,35 @@ export async function getCurrentUser(): Promise<SafeStaffUser | null> {
   const parsed = parseSessionToken(token, clientIp);
 
   if (!parsed.valid) {
-    const { securityEnabled } = await getSecurityConfig();
-    if (!securityEnabled && (await isLocalHostRequest())) {
-      try {
-        const defaultAdmin = sqlite
-          .prepare(
-            'SELECT id, login_id as loginId, name, role, sub_role as subRole, department, phone, email, qualifications, reg_number as regNumber, is_active as isActive, password_updated_at as passwordUpdatedAt, created_at as createdAt FROM staff_users WHERE role = ? LIMIT 1'
-          )
-          .get('admin_doctor') as SafeStaffUser | undefined;
-        return defaultAdmin || {
-          id: 1,
-          loginId: 'admin',
-          name: 'Dr. Admin (CMO)',
-          role: 'admin_doctor',
-          subRole: 'Chief Medical Officer & Hospital Admin',
-          department: 'Administration & OPD',
-          isActive: true,
-        };
-      } catch {
-        return {
-          id: 1,
-          loginId: 'admin',
-          name: 'Dr. Admin (CMO)',
-          role: 'admin_doctor',
-          subRole: 'Chief Medical Officer & Hospital Admin',
-          department: 'Administration & OPD',
-          isActive: true,
-        };
+    if (allowsLocalhostAutoAdmin()) {
+      const { securityEnabled } = await getSecurityConfig();
+      if (!securityEnabled && (await isLocalHostRequest())) {
+        try {
+          const defaultAdmin = sqlite
+            .prepare(
+              'SELECT id, login_id as loginId, name, role, sub_role as subRole, department, phone, email, qualifications, reg_number as regNumber, is_active as isActive, password_updated_at as passwordUpdatedAt, created_at as createdAt FROM staff_users WHERE role = ? LIMIT 1'
+            )
+            .get('admin_doctor') as SafeStaffUser | undefined;
+          return defaultAdmin || {
+            id: 1,
+            loginId: 'admin',
+            name: 'Dr. Admin (CMO)',
+            role: 'admin_doctor',
+            subRole: 'Chief Medical Officer & Hospital Admin',
+            department: 'Administration & OPD',
+            isActive: true,
+          };
+        } catch {
+          return {
+            id: 1,
+            loginId: 'admin',
+            name: 'Dr. Admin (CMO)',
+            role: 'admin_doctor',
+            subRole: 'Chief Medical Officer & Hospital Admin',
+            department: 'Administration & OPD',
+            isActive: true,
+          };
+        }
       }
     }
     return null;
@@ -237,15 +244,6 @@ export async function getCurrentUser(): Promise<SafeStaffUser | null> {
       return null;
     }
   }
-
-  try {
-    const userByRole = sqlite
-      .prepare(
-        'SELECT id, login_id as loginId, name, role, sub_role as subRole, department, phone, email, qualifications, reg_number as regNumber, is_active as isActive, password_updated_at as passwordUpdatedAt, created_at as createdAt FROM staff_users WHERE role = ? AND is_active = 1 LIMIT 1'
-      )
-      .get(parsed.role) as SafeStaffUser | undefined;
-    if (userByRole) return userByRole;
-  } catch {}
 
   return null;
 }
@@ -280,9 +278,11 @@ export async function getCurrentUserRole(): Promise<UserRole> {
     return parsed.role;
   }
 
-  const { securityEnabled } = await getSecurityConfig();
-  if (!securityEnabled && (await isLocalHostRequest())) {
-    return 'admin_doctor';
+  if (allowsLocalhostAutoAdmin()) {
+    const { securityEnabled } = await getSecurityConfig();
+    if (!securityEnabled && (await isLocalHostRequest())) {
+      return 'admin_doctor';
+    }
   }
 
   return 'receptionist';
@@ -296,9 +296,11 @@ export async function requireAuth(redirectPath = '/'): Promise<void> {
     return;
   }
 
-  const { securityEnabled } = await getSecurityConfig();
-  if (!securityEnabled && (await isLocalHostRequest())) {
-    return;
+  if (allowsLocalhostAutoAdmin()) {
+    const { securityEnabled } = await getSecurityConfig();
+    if (!securityEnabled && (await isLocalHostRequest())) {
+      return;
+    }
   }
 
   const destination = redirectPath ? `/login?redirect=${encodeURIComponent(redirectPath)}` : '/login';
@@ -317,17 +319,23 @@ export async function requireRole(allowedRoles: UserRole[] = ['doctor', 'admin_d
 }
 
 export async function isAuthenticated(): Promise<boolean> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  const clientIp = await getClientIp();
-  if (verifySessionToken(token, clientIp)) return true;
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    const clientIp = await getClientIp();
+    if (verifySessionToken(token, clientIp)) return true;
 
-  const { securityEnabled } = await getSecurityConfig();
-  if (!securityEnabled && (await isLocalHostRequest())) {
-    return true;
+    if (allowsLocalhostAutoAdmin()) {
+      const { securityEnabled } = await getSecurityConfig();
+      if (!securityEnabled && (await isLocalHostRequest())) {
+        return true;
+      }
+    }
+
+    return false;
+  } catch {
+    return false;
   }
-
-  return false;
 }
 
 export async function requireStepUpAuth(mfaCode?: string): Promise<void> {

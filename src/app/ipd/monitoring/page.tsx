@@ -9,6 +9,7 @@ import { SecurityAlertBell } from '@/components/SecurityAlertBell';
 import { LockDeskButton } from '@/components/LockDeskButton';
 import { PrivacyShield } from '@/components/PrivacyShield';
 import { getSecurityAlerts } from '@/lib/security-engine';
+import { decryptPhi } from '@/lib/crypto-storage';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -38,7 +39,7 @@ export default async function IcuMonitoringPage() {
   const activeAdmissions = activeAdmissionsRows.map((r) => ({
     id: r.id,
     admissionNo: r.admission_no,
-    patientName: r.patient_name,
+    patientName: decryptPhi(r.patient_name),
     ward: r.ward,
     bedNo: r.bed_no,
   }));

@@ -1,16 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import crypto from 'crypto';
 import { sqlite } from '@/db';
-import { getSessionSecret } from '@/lib/auth';
+import { createSessionToken } from '@/lib/auth';
 
 vi.mock('next/headers', () => ({
   cookies: vi.fn(async () => ({
     get: vi.fn((name: string) => {
       if (name === 'medscript_session') {
-        const ts = Date.now().toString();
-        const role = 'admin_doctor';
-        const sig = crypto.createHmac('sha256', getSessionSecret()).update(`session:${ts}:${role}`).digest('hex');
-        return { value: `${ts}.${role}.${sig}` };
+        return { value: createSessionToken('admin_doctor', 0, '127.0.0.1') };
       }
       return undefined;
     }),

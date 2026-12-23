@@ -2,10 +2,12 @@
 
 import { db, sqlite } from "@/db";
 import { ipdAdmissions, ipdRounds, labReports, patients, emarRecords, clinicalConsents, ipdDeposits, ipdHandovers, ipdClinicalServices }  from "@/db/schema";
-import { eq, desc, or, like, and } from "drizzle-orm";
+import { eq, desc, and } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { requirePermission, getCurrentUserRole, getCurrentUser, isDoctor, isNurse } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
+import { decryptPhi } from "@/lib/crypto-storage";
+import { decryptPatientFields, matchesPatientQuery } from "@/lib/patient-phi";
 import { generateConsentDigitalSeal } from "@/lib/consent-security";
 import { generateEmarDoseSeal, generateHandoverSeal } from "@/lib/military-crypto";
 import { sanitizeClinicalText } from "@/lib/phi-sanitizer";
@@ -41,12 +43,11 @@ export interface IpdFilterOptions {
   limit?: number;
 }
 
-import { STANDARD_WARDS } from "@/lib/ipd-constants";
-
 export interface IpdSummaryStats {
   totalAdmitted: number;
   totalDischarged: number;
   totalAdmissions: number;
+  totalBeds: number;
   occupancyRate: number;
 }
 
@@ -102,23 +103,10 @@ export async function getIpdAdmissions(options: IpdFilterOptions = {}): Promise<
   }
 
   const clean = options.query ? options.query.trim() : "";
-  if (clean) {
-    conditions.push(
-      or(
-        like(ipdAdmissions.admissionNo, `%${clean}%`),
-        like(ipdAdmissions.ward, `%${clean}%`),
-        like(ipdAdmissions.bedNo, `%${clean}%`),
-        like(ipdAdmissions.admittingDiagnosis, `%${clean}%`),
-        like(patients.name, `%${clean}%`),
-        like(patients.phone, `%${clean}%`),
-        like(patients.regNo, `%${clean}%`)
-      )
-    );
-  }
-
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  const limitCount = options.limit || 50;
 
-  const rows = await db
+  const rawRows = await db
     .select({
       id: ipdAdmissions.id,
       admissionNo: ipdAdmissions.admissionNo,
@@ -152,16 +140,42 @@ export async function getIpdAdmissions(options: IpdFilterOptions = {}): Promise<
     .innerJoin(patients, eq(ipdAdmissions.patientId, patients.id))
     .where(whereClause)
     .orderBy(desc(ipdAdmissions.admissionDate))
-    .limit(options.limit || 50);
+    .limit(clean ? 250 : limitCount);
 
-  // Calculate overall metrics
+  const decryptedRows = rawRows.map((r) => ({
+    ...r,
+    patient: decryptPatientFields(r.patient),
+  }));
+
+  const rows = (
+    clean
+      ? decryptedRows.filter((r) =>
+          matchesPatientQuery(r.patient, clean, [
+            r.admissionNo,
+            r.ward,
+            r.bedNo,
+            r.admittingDiagnosis,
+          ])
+        )
+      : decryptedRows
+  ).slice(0, limitCount);
+
+  // Calculate overall metrics using live configured hospital_beds count when present
   const allRows = await db
     .select({ id: ipdAdmissions.id, status: ipdAdmissions.status })
     .from(ipdAdmissions);
 
   const totalAdmitted = allRows.filter((r) => r.status === 'ADMITTED').length;
   const totalDischarged = allRows.filter((r) => r.status === 'DISCHARGED').length;
-  const totalBeds = STANDARD_WARDS.reduce((acc, w) => acc + w.beds, 0);
+  let totalBeds = 0;
+  try {
+    const bedCountRow = sqlite
+      .prepare('SELECT COUNT(*) AS count FROM hospital_beds')
+      .get() as { count?: number } | undefined;
+    totalBeds = bedCountRow?.count ?? 0;
+  } catch {
+    totalBeds = 0;
+  }
   const occupancyRate = totalBeds > 0 ? Math.round((totalAdmitted / totalBeds) * 100) : 0;
 
   const sanitizedRows = rows.map((r) => {
@@ -179,6 +193,7 @@ export async function getIpdAdmissions(options: IpdFilterOptions = {}): Promise<
       totalAdmitted,
       totalDischarged,
       totalAdmissions: allRows.length,
+      totalBeds,
       occupancyRate,
     },
   };
@@ -338,10 +353,30 @@ export async function getIpdAdmissionById(id: number): Promise<{
 
   const settings = (await db.query.clinicSettings.findFirst()) || null;
 
+  const decryptedAdmission = {
+    ...row[0],
+    patient: decryptPatientFields(row[0].patient),
+  };
+
+  const decryptedRounds = rounds.map((round) => ({
+    ...round,
+    notes: decryptPhi(round.notes),
+    treatmentOrders: round.treatmentOrders ? decryptPhi(round.treatmentOrders) : round.treatmentOrders,
+    vitals: round.vitals ? decryptPhi(round.vitals) : round.vitals,
+  }));
+
+  const decryptedLabs = linkedLabs.map((lab) => ({
+    ...lab,
+    results: decryptPhi(lab.results),
+    interpretation: lab.interpretation ? decryptPhi(lab.interpretation) : lab.interpretation,
+    notes: lab.notes ? decryptPhi(lab.notes) : lab.notes,
+    patient: decryptPatientFields(lab.patient),
+  }));
+
   return {
-    admission: row[0] as IpdAdmissionWithPatient,
-    rounds: rounds as IpdRound[],
-    labReportsList: linkedLabs as LabReportWithPatient[],
+    admission: decryptedAdmission as IpdAdmissionWithPatient,
+    rounds: decryptedRounds as IpdRound[],
+    labReportsList: decryptedLabs as LabReportWithPatient[],
     emarRecordsList,
     consentsList,
     depositsList,
@@ -422,6 +457,33 @@ export async function createIpdAdmission(input: CreateIpdAdmissionInput): Promis
       })
       .returning({ id: ipdAdmissions.id });
 
+    const nowMs = Date.now();
+    // Sync matching hospital_beds entry when configured so Ward Map reflects real IPD occupancy
+    try {
+      const patientRow = sqlite
+        .prepare('SELECT name, reg_no FROM patients WHERE id = ?')
+        .get(input.patientId) as { name?: string; reg_no?: string | null } | undefined;
+      const decryptedName = patientRow?.name ? decryptPhi(patientRow.name) : null;
+      const matchedBed = sqlite
+        .prepare('SELECT id FROM hospital_beds WHERE lower(ward_name) = lower(?) AND lower(bed_number) = lower(?) LIMIT 1')
+        .get(cleanWard, cleanBedNo) as { id: number } | undefined;
+      if (matchedBed) {
+        sqlite
+          .prepare(`
+            UPDATE hospital_beds
+            SET status = 'OCCUPIED',
+                current_admission_id = ?,
+                patient_name = ?,
+                patient_reg_no = ?,
+                admitted_at = ?,
+                attending_doctor = ?,
+                updated_at = ?
+            WHERE id = ?
+          `)
+          .run(inserted.id, decryptedName, patientRow?.reg_no ?? null, nowMs, doctorName, nowMs, matchedBed.id);
+      }
+    } catch {}
+
     await logAuditEvent({
       action: 'IPD_ADMISSION_CREATED',
       actorRole: role.toUpperCase(),
@@ -461,6 +523,12 @@ export async function dischargeIpdPatient(
 
   try {
     const now = new Date();
+    const existingAdm = await db
+      .select({ ward: ipdAdmissions.ward, bedNo: ipdAdmissions.bedNo })
+      .from(ipdAdmissions)
+      .where(eq(ipdAdmissions.id, admissionId))
+      .limit(1);
+
     await db
       .update(ipdAdmissions)
       .set({
@@ -471,6 +539,25 @@ export async function dischargeIpdPatient(
         dischargeAdvice: data.dischargeAdvice?.trim() || null,
       })
       .where(eq(ipdAdmissions.id, admissionId));
+
+    try {
+      const nowMs = now.getTime();
+      const admMeta = existingAdm[0];
+      sqlite
+        .prepare(`
+          UPDATE hospital_beds
+          SET status = 'CLEANING',
+              current_admission_id = NULL,
+              patient_name = NULL,
+              patient_reg_no = NULL,
+              admitted_at = NULL,
+              attending_doctor = NULL,
+              updated_at = ?
+          WHERE current_admission_id = ?
+             OR (lower(ward_name) = lower(?) AND lower(bed_number) = lower(?))
+        `)
+        .run(nowMs, admissionId, admMeta?.ward || '', admMeta?.bedNo || '');
+    } catch {}
 
     await logAuditEvent({
       action: 'IPD_PATIENT_DISCHARGED',

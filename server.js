@@ -31,7 +31,7 @@ const http = require('http');
 const https = require('https');
 const os = require('os');
 const crypto = require('crypto');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const next = require('next');
 
 // SEC-06: Shared Gateway Secret for HMAC-verified IP headers (CWE-290)
@@ -61,6 +61,17 @@ const GATEWAY_INTERNAL_SECRET = process.env.INTERNAL_GATEWAY_SECRET;
 function signGatewayIp(ip) {
   return crypto.createHmac('sha256', GATEWAY_INTERNAL_SECRET).update(`gateway:${ip}`).digest('hex');
 }
+
+function signGatewayMtls(ip, fingerprint) {
+  return crypto.createHmac('sha256', GATEWAY_INTERNAL_SECRET).update(`mtls:${ip}:${fingerprint}`).digest('hex');
+}
+
+const TRUSTED_PROXY_IPS = new Set(
+  (process.env.MEDSCRIPT_TRUSTED_PROXIES || '')
+    .split(',')
+    .map((s) => s.trim().replace(/^::ffff:/, ''))
+    .filter(Boolean)
+);
 
 const dev = process.env.NODE_ENV !== 'production';
 const hostname = process.env.HOSTNAME || '0.0.0.0';
@@ -92,7 +103,7 @@ function ensureCertificates() {
   const scriptPath = path.join(__dirname, 'scripts', 'generate-ssl.sh');
   if (fs.existsSync(scriptPath)) {
     try {
-      execSync(`bash "${scriptPath}"`, { stdio: 'inherit' });
+      execFileSync('bash', [scriptPath], { stdio: 'inherit' });
       return;
     } catch (err) {
       console.warn('[HTTPS] generate-ssl.sh failed, falling back to direct openssl call:', err.message);
@@ -111,11 +122,26 @@ function ensureCertificates() {
   }
 
   const san = ['DNS:localhost', ...ips.map((ip) => `IP:${ip}`)].join(',');
-  execSync(
-    `openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 825 ` +
-      `-subj "/CN=localhost/O=MedScript OPD Clinic" ` +
-      `-addext "subjectAltName=${san}" ` +
-      `-keyout "${KEY_FILE}" -out "${CERT_FILE}"`,
+  execFileSync(
+    'openssl',
+    [
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-sha256',
+      '-days',
+      '825',
+      '-subj',
+      '/CN=localhost/O=MedScript OPD Clinic',
+      '-addext',
+      `subjectAltName=${san}`,
+      '-keyout',
+      KEY_FILE,
+      '-out',
+      CERT_FILE,
+    ],
     { stdio: 'inherit' }
   );
   fs.chmodSync(KEY_FILE, 0o600);
@@ -187,39 +213,25 @@ const gatewayPeerMap = new Map();
 function getClientIp(req) {
   // 1. Check if the connection arrived via the front-facing TCP gateway multiplexer
   const peerFromGateway = req.socket && req.socket.remotePort ? gatewayPeerMap.get(req.socket.remotePort) : null;
-  const isDirectLoopback = peerFromGateway === '127.0.0.1' || peerFromGateway === '::1';
+  const directRemote = (req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : '').replace(/^::ffff:/, '');
+  const authoritativePeer = peerFromGateway || directRemote || '127.0.0.1';
 
-  // If the TCP connection to gateway came from a trusted local reverse proxy (loopback), extract original client IP
-  if (isDirectLoopback) {
-    const forwarded = req.headers['x-forwarded-for'];
-    if (forwarded) {
-      const ips = forwarded.split(',').map((s) => s.trim().replace(/^::ffff:/, ''));
-      const externalIp = ips.find((ip) => ip && ip !== '127.0.0.1' && ip !== '::1' && ip !== 'localhost');
-      if (externalIp) return externalIp;
-    }
+  // Only trust forwarded IP headers when the TCP peer is an explicitly configured trusted reverse proxy.
+  if (TRUSTED_PROXY_IPS.has(authoritativePeer)) {
     const realIp = (req.headers['x-real-ip'] || '').replace(/^::ffff:/, '').trim();
-    if (realIp && realIp !== '127.0.0.1' && realIp !== '::1' && realIp !== 'localhost') {
+    if (realIp) {
       return realIp;
     }
+    const forwarded = req.headers['x-forwarded-for'];
+    if (forwarded) {
+      const ips = forwarded.split(',').map((s) => s.trim().replace(/^::ffff:/, '')).filter(Boolean);
+      if (ips.length > 0) {
+        return ips[ips.length - 1];
+      }
+    }
   }
 
-  if (peerFromGateway) {
-    return peerFromGateway;
-  }
-
-  // 2. Direct connection to listener (e.g. direct socket)
-  const directRemote = (req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : '').replace(/^::ffff:/, '');
-  if (directRemote && directRemote !== '127.0.0.1' && directRemote !== '::1') {
-    return directRemote;
-  }
-
-  // 3. Fallback for trusted reverse proxy on loopback without gateway
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) {
-    const ips = forwarded.split(',').map((s) => s.trim().replace(/^::ffff:/, ''));
-    if (ips.length > 0 && ips[0]) return ips[0];
-  }
-  return (req.headers['x-real-ip'] || '127.0.0.1').replace(/^::ffff:/, '');
+  return authoritativePeer;
 }
 
 function checkQuarantine(ip) {
@@ -330,11 +342,57 @@ function handleInfiniteTarTrap(req, res, logReason) {
   }
 }
 
+function stripUntrustedGatewayHeaders(req) {
+  delete req.headers['x-tls-established'];
+  delete req.headers['x-medscript-tls-verified'];
+  delete req.headers['x-medscript-client-cert-fp'];
+  delete req.headers['x-medscript-tls-sig'];
+  delete req.headers['x-medscript-verified-ip'];
+  delete req.headers['x-medscript-gateway-sig'];
+}
+
+function attachVerifiedGatewayHeaders(req, cleanIp, proto) {
+  req.headers['x-real-ip'] = cleanIp;
+  req.headers['x-medscript-verified-ip'] = cleanIp;
+  req.headers['x-medscript-gateway-sig'] = signGatewayIp(cleanIp);
+
+  if (
+    proto === 'https' &&
+    process.env.MEDSCRIPT_CLIENT_CA_PATH &&
+    req.socket &&
+    req.socket.authorized === true &&
+    typeof req.socket.getPeerCertificate === 'function'
+  ) {
+    try {
+      const cert = req.socket.getPeerCertificate(false);
+      const fp = (cert && cert.fingerprint256 ? cert.fingerprint256 : '').replace(/:/g, '').toLowerCase();
+      if (fp) {
+        req.headers['x-medscript-tls-verified'] = 'true';
+        req.headers['x-medscript-client-cert-fp'] = fp;
+        req.headers['x-medscript-tls-sig'] = signGatewayMtls(cleanIp, fp);
+      }
+    } catch {}
+  }
+}
+
+function isCitadelBlocked(cleanIp) {
+  if (cleanIp === '127.0.0.1' || cleanIp === '::1' || cleanIp === 'localhost') return false;
+  try {
+    const citadel = getSentinelDb()
+      ?.prepare('SELECT citadel_active FROM clinic_settings WHERE id = 1')
+      .get();
+    return Boolean(citadel?.citadel_active);
+  } catch {
+    return false;
+  }
+}
+
 function dispatchSecureRequest(req, res, proto) {
   req.headers['x-forwarded-proto'] = proto;
+  stripUntrustedGatewayHeaders(req);
 
-  // 1. Mandatory Healthcare Security & PHI Protection Headers (DISHA, ABDM, HIPAA, ISO 27799)
-  res.setHeader('X-Classification', 'RESTRICTED-HEALTHCARE-PHI // DISHA-ABDM-COMPLIANT');
+  // 1. Mandatory Healthcare Security & PHI Protection Headers
+  res.setHeader('X-Classification', 'RESTRICTED-HEALTHCARE-PHI');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -356,21 +414,12 @@ function dispatchSecureRequest(req, res, proto) {
   const cleanIp = clientIp.replace(/^::ffff:/, '');
 
   // Strip or sanitize user-supplied IP headers to prevent upstream spoofing in Next.js (CWE-290)
-  req.headers['x-real-ip'] = cleanIp;
-  req.headers['x-medscript-verified-ip'] = cleanIp;
-  req.headers['x-medscript-gateway-sig'] = signGatewayIp(cleanIp);
+  attachVerifiedGatewayHeaders(req, cleanIp, proto);
 
   // Citadel mode: sever non-loopback access while the appliance is isolated.
-  if (cleanIp !== '127.0.0.1' && cleanIp !== '::1' && cleanIp !== 'localhost') {
-    try {
-      const citadel = getSentinelDb()
-        ?.prepare('SELECT citadel_active FROM clinic_settings WHERE id = 1')
-        .get();
-      if (citadel?.citadel_active) {
-        handleAttackerTarpit(req, res, 'Citadel isolation active');
-        return;
-      }
-    } catch {}
+  if (isCitadelBlocked(cleanIp)) {
+    handleAttackerTarpit(req, res, 'Citadel isolation active');
+    return;
   }
 
   // 2. Check if IP is currently quarantined - Active Tarpit Defense
@@ -490,16 +539,34 @@ app
     httpServer.headersTimeout = 20000;
     httpServer.keepAliveTimeout = 5000;
 
-    // WebSocket / HMR Upgrade Handler for Next.js
+    // WebSocket / HMR Upgrade Handler for Next.js (enforces quarantine, Citadel, HTTPS & header sanitization)
     const handleUpgrade = typeof app.getUpgradeHandler === 'function' ? app.getUpgradeHandler() : null;
-    if (handleUpgrade) {
-      httpServer.on('upgrade', (req, socket, head) => {
+    function dispatchSecureUpgrade(req, socket, head, proto) {
+      stripUntrustedGatewayHeaders(req);
+      const cleanIp = getClientIp(req).replace(/^::ffff:/, '');
+      attachVerifiedGatewayHeaders(req, cleanIp, proto);
+
+      const isLoopback = cleanIp === '127.0.0.1' || cleanIp === '::1' || cleanIp === 'localhost';
+      const isHttpsEnforced = process.env.DISABLE_HTTPS !== 'true';
+      if (isCitadelBlocked(cleanIp) || checkQuarantine(cleanIp) || (proto === 'http' && (!isLoopback || isHttpsEnforced))) {
+        try {
+          socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        } catch {}
+        socket.destroy();
+        return;
+      }
+      if (handleUpgrade) {
         handleUpgrade(req, socket, head);
-      });
-      httpsServer.on('upgrade', (req, socket, head) => {
-        handleUpgrade(req, socket, head);
-      });
+      } else {
+        socket.destroy();
+      }
     }
+    httpServer.on('upgrade', (req, socket, head) => {
+      dispatchSecureUpgrade(req, socket, head, 'http');
+    });
+    httpsServer.on('upgrade', (req, socket, head) => {
+      dispatchSecureUpgrade(req, socket, head, 'https');
+    });
 
     // Bind internal listeners to random loopback ports
     httpsServer.listen(0, '127.0.0.1', () => {
@@ -577,7 +644,7 @@ app
           lanIps.forEach((ip) => {
             console.log(` • Multi-Device / Tablet LAN: https://${ip}:${port}`);
           });
-          console.log(' • Protocol Security:         HTTPS ONLY (Plain HTTP strictly disabled)');
+          console.log(' • Protocol Security:         HTTPS enforced (HTTP redirects to HTTPS unless DISABLE_HTTPS=true)');
           console.log(` • Trust SSL Onboarding Guide: https://localhost:${port}/trust`);
           console.log(` • Download Root CA (.crt):   https://localhost:${port}/api/ssl/download-ca`);
           console.log('=================================================================');

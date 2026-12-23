@@ -297,10 +297,9 @@ export function MfaSetupModal({
                   <Input
                     id="disablePin"
                     type="password"
-                    inputMode="numeric"
-                    maxLength={8}
+                    maxLength={128}
                     value={disablePin}
-                    onChange={(e) => setDisablePin(e.target.value.replace(/[^\d]/g, ''))}
+                    onChange={(e) => setDisablePin(e.target.value)}
                     placeholder="PIN or Login Password"
                     className="font-mono text-center tracking-widest bg-white"
                   />
@@ -368,7 +367,10 @@ export function MfaSetupModal({
 
                         {showManualKey && (
                           <div className="mt-2 p-2 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between gap-2 max-w-xs mx-auto">
-                            <span className="font-mono text-[11px] font-bold tracking-wider text-slate-800 break-all select-all">
+                            <span
+                              data-testid="mfa-manual-secret"
+                              className="font-mono text-[11px] font-bold tracking-wider text-slate-800 break-all select-all"
+                            >
                               {secret}
                             </span>
                             <Button
@@ -469,10 +471,9 @@ export function MfaSetupModal({
                       <Input
                         id="activationPin"
                         type="password"
-                        inputMode="numeric"
-                        maxLength={8}
+                        maxLength={128}
                         value={activationPin}
-                        onChange={(e) => setActivationPin(e.target.value.replace(/[^\d]/g, ''))}
+                        onChange={(e) => setActivationPin(e.target.value)}
                         placeholder="PIN or Login Password"
                         className="font-mono text-center tracking-widest bg-white"
                       />

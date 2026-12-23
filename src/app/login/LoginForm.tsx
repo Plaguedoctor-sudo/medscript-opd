@@ -450,9 +450,9 @@ export function LoginForm({
             </form>
           </div>
         ) : mode === 'CREDENTIALS' ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className={initialStaffUsers.length > 0 ? 'grid grid-cols-1 lg:grid-cols-12 gap-8 items-start' : 'max-w-md mx-auto'}>
             {/* Left Column: Direct Login ID & Password Form */}
-            <div className="lg:col-span-5 bg-gradient-to-br from-sky-50/80 via-white to-teal-50/60 p-6 rounded-2xl border border-sky-200 shadow-sm space-y-5">
+            <div className={`${initialStaffUsers.length > 0 ? 'lg:col-span-5 ' : ''}bg-gradient-to-br from-sky-50/80 via-white to-teal-50/60 p-6 rounded-2xl border border-sky-200 shadow-sm space-y-5`}>
               <div>
                 <h2 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
                   <User className="w-4 h-4 text-indigo-600" /> Staff Credential Login
@@ -552,7 +552,8 @@ export function LoginForm({
               </div>
             </div>
 
-            {/* Right Column: Persona Quick-Picker Categories */}
+            {/* Right Column: Persona Quick-Picker Categories (only shown when already authenticated) */}
+            {initialStaffUsers.length > 0 && (
             <div className="lg:col-span-7 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
@@ -677,6 +678,7 @@ export function LoginForm({
                 </div>
               )}
             </div>
+            )}
           </div>
         ) : !pinConfigured ? (
           /* PIN Entry Mode — When PIN is not yet set or default was eliminated */

@@ -1,11 +1,16 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
 import {
   getHospitalWards,
   getHospitalBeds,
   updateBedStatus,
+  createHospitalWard,
+  createHospitalBed,
+  type CreateHospitalWardInput,
+  type CreateHospitalBedInput,
 } from '@/lib/ipd/bed-management';
 import { HospitalWard, HospitalBed, BedStatus } from '@/types';
 
@@ -75,6 +80,65 @@ export async function updateBedStatusAction(
     return { success: true };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Failed to update bed status';
+    return { success: false, error: msg };
+  }
+}
+
+/**
+ * Creates a new ward (and optional initial beds) so hospitals can configure any capacity.
+ */
+export async function createHospitalWardAction(input: CreateHospitalWardInput): Promise<{
+  success: boolean;
+  ward?: HospitalWard;
+  bedsCreated?: number;
+  error?: string;
+}> {
+  const role = await requirePermission('ipd:admit_discharge', '/ipd');
+
+  try {
+    const result = createHospitalWard(input);
+    await logAuditEvent({
+      action: 'SYSTEM_CONFIG_UPDATED',
+      actorRole: role.toUpperCase(),
+      details: `Added hospital ward "${result.ward.name}" (${result.ward.type}) with ${result.bedsCreated} initial bed(s).`,
+      status: 'SUCCESS',
+    });
+    try {
+      revalidatePath('/ipd');
+      revalidatePath('/wards/map');
+    } catch {}
+    return { success: true, ward: result.ward, bedsCreated: result.bedsCreated };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to create ward';
+    return { success: false, error: msg };
+  }
+}
+
+/**
+ * Adds a new bed to an existing ward.
+ */
+export async function createHospitalBedAction(input: CreateHospitalBedInput): Promise<{
+  success: boolean;
+  bed?: HospitalBed;
+  error?: string;
+}> {
+  const role = await requirePermission('ipd:admit_discharge', '/ipd');
+
+  try {
+    const bed = createHospitalBed(input);
+    await logAuditEvent({
+      action: 'SYSTEM_CONFIG_UPDATED',
+      actorRole: role.toUpperCase(),
+      details: `Added bed "${bed.bedNumber}" to ward "${bed.wardName}" (₹${bed.dailyRate}/day).`,
+      status: 'SUCCESS',
+    });
+    try {
+      revalidatePath('/ipd');
+      revalidatePath('/wards/map');
+    } catch {}
+    return { success: true, bed };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to add bed';
     return { success: false, error: msg };
   }
 }

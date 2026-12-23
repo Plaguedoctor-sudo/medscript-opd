@@ -125,11 +125,18 @@ describe('MITRE ATT&CK Post-Breach & Threat Hunting Hardening Suite', () => {
   });
 
   describe('T1087 / CWE-359: Kiosk Demographic Masking & PHI Redaction', () => {
-    it('masks patient name and redacts allergies/bloodGroup during public kiosk lookup', async () => {
-      const result = await lookupReturningPatientAction(testPatientPhone);
+    it('rejects anonymous phone-only kiosk lookup without second-factor confirmation', async () => {
+      const blocked = await lookupReturningPatientAction(testPatientPhone);
+      expect(blocked.found).toBe(false);
+    });
+
+    it('masks patient name and redacts allergies/bloodGroup during verified kiosk lookup', async () => {
+      const result = await lookupReturningPatientAction(testPatientPhone, 'Ra');
 
       expect(result.found).toBe(true);
       expect(result.patient).toBeDefined();
+      expect(result.patient?.id).toBe(0);
+      expect(result.patient?.checkinToken).toBeTruthy();
 
       // Full name "Rajesh Kumar Sharma" should be masked (e.g. "R****h K***r S****a")
       expect(result.patient?.name).not.toBe('Rajesh Kumar Sharma');

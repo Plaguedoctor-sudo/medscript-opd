@@ -40,8 +40,8 @@ import {
 
 export type { LoginResult, SecurityUpdateResult, CreateStaffUserInput, UpdateStaffUserInput };
 
-export async function loginWithPin(pin: string, targetRedirect?: string, mfaCode?: string): Promise<LoginResult> {
-  return loginWithPinImpl(pin, targetRedirect, mfaCode);
+export async function loginWithPin(pin: string, targetRedirect?: string, mfaCode?: string, staffLoginId?: string): Promise<LoginResult> {
+  return loginWithPinImpl(pin, targetRedirect, mfaCode, staffLoginId);
 }
 
 export async function lockDeskAction(): Promise<void> {

@@ -37,10 +37,10 @@ if not exist "node_modules\" (
     echo [✓] Dependencies already installed.
 )
 
-:: 3. Seed clinic database if brand new
+:: 3. Initialize clean clinic database schema if brand new (without demo patients)
 if not exist "sqlite.db" (
-    echo [2/5] Initializing new clinic database...
-    call npm run db:seed
+    echo [2/5] Initializing clean clinic database schema...
+    call npx --no-install tsx -e "import('./src/db/index.js').then(() => process.exit(0))"
 ) else (
     echo [✓] Database already initialized.
 )
@@ -80,6 +80,6 @@ echo =================================================================
 echo.
 
 :: Launch UI immediately in standalone window
-start "" cmd /c "timeout /t 2 /nobreak >nul & if exist \"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe\" (start \"\" \"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe\" --app=https://localhost:3000 --ignore-certificate-errors) else if exist \"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe\" (start \"\" \"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe\" --app=https://localhost:3000 --ignore-certificate-errors) else if exist \"%ProgramFiles%\Google\Chrome\Application\chrome.exe\" (start \"\" \"%ProgramFiles%\Google\Chrome\Application\chrome.exe\" --app=https://localhost:3000 --ignore-certificate-errors) else (start https://localhost:3000)"
+start "" cmd /c "timeout /t 2 /nobreak >nul & if exist \"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe\" (start \"\" \"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe\" --app=https://localhost:3000) else if exist \"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe\" (start \"\" \"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe\" --app=https://localhost:3000) else if exist \"%ProgramFiles%\Google\Chrome\Application\chrome.exe\" (start \"\" \"%ProgramFiles%\Google\Chrome\Application\chrome.exe\" --app=https://localhost:3000) else (start https://localhost:3000)"
 
 pause

@@ -113,7 +113,7 @@ test('OPD clinical core journey: /trust -> /login -> / -> /patients/register -> 
   await page.waitForURL(/section=updates/);
   await expect(page.getByText(/Feature classification — Updates:/)).toBeVisible();
   await expect(page.getByText('System Component Upgrade Center', { exact: true })).toBeVisible();
-  await expect(page.getByText(/Native Linux OS & Security Update Module/)).toBeVisible();
+  await expect(page.getByText('Linux APT/DPKG', { exact: true })).toBeVisible();
   await expect(page.getByText('Staff Profiles & Individual Logins', { exact: true })).toBeHidden();
 
   await page.getByRole('link', { name: /Doctor & Clinic/ }).click();

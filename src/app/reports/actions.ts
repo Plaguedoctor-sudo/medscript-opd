@@ -10,6 +10,8 @@ import { readExternalKey } from "@/lib/external-kms";
 import { generateDecoyPatients, generateDecoyConsultations } from "@/lib/decoy-engine";
 import { requireRole }  from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
+import { decryptPhi } from "@/lib/crypto-storage";
+import { decryptPatientFields } from "@/lib/patient-phi";
 
 export interface ReportFilterOptions {
   range: "today" | "week" | "month" | "year" | "all" | "custom";
@@ -192,38 +194,38 @@ export async function getReportsData(filter: ReportFilterOptions = { range: "mon
   const allTimeRxCount = (await db.select({ id: prescriptions.id }).from(prescriptions)).length;
   const allTimePatientCount = allPatients.length;
 
-  // Format consultation export items
+  // Format consultation export items (decrypting any encrypted PHI fields)
   const consultations: ConsultationExportItem[] = rxResults.map((r) => ({
     id: r.id,
     patientId: r.patientId,
     createdAt: r.createdAt,
-    patientName: r.patientName,
+    patientName: decryptPhi(r.patientName),
     regNo: r.patientRegNo,
     age: r.patientAge,
     gender: r.patientGender,
-    phone: r.patientPhone,
-    abhaId: r.patientAbhaId,
+    phone: decryptPhi(r.patientPhone),
+    abhaId: decryptPhi(r.patientAbhaId),
     bp: r.bp,
     weight: r.weight,
     pulse: r.pulse,
     temp: r.temp,
     spo2: r.spo2,
-    chiefComplaints: r.chiefComplaints,
-    clinicalHistory: r.clinicalHistory,
-    diagnosis: r.diagnosis,
-    medications: r.medications,
-    advice: r.advice,
-    labTests: r.labTests,
+    chiefComplaints: decryptPhi(r.chiefComplaints),
+    clinicalHistory: decryptPhi(r.clinicalHistory),
+    diagnosis: decryptPhi(r.diagnosis),
+    medications: decryptPhi(r.medications),
+    advice: decryptPhi(r.advice),
+    labTests: decryptPhi(r.labTests),
     followUpDate: r.followUpDate,
     doctorName: settings?.doctorName,
   }));
 
   // Calculate unique patients in range
-  const uniquePatientIds = new Set(rxResults.map((r) => r.patientId));
+  const uniquePatientIds = new Set(consultations.map((r) => r.patientId));
 
   // Compute Diagnoses Distribution
   const diagnosisMap = new Map<string, number>();
-  for (const r of rxResults) {
+  for (const r of consultations) {
     const diag = (r.diagnosis || "Under Evaluation").trim();
     // Split multiple diagnoses if separated by comma or semicolon
     const parts = diag.split(/[,;&]/).map((s) => s.trim()).filter((s) => s.length > 0);
@@ -248,7 +250,7 @@ export async function getReportsData(filter: ReportFilterOptions = { range: "mon
 
   // Compute Top Prescribed Medications
   const medicationMap = new Map<string, { count: number; dosages: Set<string> }>();
-  for (const r of rxResults) {
+  for (const r of consultations) {
     if (!r.medications) continue;
     try {
       const parsed = JSON.parse(r.medications);
@@ -309,7 +311,8 @@ export async function getReportsData(filter: ReportFilterOptions = { range: "mon
     patientVisitStats.set(rx.patientId, stat);
   }
 
-  const patientsDirectory: PatientExportItem[] = allPatients.map((p) => {
+  const patientsDirectory: PatientExportItem[] = allPatients.map((rawPatient) => {
+    const p = decryptPatientFields(rawPatient);
     const stat = patientVisitStats.get(p.id) || { count: 0, lastVisit: null };
     return {
       id: p.id,

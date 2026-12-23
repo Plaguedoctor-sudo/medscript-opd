@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server';
 import { isAuthenticated, getCurrentUserRole, canDo } from '@/lib/auth';
 import { db } from '@/db';
 import { patients } from '@/db/schema';
-import { eq, like }  from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { patientToFhir, patientToMinimalFhir, FhirBundle } from '@/lib/fhir/fhir-converter';
+import { decryptPatientFields, matchesPatientQuery } from '@/lib/patient-phi';
 import { logAuditEvent } from '@/lib/audit';
 
 import { getClientIp, checkFhirQueryRateLimit, recordFhirQueryAttempt } from '@/lib/rate-limiter';
@@ -102,20 +103,21 @@ export async function GET(request: Request) {
         .where(eq(patients.regNo, identifierParam))
         .limit(5);
     } else if (nameParam) {
-      rows = await db
-        .select()
-        .from(patients)
-        .where(like(patients.name, `%${nameParam}%`))
-        .limit(5);
+      const allRows = await db.select().from(patients);
+      rows = allRows
+        .map((p) => decryptPatientFields(p))
+        .filter((p) => matchesPatientQuery({ name: p.name }, nameParam))
+        .slice(0, 5);
     } else {
       // Default searches return a minimal bundle, never full demographics.
       rows = await db.select().from(patients).limit(5);
     }
 
     const includeFullDemographics = Boolean(idParam);
-    const fhirPatients = rows.map((p) =>
-      includeFullDemographics ? patientToFhir(p) : patientToMinimalFhir(p)
-    );
+    const fhirPatients = rows.map((raw) => {
+      const p = decryptPatientFields(raw);
+      return includeFullDemographics ? patientToFhir(p) : patientToMinimalFhir(p);
+    });
 
     await logAuditEvent({
       action: 'PATIENT_VIEWED',

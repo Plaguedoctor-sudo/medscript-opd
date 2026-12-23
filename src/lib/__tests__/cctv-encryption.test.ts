@@ -8,8 +8,8 @@ const source = fs.readFileSync(
 );
 
 describe('CCTV artifact encryption', () => {
-  it('writes AES-GCM encrypted media and decrypts for integrity checks', () => {
-    expect(source).toContain('encryptBufferAesGcm(fileBuffer, readExternalKey())');
-    expect(source).toContain('decryptBufferAesGcm(fs.readFileSync(row.file_path), readExternalKey())');
+  it('writes AES-GCM encrypted media using dedicated CCTV key domain and decrypts for integrity checks', () => {
+    expect(source).toContain('encryptBufferAesGcm(fileBuffer, getCctvStorageKey())');
+    expect(source).toContain('decryptBufferAesGcm(rawEnc, getCctvStorageKey())');
   });
 });

@@ -42,7 +42,7 @@ export function ensureCoreTables(sqlite: Database.Database): void {
       contact TEXT NOT NULL,
       logo_url TEXT,
       pin_hash TEXT,
-      security_enabled INTEGER DEFAULT 0,
+      security_enabled INTEGER DEFAULT 1,
       auto_lock_minutes INTEGER DEFAULT 15
     );
 

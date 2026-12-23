@@ -47,11 +47,15 @@ if [ ! -f "$DIR/certificates/localhost.pem" ] || [ ! -f "$DIR/certificates/local
     bash "$DIR/scripts/generate-ssl.sh"
 fi
 
-# 5. Ensure database is initialized
+# 5. Ensure clean database schema is initialized (without demo patients)
 if [ ! -f "$DIR/sqlite.db" ]; then
-    echo "🌱 [3/6] Initializing and seeding new clinic database..."
+    echo "🌱 [3/6] Initializing clean clinic database schema..."
     cd "$DIR"
-    node scripts/seed.js
+    if [ -x "$DIR/node_modules/.bin/tsx" ]; then
+        "$DIR/node_modules/.bin/tsx" -e "import('./src/db/index.js').then(() => process.exit(0))"
+    else
+        npx tsx -e "import('./src/db/index.js').then(() => process.exit(0))"
+    fi
 fi
 
 # 6. Ensure production bundle exists

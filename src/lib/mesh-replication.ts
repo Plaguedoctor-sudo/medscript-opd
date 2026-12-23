@@ -1,5 +1,8 @@
 import crypto from 'crypto';
 import { sqlite } from '@/db';
+import { encryptPhiV4 } from '@/lib/crypto-storage';
+import { clinicFetch } from '@/lib/clinic-tls';
+import { validateMeshEndpointUrlAction } from '@/app/actions/mesh-actions';
 import {
   MeshNode,
   MeshDelta,
@@ -275,7 +278,12 @@ export function applyInboundDeltas(
 
   const applyTx = sqlite.transaction(() => {
     for (const delta of deltas) {
-      // 1. Verify payload checksum integrity
+      // 1. Verify origin matches authenticated sender node and payload checksum integrity
+      if (delta.originNodeId !== sendingNodeId) {
+        result.skippedCount++;
+        continue;
+      }
+
       const expectedChecksum = computeDeltaChecksum({
         deltaId: delta.deltaId,
         originNodeId: delta.originNodeId,
@@ -453,6 +461,17 @@ function applyPayloadToDatabase(
       };
 
       if (p.id) {
+        const sealField = (val?: string | null) => {
+          if (!val) return null;
+          return val.startsWith('enc:') ? val : encryptPhiV4(val);
+        };
+        const encName = sealField(p.name);
+        const encPhone = sealField(p.phone);
+        const encAllergies = sealField(p.allergies);
+        const encBloodGroup = sealField(p.blood_group);
+        const encAbhaId = sealField(p.abha_id);
+        const encAbhaAddress = sealField(p.abha_address);
+
         const existing = sqlite.prepare('SELECT id FROM patients WHERE id = ?').get(p.id);
         if (existing) {
           sqlite
@@ -468,14 +487,26 @@ function applyPayloadToDatabase(
                 abha_address = COALESCE(?, abha_address)
               WHERE id = ?
             `)
-            .run(p.name, p.age, p.gender, p.phone, p.allergies, p.blood_group, p.abha_id, p.abha_address, p.id);
+            .run(encName, p.age, p.gender, encPhone, encAllergies, encBloodGroup, encAbhaId, encAbhaAddress, p.id);
         } else {
           sqlite
             .prepare(`
               INSERT INTO patients (id, reg_no, name, age, gender, phone, allergies, blood_group, abha_id, abha_address, created_at)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `)
-            .run(p.id, p.reg_no || null, p.name || 'Patient', p.age || 0, p.gender || 'Other', p.phone || null, p.allergies || null, p.blood_group || null, p.abha_id || null, p.abha_address || null, Date.now());
+            .run(
+              p.id,
+              p.reg_no || null,
+              encName || encryptPhiV4('Patient'),
+              p.age || 0,
+              p.gender || 'Other',
+              encPhone,
+              encAllergies,
+              encBloodGroup,
+              encAbhaId,
+              encAbhaAddress,
+              Date.now()
+            );
         }
       }
     }
@@ -583,7 +614,19 @@ export async function syncWithPeerNode(
 
   const start = Date.now();
   try {
-    const res = await fetch(`${node.endpointUrl}/api/mesh/delta-sync`, {
+    const endpointCheck = await validateMeshEndpointUrlAction(node.endpointUrl);
+    if (!endpointCheck.valid) {
+      throw new Error(endpointCheck.error || 'Prohibited mesh peer endpoint');
+    }
+    if (
+      process.env.NODE_ENV === 'production' &&
+      process.env.MEDSCRIPT_ALLOW_INSECURE_MESH_HTTP !== 'true' &&
+      !node.endpointUrl.toLowerCase().startsWith('https://')
+    ) {
+      throw new Error('Mesh peer sync requires HTTPS in production');
+    }
+
+    const res = await clinicFetch(`${node.endpointUrl}/api/mesh/delta-sync`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -592,6 +635,7 @@ export async function syncWithPeerNode(
         [MESH_NODE_ID_HEADER]: local.nodeId,
       },
       body: syncPayload,
+      timeoutMs: 10000,
       signal: AbortSignal.timeout(10000), // 10s WAN timeout
     });
 
@@ -601,7 +645,7 @@ export async function syncWithPeerNode(
       throw new Error(`Remote peer rejected sync with HTTP ${res.status}: ${res.statusText}`);
     }
 
-    const data = await res.json();
+    const data = await res.json<{ inboundDeltas?: MeshDelta[] }>();
     const deltaIds = pendingDeltas.map((d) => d.deltaId);
     acknowledgeOutboxDeltas(node.nodeId, deltaIds);
 

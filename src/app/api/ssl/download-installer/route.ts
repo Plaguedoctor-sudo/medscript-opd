@@ -1,8 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import { getClientIp, checkApkDownloadRateLimit, recordApkDownloadAttempt } from '@/lib/rate-limiter';
 import { logAuditEvent } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
+
+function resolvePinnedCaHash(): string | null {
+  for (const candidate of [
+    path.join(process.cwd(), 'certificates', 'MedScript-Clinic-Root-CA.crt'),
+    path.join(process.cwd(), 'public', 'MedScript-Clinic-Root-CA.crt'),
+  ]) {
+    if (fs.existsSync(candidate)) {
+      const buf = fs.readFileSync(candidate);
+      return crypto.createHash('sha256').update(buf).digest('hex').toUpperCase();
+    }
+  }
+  return null;
+}
 
 export async function GET(req: NextRequest) {
   const clientIp = await getClientIp();
@@ -27,6 +43,11 @@ export async function GET(req: NextRequest) {
     isLocalOrPrivateHost ? trimmedHost.match(/^[a-zA-Z0-9.-]+(:[0-9]{1,5})?$/) : null;
   const host = hostMatch ? hostMatch[0] : 'localhost:3000';
 
+  const pinnedCaSha256 = resolvePinnedCaHash();
+  if (!pinnedCaSha256) {
+    return new NextResponse('MedScript Root CA certificate not found on server.', { status: 404 });
+  }
+
   const scriptContent = `@echo off
 :: MedScript OPD - 1-Click Clinic SSL Certificate Installer for Windows
 title MedScript OPD - Trust Clinic Certificate
@@ -36,12 +57,13 @@ echo   MEDSCRIPT OPD - 1-CLICK TRUSTED SSL CERTIFICATE INSTALLER
 echo =================================================================
 echo.
 echo Target Server: https://${host}
+echo Expected Root CA SHA-256: ${pinnedCaSha256}
 echo.
 echo Step 1: Downloading MedScript Clinic Root CA...
-powershell -Command "[Net.ServicePointManager]::ServerCertificateValidationCallback = {$true}; try { (New-Object Net.WebClient).DownloadFile('https://${host}/MedScript-Clinic-Root-CA.crt', '$env:TEMP\\MedScript-Clinic-Root-CA.crt'); Write-Host 'Download complete.' } catch { Write-Host 'Download failed: ' $_.Exception.Message; exit 1 }"
+powershell -Command "try { Invoke-WebRequest -UseBasicParsing -Uri 'http://${host}/api/ssl/download-ca' -OutFile '$env:TEMP\\MedScript-Clinic-Root-CA.crt'; $actual = (Get-FileHash -Algorithm SHA256 '$env:TEMP\\MedScript-Clinic-Root-CA.crt').Hash.ToUpper(); if ($actual -ne '${pinnedCaSha256}') { Remove-Item -Force '$env:TEMP\\MedScript-Clinic-Root-CA.crt'; Write-Error ('SHA-256 mismatch: ' + $actual); exit 2 }; Write-Host 'Download and SHA-256 verification complete.' } catch { Write-Host 'Download/Verification failed: ' $_.Exception.Message; exit 1 }"
 if %ERRORLEVEL% NEQ 0 (
-    echo [ERROR] Could not download certificate from https://${host}/MedScript-Clinic-Root-CA.crt
-    echo Please make sure MedScript server is running and accessible on this network.
+    echo [ERROR] Could not download or verify Root CA from ${host}
+    echo Expected SHA-256: ${pinnedCaSha256}
     pause
     exit /b 1
 )

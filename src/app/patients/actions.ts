@@ -3,7 +3,7 @@
 import { sqlite } from '@/db';
 import { requirePermission, isDoctor } from '@/lib/auth';
 import { logAuditEvent } from '@/lib/audit';
-import { encryptPhiV2 } from '@/lib/crypto-storage';
+import { encryptPhiV4 } from '@/lib/crypto-storage';
 import { revalidatePath } from 'next/cache';
 
 export interface ImportResult {
@@ -128,10 +128,13 @@ export async function importPatientsFromCsvAction(csvText: string): Promise<Impo
 
       const regNo = `${yyyymmdd}-${counter++}`;
 
-      const encryptedPhone = phone ? encryptPhiV2(phone) : null;
-      const encryptedAbhaId = abhaId ? encryptPhiV2(abhaId) : null;
+      const encryptedName = encryptPhiV4(name);
+      const encryptedPhone = phone ? encryptPhiV4(phone) : null;
+      const encryptedAllergies = allergies ? encryptPhiV4(allergies) : null;
+      const encryptedBloodGroup = bloodGroup ? encryptPhiV4(bloodGroup) : null;
+      const encryptedAbhaId = abhaId ? encryptPhiV4(abhaId) : null;
 
-      insertStmt.run(name, age, gender, encryptedPhone, allergies, bloodGroup, encryptedAbhaId, regNo, Date.now());
+      insertStmt.run(encryptedName, age, gender, encryptedPhone, encryptedAllergies, encryptedBloodGroup, encryptedAbhaId, regNo, Date.now());
       importedCount++;
     }
   });

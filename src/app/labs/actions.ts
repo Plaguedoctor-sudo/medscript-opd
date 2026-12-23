@@ -2,8 +2,10 @@
 
 import { db, sqlite } from "@/db";
 import { labReports, patients } from "@/db/schema";
-import { eq, desc, or, like, and } from "drizzle-orm";
+import { eq, desc, and } from "drizzle-orm";
 import { requirePermission, getCurrentUserRole }  from "@/lib/auth";
+import { decryptPhi } from "@/lib/crypto-storage";
+import { decryptPatientFields, matchesPatientQuery } from "@/lib/patient-phi";
 import { logAuditEvent } from "@/lib/audit";
 import { generateLabReportSeal } from "@/lib/military-crypto";
 import { LabReportWithPatient, LabResultParameter, LabReportStatus, LabResultFlag, ClinicSettings } from "@/types";
@@ -82,21 +84,10 @@ export async function getLabReports(options: LabFilterOptions = {}): Promise<{
   }
 
   const cleanQuery = options.query ? options.query.trim() : "";
-  if (cleanQuery) {
-    conditions.push(
-      or(
-        like(labReports.reportNo, `%${cleanQuery}%`),
-        like(labReports.testName, `%${cleanQuery}%`),
-        like(patients.name, `%${cleanQuery}%`),
-        like(patients.phone, `%${cleanQuery}%`),
-        like(patients.regNo, `%${cleanQuery}%`)
-      )
-    );
-  }
-
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  const limitCount = options.limit || 50;
 
-  const rows = await db
+  const rawRows = await db
     .select({
       id: labReports.id,
       reportNo: labReports.reportNo,
@@ -131,7 +122,23 @@ export async function getLabReports(options: LabFilterOptions = {}): Promise<{
     .innerJoin(patients, eq(labReports.patientId, patients.id))
     .where(whereClause)
     .orderBy(desc(labReports.createdAt))
-    .limit(options.limit || 50);
+    .limit(cleanQuery ? 250 : limitCount);
+
+  const decryptedRows = rawRows.map((row) => ({
+    ...row,
+    results: decryptPhi(row.results),
+    interpretation: row.interpretation ? decryptPhi(row.interpretation) : row.interpretation,
+    notes: row.notes ? decryptPhi(row.notes) : row.notes,
+    patient: decryptPatientFields(row.patient),
+  }));
+
+  const rows = (
+    cleanQuery
+      ? decryptedRows.filter((row) =>
+          matchesPatientQuery(row.patient, cleanQuery, [row.reportNo, row.testName])
+        )
+      : decryptedRows
+  ).slice(0, limitCount);
 
   // Compute stats across all lab reports
   const allReports = await db.select({
@@ -148,7 +155,7 @@ export async function getLabReports(options: LabFilterOptions = {}): Promise<{
     if (r.status === 'PENDING' || r.status === 'SAMPLE_COLLECTED') pendingCount++;
     if (r.status === 'COMPLETED') completedCount++;
     try {
-      const parsed: LabResultParameter[] = JSON.parse(r.results || '[]');
+      const parsed: LabResultParameter[] = JSON.parse(decryptPhi(r.results) || '[]');
       if (parsed.some((p) => p.flag === 'HIGH' || p.flag === 'LOW' || p.flag === 'CRITICAL' || p.flag === 'ABNORMAL')) {
         abnormalCount++;
       }
@@ -219,7 +226,14 @@ export async function getLabReportById(id: number): Promise<{
     return { report: null, settings };
   }
 
-  const report = row[0] as LabReportWithPatient;
+  const rawReport = row[0];
+  const report = {
+    ...rawReport,
+    results: decryptPhi(rawReport.results),
+    interpretation: rawReport.interpretation ? decryptPhi(rawReport.interpretation) : rawReport.interpretation,
+    notes: rawReport.notes ? decryptPhi(rawReport.notes) : rawReport.notes,
+    patient: decryptPatientFields(rawReport.patient),
+  } as LabReportWithPatient;
   requireValidSeal('LAB_REPORT', report.digitalSealHash, () => {
     const expected = generateLabReportSeal({
       id: report.id,

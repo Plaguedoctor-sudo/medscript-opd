@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { headers } from 'next/headers';
 import { sqlite } from '@/db';
 
@@ -47,25 +48,42 @@ try {
  * Prioritizes x-real-ip from trusted reverse proxies (Caddy/Nginx)
  * and sanitizes against IP-spoofing injection strings (CWE-290 Hardened).
  */
+function verifyRateLimiterGatewaySig(ip: string, sig: string | null, secret: string): boolean {
+  if (!sig) return false;
+  try {
+    const expected = crypto.createHmac('sha256', secret).update(`gateway:${ip}`).digest('hex');
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expected);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
 export async function getClientIp(): Promise<string> {
   try {
     const headerList = await headers();
     const verifiedIp = headerList.get('x-medscript-verified-ip');
     if (verifiedIp && isValidIp(verifiedIp.trim())) {
-      return verifiedIp.trim();
+      const cleanVerified = verifiedIp.trim();
+      const gatewaySecret = process.env.INTERNAL_GATEWAY_SECRET;
+      if (!gatewaySecret || verifyRateLimiterGatewaySig(cleanVerified, headerList.get('x-medscript-gateway-sig'), gatewaySecret)) {
+        return cleanVerified;
+      }
     }
-    const realIp = headerList.get('x-real-ip');
-    if (realIp && isValidIp(realIp.trim())) {
-      return realIp.trim();
-    }
-    const forwarded = headerList.get('x-forwarded-for');
-    if (forwarded) {
-      // Pick the rightmost IP (closest to trusted edge proxy) to avoid client spoofing
-      const ips = forwarded.split(',').map((s) => s.trim()).filter(Boolean);
-      if (ips.length > 0) {
-        const candidate = ips[ips.length - 1];
-        if (isValidIp(candidate)) {
-          return candidate;
+    if (process.env.MEDSCRIPT_TRUST_PROXY_HEADERS === 'true') {
+      const realIp = headerList.get('x-real-ip');
+      if (realIp && isValidIp(realIp.trim())) {
+        return realIp.trim();
+      }
+      const forwarded = headerList.get('x-forwarded-for');
+      if (forwarded) {
+        const ips = forwarded.split(',').map((s) => s.trim()).filter(Boolean);
+        if (ips.length > 0) {
+          const candidate = ips[ips.length - 1];
+          if (isValidIp(candidate)) {
+            return candidate;
+          }
         }
       }
     }

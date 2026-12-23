@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { restoreBackupToDatabase } from '../src/lib/backup-restore';
 import { readExternalKey } from '../src/lib/external-kms';
+import { getBackupArchiveKey } from '../src/lib/key-domains';
 
 function argValue(flag: string): string | undefined {
   const idx = process.argv.indexOf(flag);
@@ -36,6 +37,11 @@ if (process.env.MEDSCRIPT_BACKUP_KEY?.trim()) {
 }
 if (process.env.BACKUP_ENCRYPTION_KEY?.trim()) {
   candidatePassphrases.push(process.env.BACKUP_ENCRYPTION_KEY.trim());
+}
+try {
+  candidatePassphrases.push(getBackupArchiveKey());
+} catch {
+  // External KMS unavailable
 }
 try {
   candidatePassphrases.push(readExternalKey());

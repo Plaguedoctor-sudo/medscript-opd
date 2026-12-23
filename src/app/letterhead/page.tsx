@@ -4,7 +4,7 @@ import { desc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
-import { decryptPhi } from "@/lib/crypto-storage";
+import { decryptPatientFields } from "@/lib/patient-phi";
 import { formatDate } from "@/lib/utils";
 import LetterheadComposer, { type LetterheadVitals } from "./LetterheadComposer";
 
@@ -124,19 +124,21 @@ export default async function LetterheadPage({
     day: "numeric",
   });
 
+  const decryptedPatient = decryptPatientFields(patient);
+
   return (
     <LetterheadComposer
       patient={{
-        id: patient.id,
-        regNo: patient.regNo,
-        name: patient.name,
-        age: patient.age,
-        gender: patient.gender,
-        phone: decryptPhi(patient.phone),
-        abhaId: decryptPhi(patient.abhaId),
-        abhaAddress: decryptPhi(patient.abhaAddress),
-        bloodGroup: patient.bloodGroup,
-        allergies: patient.allergies,
+        id: decryptedPatient.id,
+        regNo: decryptedPatient.regNo,
+        name: decryptedPatient.name,
+        age: decryptedPatient.age,
+        gender: decryptedPatient.gender,
+        phone: decryptedPatient.phone || "",
+        abhaId: decryptedPatient.abhaId || "",
+        abhaAddress: decryptedPatient.abhaAddress || "",
+        bloodGroup: decryptedPatient.bloodGroup,
+        allergies: decryptedPatient.allergies,
       }}
       settings={settings}
       vitals={vitals}

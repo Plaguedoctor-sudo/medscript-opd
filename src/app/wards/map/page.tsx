@@ -89,7 +89,9 @@ export default function VisualWardMap() {
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-sm font-bold text-slate-900">{Math.round((ward.occupiedBeds / ward.totalBeds) * 100)}%</div>
+                  <div className="text-sm font-bold text-slate-900">
+                    {ward.totalBeds > 0 ? Math.round((ward.occupiedBeds / ward.totalBeds) * 100) : 0}%
+                  </div>
                   <div className="text-[10px] text-slate-400 uppercase">Occupancy</div>
                 </div>
               </div>
@@ -118,6 +120,18 @@ export default function VisualWardMap() {
           </Card>
         ))}
       </div>
+
+      {wards.length === 0 && (
+        <Card className="p-8 text-center border-dashed border-slate-300">
+          <p className="text-sm font-medium text-slate-700">No wards or beds configured yet.</p>
+          <p className="text-xs text-slate-500 mt-1 mb-4">
+            Add wards and beds on the IPD console to match your hospital layout.
+          </p>
+          <Link href="/ipd">
+            <Button size="sm">Open IPD &amp; Configure Wards / Beds</Button>
+          </Link>
+        </Card>
+      )}
 
       {selectedBed && (
         <div className="fixed inset-0 z-50 flex items-center justify-end bg-slate-900/40 backdrop-blur-sm">

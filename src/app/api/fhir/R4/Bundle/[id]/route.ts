@@ -4,6 +4,7 @@ import { db } from '@/db';
 import { prescriptions, patients, clinicSettings } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { prescriptionToFhirBundle } from '@/lib/fhir/fhir-converter';
+import { decryptPatientFields } from '@/lib/patient-phi';
 import { logAuditEvent } from '@/lib/audit';
 
 import { getClientIp, checkFhirQueryRateLimit, recordFhirQueryAttempt } from '@/lib/rate-limiter';
@@ -148,9 +149,10 @@ export async function GET(
       where: eq(clinicSettings.id, 1),
     });
 
+    const decryptedPatient = decryptPatientFields(patient);
     const bundle = prescriptionToFhirBundle({
       prescription: rx,
-      patient,
+      patient: decryptedPatient,
       doctor: settings
         ? {
             name: settings.doctorName,
@@ -162,7 +164,7 @@ export async function GET(
     await logAuditEvent({
       action: 'DATA_EXPORT_CONSULTATIONS',
       actorRole: role ? role.toUpperCase() : 'DOCTOR',
-      details: `HL7 FHIR R4 Bundle exported for Prescription #${prescriptionId} (Patient: ${patient.name})`,
+      details: `HL7 FHIR R4 Bundle exported for Prescription #${prescriptionId} (patientId=${patient.id})`,
       status: 'SUCCESS',
     });
 

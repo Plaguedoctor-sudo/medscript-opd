@@ -129,10 +129,13 @@ export default async function IpdPage({
           initialWards={wards}
           initialBeds={beds}
           isDoctorOrNurse={role === 'doctor' || role === 'admin_doctor' || role === 'nurse'}
+          canManageBeds={role === 'doctor' || role === 'admin_doctor'}
         />
         <IpdDashboard
           admissions={admissions}
           stats={stats}
+          wards={wards}
+          beds={beds}
           userRole={role}
           initialQuery={resolvedParams?.q || ""}
           initialStatus={resolvedParams?.status || "ADMITTED"}

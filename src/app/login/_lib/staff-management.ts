@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import {
   hashPin,
   getCurrentUserRole,
+  isAuthenticated,
   UserRole,
   isDoctor,
 } from '@/lib/auth';
@@ -40,6 +41,9 @@ export interface UpdateStaffUserInput {
  * Returns all registered staff profiles (safe view without password hashes)
  */
 export async function getStaffUsersImpl(): Promise<SafeStaffUser[]> {
+  if (!(await isAuthenticated())) {
+    return [];
+  }
   const currentRole = await getCurrentUserRole();
   if (!isDoctor(currentRole)) {
     return [];
@@ -81,11 +85,12 @@ export async function getStaffUsersImpl(): Promise<SafeStaffUser[]> {
 }
 
 /**
- * Public/sanitized persona lookup for the login screen.
- * Strips all contact and sensitive information (phone, email, regNumber, timestamps, audit info)
- * and returns only active staff names, departments, and roles for persona quick-selection.
+ * Authenticated staff persona lookup (never exposes staff login IDs or roles to unauthenticated callers).
  */
 export async function getActiveStaffUsersForLoginImpl(): Promise<SafeStaffUser[]> {
+  if (!(await isAuthenticated())) {
+    return [];
+  }
   try {
     const rows = sqlite
       .prepare(
@@ -129,6 +134,9 @@ export async function getActiveStaffUsersForLoginImpl(): Promise<SafeStaffUser[]
 export async function createStaffUserImpl(
   input: CreateStaffUserInput
 ): Promise<{ success: boolean; error?: string; userId?: number }> {
+  if (!(await isAuthenticated())) {
+    return { success: false, error: 'Unauthorized: Authentication required.' };
+  }
   const currentRole = await getCurrentUserRole();
   if (currentRole !== 'admin_doctor') {
     return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can create new staff profiles.' };
@@ -212,6 +220,9 @@ export async function updateStaffUserImpl(
   id: number,
   input: UpdateStaffUserInput
 ): Promise<{ success: boolean; error?: string }> {
+  if (!(await isAuthenticated())) {
+    return { success: false, error: 'Unauthorized: Authentication required.' };
+  }
   const currentRole = await getCurrentUserRole();
   if (currentRole !== 'admin_doctor') {
     return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can update staff profiles.' };
@@ -311,6 +322,9 @@ export async function toggleStaffUserStatusImpl(
   id: number,
   isActive: boolean
 ): Promise<{ success: boolean; error?: string }> {
+  if (!(await isAuthenticated())) {
+    return { success: false, error: 'Unauthorized: Authentication required.' };
+  }
   const currentRole = await getCurrentUserRole();
   if (currentRole !== 'admin_doctor') {
     return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can change account status.' };
@@ -347,6 +361,9 @@ export async function toggleStaffUserStatusImpl(
  * Protected: Admin Doctor or Doctor authority required
  */
 export async function deleteStaffUserImpl(id: number): Promise<{ success: boolean; error?: string }> {
+  if (!(await isAuthenticated())) {
+    return { success: false, error: 'Unauthorized: Authentication required.' };
+  }
   const currentRole = await getCurrentUserRole();
   if (currentRole !== 'admin_doctor') {
     return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can delete staff accounts.' };
@@ -385,6 +402,9 @@ export async function deleteStaffUserImpl(id: number): Promise<{ success: boolea
  * Targeted session revocation for a compromised staff account (MITRE T1078.004)
  */
 export async function revokeStaffSessionImpl(userId: number): Promise<{ success: boolean; error?: string }> {
+  if (!(await isAuthenticated())) {
+    return { success: false, error: 'Unauthorized: Authentication required.' };
+  }
   const currentRole = await getCurrentUserRole();
   if (currentRole !== 'admin_doctor') {
     return { success: false, error: 'Unauthorized: Only the Chief Medical Officer (Admin Doctor) can revoke staff sessions.' };

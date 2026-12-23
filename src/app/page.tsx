@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { prescriptions, patients, ipdAdmissions, labReports, appointments, pharmacyInventory, ecgRecords, xrayRecords } from "@/db/schema";
-import { desc, eq, or, like } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { IconBadge } from "@/components/ui/icon-badge";
@@ -20,6 +20,8 @@ import { DoctorSecurityBanner } from "@/components/DoctorSecurityBanner";
 import { LockdownBanner } from "@/components/LockdownBanner";
 import { getSecurityAlerts, getLockdownStatus } from "@/lib/security-engine";
 import { getCctvStats } from "@/app/cctv/actions";
+import { decryptPhi } from "@/lib/crypto-storage";
+import { decryptPatientFields, matchesPatientQuery } from "@/lib/patient-phi";
 
 interface ConsultationRow {
   id: number;
@@ -54,14 +56,9 @@ export default async function DashboardPage({
   const query = resolvedParams?.q;
   const unauthorized = resolvedParams?.unauthorized;
   const clean = query ? query.trim() : "";
-  let hyphenated = clean;
-  if (/^\d{9,}$/.test(clean)) {
-    hyphenated = `${clean.slice(0, 8)}-${clean.slice(8)}`;
-  }
-  const digitsOnly = clean.replace(/\D/g, "");
 
-  // Fetch prescriptions with patient data, filtered by search query if present
-  const results = await db
+  // Fetch prescriptions with patient data and decrypt PHI before filtering so encrypted fields match
+  const rawResults = await db
     .select({
       id: prescriptions.id,
       patientId: prescriptions.patientId,
@@ -72,42 +69,40 @@ export default async function DashboardPage({
         age: patients.age,
         gender: patients.gender,
         regNo: patients.regNo,
+        phone: patients.phone,
+        abhaId: patients.abhaId,
       },
     })
     .from(prescriptions)
     .innerJoin(patients, eq(prescriptions.patientId, patients.id))
-    .where(
-      clean
-        ? or(
-            like(patients.name, `%${clean}%`),
-            like(patients.phone, `%${clean}%`),
-            digitsOnly.length >= 3 ? like(patients.phone, `%${digitsOnly}%`) : undefined,
-            like(patients.regNo, `%${clean}%`),
-            like(patients.regNo, `%${hyphenated}%`),
-            like(prescriptions.diagnosis, `%${clean}%`)
-          )
-        : undefined
-    )
     .orderBy(desc(prescriptions.createdAt))
-    .limit(25);
+    .limit(clean ? 250 : 25);
+
+  const decryptedResults = rawResults.map((row) => ({
+    id: row.id,
+    patientId: row.patientId,
+    createdAt: row.createdAt,
+    diagnosis: decryptPhi(row.diagnosis),
+    patient: decryptPatientFields(row.patient),
+  }));
+
+  const results = (
+    clean
+      ? decryptedResults.filter((row) =>
+          matchesPatientQuery(row.patient, clean, [row.diagnosis])
+        )
+      : decryptedResults
+  ).slice(0, 25);
 
   // If search query is present, also fetch matching patients directly from patients directory
   const matchingPatients = clean
     ? ((await db
         .select()
         .from(patients)
-        .where(
-          or(
-            like(patients.name, `%${clean}%`),
-            like(patients.phone, `%${clean}%`),
-            digitsOnly.length >= 3 ? like(patients.phone, `%${digitsOnly}%`) : undefined,
-            like(patients.regNo, `%${clean}%`),
-            like(patients.regNo, `%${hyphenated}%`),
-            like(patients.abhaId, `%${clean}%`)
-          )
-        )
-        .orderBy(desc(patients.createdAt))
-        .limit(12)) as Patient[])
+        .orderBy(desc(patients.createdAt)))
+        .map((p) => decryptPatientFields(p))
+        .filter((p) => matchesPatientQuery(p, clean))
+        .slice(0, 12) as Patient[])
     : [];
 
   const todayStr = new Date().toISOString().split('T')[0];

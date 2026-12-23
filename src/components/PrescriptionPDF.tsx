@@ -1,5 +1,3 @@
-'use client';
-
 import { Document, Page, Text, View, StyleSheet, Image, Font } from '@react-pdf/renderer';
 import { ClinicSettings, SafeClinicSettings, Medication, Patient, Prescription } from '@/types';
 import { formatDigitalSealCode } from '@/lib/seal-formatter';

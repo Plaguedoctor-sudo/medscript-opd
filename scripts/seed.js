@@ -48,7 +48,7 @@ db.exec(`
     contact TEXT NOT NULL,
     logo_url TEXT,
     pin_hash TEXT,
-    security_enabled INTEGER DEFAULT 0
+    security_enabled INTEGER DEFAULT 1
   );
 `);
 
@@ -56,7 +56,7 @@ try {
   db.exec("ALTER TABLE clinic_settings ADD COLUMN pin_hash TEXT;");
 } catch {}
 try {
-  db.exec("ALTER TABLE clinic_settings ADD COLUMN security_enabled INTEGER DEFAULT 0;");
+  db.exec("ALTER TABLE clinic_settings ADD COLUMN security_enabled INTEGER DEFAULT 1;");
 } catch {}
 try {
   db.exec("ALTER TABLE patients ADD COLUMN reg_no TEXT;");

@@ -207,7 +207,8 @@ describe('SECURITY.md Policy Compliance & Verification', () => {
       const { createStaffUser, updateStaffUser, toggleStaffUserStatus, deleteStaffUser } = await import('@/app/login/actions');
       const auth = await import('@/lib/auth');
 
-      // Mock caller role as standard 'doctor'
+      // Mock authenticated caller role as standard 'doctor'
+      const spyAuth = vi.spyOn(auth, 'isAuthenticated').mockResolvedValue(true);
       const spyRole = vi.spyOn(auth, 'getCurrentUserRole').mockResolvedValue('doctor');
 
       const createRes = await createStaffUser({
@@ -235,6 +236,7 @@ describe('SECURITY.md Policy Compliance & Verification', () => {
       expect(deleteRes.error).toContain('Only the Chief Medical Officer (Admin Doctor)');
 
       spyRole.mockRestore();
+      spyAuth.mockRestore();
     });
   });
 

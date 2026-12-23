@@ -195,28 +195,25 @@ export async function loginWithCredentialsImpl(
     };
   }
 
-  // 3b. A doctor with activated 2FA must pass their personal authenticator step even
-  //     when signing in with their password. No session, desk-PIN authorization
-  //     or login side effects are granted until this second factor is verified.
-  if (isDoctor(user.role)) {
-    const userMfaState = await resolveEffectiveMfa(user.id);
-    if (userMfaState.enabled && userMfaState.secret) {
-      const mfaOutcome = await verifyDualRateLimitedMfaChallenge({
-        mfaCode,
-        mfaState: userMfaState,
-        clientIp,
-        accountRateKey: accountKey,
-        contextLabel: 'Password-login',
+  // 3b. Enforce MFA whenever enabled on the user account (all roles) or legacy clinic-wide MFA for doctors.
+  //     No session, desk-PIN authorization, or login side effects are granted until verified.
+  const userMfaState = await resolveEffectiveMfa(user.id);
+  if (userMfaState.enabled && userMfaState.secret && (userMfaState.source === 'user' || isDoctor(user.role))) {
+    const mfaOutcome = await verifyDualRateLimitedMfaChallenge({
+      mfaCode,
+      mfaState: userMfaState,
+      clientIp,
+      accountRateKey: accountKey,
+      contextLabel: 'Password-login',
+      role: user.role,
+    });
+    if (!mfaOutcome.ok) {
+      return {
+        success: false,
+        requiresMfa: true,
         role: user.role,
-      });
-      if (!mfaOutcome.ok) {
-        return {
-          success: false,
-          requiresMfa: true,
-          role: user.role,
-          ...(mfaOutcome.error ? { error: mfaOutcome.error } : {}),
-        };
-      }
+        ...(mfaOutcome.error ? { error: mfaOutcome.error } : {}),
+      };
     }
   }
 
@@ -464,7 +461,9 @@ export async function setupInitialAdminAccountImpl(
     }
 
     try {
-      sqlite.prepare('UPDATE clinic_settings SET doctor_name = ? WHERE id = 1').run(effectiveName);
+      sqlite
+        .prepare('UPDATE clinic_settings SET doctor_name = ?, security_enabled = 1, rbac_enabled = 1 WHERE id = 1')
+        .run(effectiveName);
     } catch {}
 
     await logAuditEvent({

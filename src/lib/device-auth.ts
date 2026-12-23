@@ -3,16 +3,30 @@
  * MedScript OPD (Apache-2.0).
  */
 import crypto from 'crypto';
+import { sqlite } from '@/db';
 
 export function deviceKey(deviceId: string): string | null {
   const raw = process.env.MEDSCRIPT_DEVICE_KEYS;
-  if (!raw) return process.env.DEVICE_INGEST_SECRET?.trim() || null;
-  try {
-    const map = JSON.parse(raw) as Record<string, string>;
-    return map[deviceId]?.trim() || null;
-  } catch {
-    return null;
+  if (raw) {
+    try {
+      const map = JSON.parse(raw) as Record<string, string>;
+      if (map[deviceId]?.trim()) return map[deviceId].trim();
+    } catch {}
   }
+
+  try {
+    const row = sqlite
+      .prepare('SELECT config FROM medical_devices WHERE device_id = ? LIMIT 1')
+      .get(deviceId) as { config?: string | null } | undefined;
+    if (row?.config) {
+      const conf = JSON.parse(row.config) as { deviceSecret?: string };
+      if (typeof conf.deviceSecret === 'string' && conf.deviceSecret.trim().length > 0) {
+        return conf.deviceSecret.trim();
+      }
+    }
+  } catch {}
+
+  return process.env.DEVICE_INGEST_SECRET?.trim() || null;
 }
 
 export function signDevicePayload(deviceId: string, rawBody: string, key: string): string {

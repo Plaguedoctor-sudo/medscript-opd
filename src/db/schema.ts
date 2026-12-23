@@ -90,8 +90,8 @@ export const clinicSettings = sqliteTable("clinic_settings", {
   logoUrl: text("logo_url"),
   pinHash: text("pin_hash"),
   staffPinHash: text("staff_pin_hash"), // Staff / Receptionist PIN for triage and registration
-  rbacEnabled: integer("rbac_enabled", { mode: "boolean" }).$defaultFn(() => false),
-  securityEnabled: integer("security_enabled", { mode: "boolean" }).$defaultFn(() => false),
+  rbacEnabled: integer("rbac_enabled", { mode: "boolean" }).$defaultFn(() => true),
+  securityEnabled: integer("security_enabled", { mode: "boolean" }).$defaultFn(() => true),
   autoLockMinutes: integer("auto_lock_minutes").default(15),
   mfaEnabled: integer("mfa_enabled", { mode: "boolean" }).$defaultFn(() => false),
   mfaSecret: text("mfa_secret"), // Base32 RFC 6238 TOTP Secret

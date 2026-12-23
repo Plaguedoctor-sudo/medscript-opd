@@ -1,12 +1,13 @@
 import crypto from 'crypto';
 import path from 'path';
-import fs from 'fs';
 import { NextResponse } from 'next/server';
 import {
   getLanMirrorConfig,
   verifyClusterToken,
   createReplicationPackage,
   applyReplicationSnapshot,
+  loadReplayWindow,
+  saveReplayWindow,
   HA_TOKEN_HEADER,
   HA_SIGNATURE_HEADER,
 } from '@/lib/lan-mirroring';
@@ -77,34 +78,31 @@ export async function POST(request: Request) {
       );
     }
 
-    // Verify sequence number for replay protection
-    const seq = buffer.readUInt32BE(0);
-    const replayWindowPath = path.join(process.cwd(), '.secure-channel', 'replay_window.json');
-    let replayWindow: number[] = [0];
-    try {
-      if (fs.existsSync(replayWindowPath)) {
-        const stored = JSON.parse(fs.readFileSync(replayWindowPath, 'utf8'));
-        replayWindow = stored.slice(-100);
-      }
-    } catch {
-      // 
-    }
-    if (replayWindow.includes(seq)) {
+    // Verify monotonic sequence number + bounded replay window
+    if (buffer.length < 4) {
       return NextResponse.json(
-        { error: 'REPLAY_ATTACK_DETECTED', message: 'Duplicate sequence number detected' },
+        { error: 'MALFORMED_SNAPSHOT', message: 'Replication payload missing sequence header' },
         { status: 400 }
       );
     }
-    // Add to window and persist
-    replayWindow.push(seq);
-    if (replayWindow.length > 100) {
-      replayWindow = replayWindow.slice(-100);
+    const seq = buffer.readUInt32BE(0);
+    const replayWindowPath = path.join(process.cwd(), '.secure-channel', 'replay_window.json');
+    const state = loadReplayWindow(replayWindowPath);
+    if (seq <= state.floor || state.seen.includes(seq)) {
+      return NextResponse.json(
+        { error: 'REPLAY_ATTACK_DETECTED', message: 'Duplicate or stale sequence number detected' },
+        { status: 400 }
+      );
     }
-    try {
-      fs.writeFileSync(replayWindowPath, JSON.stringify(replayWindow), { mode: 0o600 });
-    } catch {
-      // Ignore persistence errors
+    state.seen.push(seq);
+    if (seq > state.lastSeq) state.lastSeq = seq;
+    if (state.seen.length > 500) {
+      const evicted = state.seen.shift();
+      if (typeof evicted === 'number' && evicted > state.floor) {
+        state.floor = evicted;
+      }
     }
+    saveReplayWindow(replayWindowPath, state);
 
     const verifiedIp = request.headers.get('x-medscript-verified-ip');
     const clientIp = verifiedIp?.trim() || 'LAN_PEER';

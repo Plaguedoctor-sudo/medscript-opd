@@ -76,10 +76,14 @@ else
     echo "✓ Existing SSL certificates verified."
 fi
 
-# 4. Initialize & seed SQLite database
+# 4. Initialize clean SQLite database schema (without demo patients)
 echo "🌱 [3/6] Initializing and verifying clinic database..."
 if [ ! -f "$DIR/sqlite.db" ]; then
-    node "$DIR/scripts/seed.js"
+    if [ -x "$DIR/node_modules/.bin/tsx" ]; then
+        "$DIR/node_modules/.bin/tsx" -e "import('./src/db/index.js').then(() => process.exit(0))"
+    else
+        npx tsx -e "import('./src/db/index.js').then(() => process.exit(0))"
+    fi
 else
     echo "✓ Existing clinic database detected."
 fi

@@ -132,3 +132,17 @@ export function getMfaEnrollmentKey(): string {
     'medscript-opd:domain:mfa-enrollment:v1'
   );
 }
+
+/**
+ * Dedicated encryption key for CCTV surveillance media segments.
+ */
+export function getCctvStorageKey(): string {
+  const explicit = normalizeEnvSecret('CCTV_STORAGE_KEY');
+  if (explicit) {
+    return assertDistinctFromSessionRoot('CCTV_STORAGE_KEY', explicit);
+  }
+  return deriveDomainHexKey(
+    'medscript-cctv-storage-salt-v1',
+    'medscript-opd:domain:cctv-storage:v1'
+  );
+}

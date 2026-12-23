@@ -82,20 +82,15 @@ export async function getPendingPharmacyOrders(params?: {
     `;
     const queryParams: (string | number)[] = [];
 
-    if (params?.search && params.search.trim()) {
-      sql += ' AND (pt.name LIKE ? OR pt.phone LIKE ? OR p.id = ?)';
-      const s = `%${params.search.trim()}%`;
-      const num = parseInt(params.search.trim(), 10) || 0;
-      queryParams.push(s, s, num);
-    }
-
     if (params?.status === 'pending') {
       sql += ' AND d.id IS NULL';
     } else if (params?.status === 'dispensed') {
       sql += ' AND d.id IS NOT NULL';
     }
 
-    sql += ' ORDER BY p.created_at DESC LIMIT 100';
+    const rowLimit = params?.search && params.search.trim() ? 300 : 100;
+    sql += ' ORDER BY p.created_at DESC LIMIT ?';
+    queryParams.push(rowLimit);
 
     const rxRows = sqlite.prepare(sql).all(...queryParams) as {
       prescription_id: number;
@@ -115,10 +110,11 @@ export async function getPendingPharmacyOrders(params?: {
       dispensed_at?: number | null;
     }[];
 
-    const prescriptions: PendingPrescriptionItem[] = rxRows.map((r) => {
+    const decodedPrescriptions: PendingPrescriptionItem[] = rxRows.map((r) => {
+      const rawMeds = r.medications ? decryptPhi(r.medications) : '[]';
       let parsedMeds: Medication[] = [];
       try {
-        parsedMeds = JSON.parse(r.medications || '[]');
+        parsedMeds = JSON.parse(rawMeds || '[]');
       } catch {
         parsedMeds = [];
       }
@@ -127,13 +123,13 @@ export async function getPendingPharmacyOrders(params?: {
         id: r.prescription_id,
         prescriptionId: r.prescription_id,
         patientId: r.patient_id,
-        patientName: r.patient_name,
+        patientName: decryptPhi(r.patient_name),
         patientAge: r.patient_age,
         patientGender: r.patient_gender,
-        patientPhone: r.patient_phone,
-        patientAllergies: r.patient_allergies,
+        patientPhone: r.patient_phone ? decryptPhi(r.patient_phone) : null,
+        patientAllergies: r.patient_allergies ? decryptPhi(r.patient_allergies) : null,
         doctorName: r.doctor_name,
-        diagnosis: r.diagnosis,
+        diagnosis: r.diagnosis ? decryptPhi(r.diagnosis) : null,
         medications: parsedMeds,
         createdAt: new Date(r.created_at).toISOString(),
         dispensationStatus: r.dispensation_id ? ((r.disp_status as 'DISPENSED' | 'PARTIALLY_DISPENSED') || 'DISPENSED') : 'PENDING',
@@ -141,6 +137,18 @@ export async function getPendingPharmacyOrders(params?: {
         dispensedBy: r.dispensed_by,
       };
     });
+
+    const cleanSearch = params?.search?.trim().toLowerCase();
+    const cleanDigits = cleanSearch?.replace(/\s+/g, '');
+    const numericSearch = params?.search ? parseInt(params.search.trim(), 10) : NaN;
+    const prescriptions = cleanSearch
+      ? decodedPrescriptions.filter((p) =>
+          p.patientName.toLowerCase().includes(cleanSearch) ||
+          (p.patientPhone || '').toLowerCase().includes(cleanSearch) ||
+          (cleanDigits ? (p.patientPhone || '').replace(/\s+/g, '').includes(cleanDigits) : false) ||
+          (!Number.isNaN(numericSearch) && p.prescriptionId === numericSearch)
+        ).slice(0, 100)
+      : decodedPrescriptions;
 
     // Also fetch active IPD admitted patients with doctor round orders
     const roundRows = sqlite
@@ -152,7 +160,7 @@ export async function getPendingPharmacyOrders(params?: {
           r.doctor_or_staff,
           r.treatment_orders,
           adm.patient_id,
-          adm.assigned_bed,
+          adm.bed_no as assigned_bed,
           pt.name as patient_name
         FROM ipd_rounds r
         JOIN ipd_admissions adm ON r.admission_id = adm.id
@@ -177,10 +185,10 @@ export async function getPendingPharmacyOrders(params?: {
       roundId: r.round_id,
       admissionId: r.admission_id,
       patientId: r.patient_id,
-      patientName: r.patient_name,
+      patientName: decryptPhi(r.patient_name),
       bedName: r.assigned_bed || 'General Bed',
       doctorOrStaff: r.doctor_or_staff,
-      treatmentOrders: r.treatment_orders,
+      treatmentOrders: decryptPhi(r.treatment_orders),
       roundDate: new Date(r.round_date).toISOString(),
       dispensationStatus: 'PENDING',
     }));

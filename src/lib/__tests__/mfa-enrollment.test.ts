@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sqlite } from '@/db';
+import { decryptPhi } from '@/lib/crypto-storage';
 
 let storedCookies: Record<string, string> = {};
 
@@ -194,7 +195,8 @@ describe('server-authoritative 2FA activation', () => {
       .prepare('SELECT mfa_enabled, mfa_secret, mfa_backup_codes FROM clinic_settings WHERE id = 1')
       .get() as { mfa_enabled: number; mfa_secret: string; mfa_backup_codes: string };
     expect(settingsAfter.mfa_enabled).toBe(1);
-    expect(settingsAfter.mfa_secret).toBe(enrolledSecret);
+    expect(settingsAfter.mfa_secret).toMatch(/^enc:v4:/);
+    expect(decryptPhi(settingsAfter.mfa_secret)).toBe(enrolledSecret);
     expect(settingsAfter.mfa_backup_codes).toBe(enrollment.backup_codes);
     expect(getMfaEnrollment(setup.enrollmentToken!)).toBeUndefined();
 

@@ -5,6 +5,12 @@ import {
   readPhiKey,
   readPhiKeyVersion,
 } from '../src/lib/phi-kms';
+import {
+  getAuditIntegrityKey,
+  getBackupArchiveKey,
+  getCctvStorageKey,
+  getClinicalSealKey,
+} from '../src/lib/key-domains';
 import { sqlite } from '../src/db';
 import { verifyAuditTriggers } from '../src/lib/schema-integrity';
 
@@ -28,6 +34,11 @@ function validate(label: string, key: string): void {
 
 if (process.env.NODE_ENV === 'production' && process.env.PHI_PER_RECORD_DEK !== 'true') {
   console.error('BOOT CHECK FAILED: PHI_PER_RECORD_DEK=true is required in production.');
+  process.exit(1);
+}
+
+if (process.env.NODE_ENV === 'production' && process.env.MEDSCRIPT_ALLOW_LOCALHOST_AUTO_ADMIN === 'true') {
+  console.error('BOOT CHECK FAILED: MEDSCRIPT_ALLOW_LOCALHOST_AUTO_ADMIN=true is prohibited in production.');
   process.exit(1);
 }
 
@@ -80,6 +91,19 @@ if (sessionKey === phiKey) {
 const explicitClinicalSeal = process.env.CLINICAL_SEAL_KEY?.trim();
 if (explicitClinicalSeal && explicitClinicalSeal === sessionKey) {
   console.error('BOOT CHECK FAILED: CLINICAL_SEAL_KEY must differ from the session master key.');
+  process.exit(1);
+}
+
+const domainKeys = [
+  sessionKey,
+  phiKey,
+  getClinicalSealKey(),
+  getAuditIntegrityKey(),
+  getBackupArchiveKey(),
+  getCctvStorageKey(),
+];
+if (new Set(domainKeys).size !== domainKeys.length) {
+  console.error('BOOT CHECK FAILED: key domains must be mutually distinct.');
   process.exit(1);
 }
 

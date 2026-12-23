@@ -5,6 +5,7 @@ import { medicalCertificates, patients } from '@/db/schema';
 import { eq, desc } from 'drizzle-orm';
 import { requirePermission, isDoctor, getCurrentUser } from '@/lib/auth';
 import { getClinicalSealKey } from '@/lib/key-domains';
+import { decryptPhi } from '@/lib/crypto-storage';
 import { logAuditEvent } from '@/lib/audit';
 import { MedicalCertificate, MedicalCertificateType, Patient, SafeClinicSettings } from '@/types';
 import { revalidatePath } from 'next/cache';
@@ -127,18 +128,13 @@ export async function getAllCertificatesAction(
 ): Promise<{ certificates: (MedicalCertificate & { patientName?: string; patientAge?: number; patientGender?: string })[] }> {
   await requirePermission('patient:view');
   try {
-    let sql = `
+    const limit = searchQuery && searchQuery.trim() ? 250 : 100;
+    const sql = `
       SELECT mc.*, p.name as patient_name, p.age as patient_age, p.gender as patient_gender
       FROM medical_certificates mc
       LEFT JOIN patients p ON p.id = mc.patient_id
+      ORDER BY mc.id DESC LIMIT ?
     `;
-    const params: string[] = [];
-    if (searchQuery && searchQuery.trim()) {
-      const q = `%${searchQuery.trim().toLowerCase()}%`;
-      sql += ` WHERE lower(mc.certificate_no) LIKE ? OR lower(p.name) LIKE ? OR lower(mc.diagnosis) LIKE ? OR lower(mc.type) LIKE ?`;
-      params.push(q, q, q, q);
-    }
-    sql += ` ORDER BY mc.id DESC LIMIT 100`;
 
     type CertificateListRow = MedicalCertificate & {
       certificate_no: string;
@@ -166,35 +162,47 @@ export async function getAllCertificatesAction(
       patient_age?: number;
       patient_gender?: string;
     };
-    const rows = sqlite.prepare(sql).all(...params) as CertificateListRow[];
+    const rows = sqlite.prepare(sql).all(limit) as CertificateListRow[];
+    const mapped = rows.map((r) => ({
+      ...r,
+      certificateNo: r.certificate_no,
+      patientId: r.patient_id,
+      doctorId: r.doctor_id,
+      doctorName: r.doctor_name,
+      doctorRegNo: r.doctor_reg_no,
+      startDate: r.start_date,
+      endDate: r.end_date,
+      restDays: r.rest_days,
+      referralHospital: r.referral_hospital,
+      referralSpecialist: r.referral_specialist,
+      treatmentDetails: r.treatment_details,
+      identificationMarks: r.identification_marks,
+      fitnessStatus: r.fitness_status,
+      vaccineDetails: r.vaccine_details,
+      disabilityPercentage: r.disability_percentage,
+      causeOfDeathPrimary: r.cause_of_death_primary,
+      causeOfDeathSecondary: r.cause_of_death_secondary,
+      dateTimeOfEvent: r.date_time_of_event,
+      extraData: r.extra_data,
+      issuedAt: r.issued_at ? new Date(r.issued_at) : null,
+      digitalSealHash: r.digital_seal_hash,
+      patientName: r.patient_name ? decryptPhi(r.patient_name) : r.patient_name,
+      patientAge: r.patient_age,
+      patientGender: r.patient_gender,
+    }));
+
+    const cleanQuery = searchQuery?.trim().toLowerCase();
+    const filtered = cleanQuery
+      ? mapped.filter((c) =>
+          (c.certificateNo || '').toLowerCase().includes(cleanQuery) ||
+          (c.patientName || '').toLowerCase().includes(cleanQuery) ||
+          (c.diagnosis || '').toLowerCase().includes(cleanQuery) ||
+          (c.type || '').toLowerCase().includes(cleanQuery)
+        )
+      : mapped;
+
     return {
-      certificates: rows.map((r) => ({
-        ...r,
-        certificateNo: r.certificate_no,
-        patientId: r.patient_id,
-        doctorId: r.doctor_id,
-        doctorName: r.doctor_name,
-        doctorRegNo: r.doctor_reg_no,
-        startDate: r.start_date,
-        endDate: r.end_date,
-        restDays: r.rest_days,
-        referralHospital: r.referral_hospital,
-        referralSpecialist: r.referral_specialist,
-        treatmentDetails: r.treatment_details,
-        identificationMarks: r.identification_marks,
-        fitnessStatus: r.fitness_status,
-        vaccineDetails: r.vaccine_details,
-        disabilityPercentage: r.disability_percentage,
-        causeOfDeathPrimary: r.cause_of_death_primary,
-        causeOfDeathSecondary: r.cause_of_death_secondary,
-        dateTimeOfEvent: r.date_time_of_event,
-        extraData: r.extra_data,
-        issuedAt: r.issued_at ? new Date(r.issued_at) : null,
-        digitalSealHash: r.digital_seal_hash,
-        patientName: r.patient_name,
-        patientAge: r.patient_age,
-        patientGender: r.patient_gender,
-      })),
+      certificates: filtered.slice(0, 100),
     };
   } catch (err: unknown) {
     console.error('Failed to load certificates:', err);
@@ -226,30 +234,29 @@ export async function verifyCertificateDigitalSealAction(
       return { success: false, error: 'Certificate not found in authoritative records.' };
     }
 
-    if (!cert.digitalSealHash && !cert.digital_seal_hash) {
-      return { success: true, isValid: false, certificate: cert as unknown as MedicalCertificate };
-    }
-
-    const issuedAt = typeof cert.issuedAt === 'number'
-      ? cert.issuedAt
-      : cert.issuedAt instanceof Date
-      ? cert.issuedAt.getTime()
-      : cert.issued_at || 0;
-
-    const doctorRegNo = cert.doctorRegNo || cert.doctor_reg_no || '';
-    const patientId = cert.patientId || cert.patient_id;
-    const diagnosis = cert.diagnosis || '';
-
-    const sealData = `${cert.certificateNo || (cert as { certificate_no?: string }).certificate_no}:${patientId}:${cert.type}:${doctorRegNo}:${diagnosis}:${issuedAt}`;
-    const expectedHash = crypto
-      .createHmac('sha256', getClinicalSealKey())
-      .update(sealData)
-      .digest('hex');
-
     const givenHash = cert.digitalSealHash || cert.digital_seal_hash;
-    const bufA = Buffer.from(givenHash, 'utf8');
-    const bufB = Buffer.from(expectedHash, 'utf8');
-    const isValid = bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+    let isValid = false;
+    if (givenHash) {
+      const issuedAt = typeof cert.issuedAt === 'number'
+        ? cert.issuedAt
+        : cert.issuedAt instanceof Date
+        ? cert.issuedAt.getTime()
+        : cert.issued_at || 0;
+
+      const doctorRegNo = cert.doctorRegNo || cert.doctor_reg_no || '';
+      const patientId = cert.patientId || cert.patient_id;
+      const diagnosis = cert.diagnosis || '';
+
+      const sealData = `${cert.certificateNo || (cert as { certificate_no?: string }).certificate_no}:${patientId}:${cert.type}:${doctorRegNo}:${diagnosis}:${issuedAt}`;
+      const expectedHash = crypto
+        .createHmac('sha256', getClinicalSealKey())
+        .update(sealData)
+        .digest('hex');
+
+      const bufA = Buffer.from(givenHash, 'utf8');
+      const bufB = Buffer.from(expectedHash, 'utf8');
+      isValid = bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+    }
 
     // Redact sensitive clinical diagnostic fields for unauthenticated/public QR verifiers (CWE-359 Anti-Harvesting)
     let user: Awaited<ReturnType<typeof getCurrentUser>> = null;
@@ -383,7 +390,7 @@ export async function issueMedicalCertificateAction(params: {
     await logAuditEvent({
       action: 'MEDICAL_CERTIFICATE_ISSUED',
       actorRole: user?.role?.toUpperCase() || 'DOCTOR',
-      details: `Issued ${params.type} certificate #${certificateNo} for ${patient.name} by ${doctorName} (Seal: ${digitalSealHash.slice(0, 16)}...)`,
+      details: `Issued ${params.type} certificate #${certificateNo} for patientId=${params.patientId} (Seal: ${digitalSealHash.slice(0, 16)}...)`,
       status: 'SUCCESS',
     });
 

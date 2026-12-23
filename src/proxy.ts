@@ -185,9 +185,11 @@ export async function proxy(request: NextRequest) {
         /__proto__\s*:/.test(body) ||
         /\$\{jndi:/i.test(body)
       ) {
-        await reportHoneypotHit(request, `Malicious request body intercepted on ${decodedPath}`, verifiedIp);
         return new NextResponse(
-          JSON.stringify({ error: 'INTRUSION_DETECTED_BLOCKED', message: 'Malicious request body rejected.' }),
+          JSON.stringify({
+            error: 'INTRUSION_DETECTED_BLOCKED',
+            message: 'Malicious request body intercepted and rejected.',
+          }),
           { status: 403, headers: { 'Content-Type': 'application/json' } }
         );
       }
@@ -196,14 +198,39 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // 4. SEC-06: Verified IP Header Spoofing Protection (CWE-290)
+  // 4. SEC-06: Verified IP & mTLS Header Spoofing Protection (CWE-290)
   // An inbound x-medscript-verified-ip header is untrusted unless signed by server.js via x-medscript-gateway-sig.
   const requestHeaders = new Headers(request.headers);
+
+  // Never trust client-supplied TLS/mTLS assertion headers
+  requestHeaders.delete('x-tls-established');
 
   if (!verifiedIp) {
     requestHeaders.delete('x-medscript-verified-ip');
     requestHeaders.delete('x-medscript-gateway-sig');
     requestHeaders.delete('x-real-ip');
+    requestHeaders.delete('x-forwarded-for');
+    requestHeaders.delete('x-medscript-tls-verified');
+    requestHeaders.delete('x-medscript-client-cert-fp');
+    requestHeaders.delete('x-medscript-tls-sig');
+  } else {
+    const gatewaySecret = process.env.INTERNAL_GATEWAY_SECRET;
+    const tlsVerified = requestHeaders.get('x-medscript-tls-verified');
+    const tlsFp = requestHeaders.get('x-medscript-client-cert-fp') || '';
+    const tlsSig = requestHeaders.get('x-medscript-tls-sig') || '';
+    const expectedTlsSig =
+      gatewaySecret && tlsVerified === 'true' && tlsFp
+        ? crypto.createHmac('sha256', gatewaySecret).update(`mtls:${verifiedIp}:${tlsFp}`).digest('hex')
+        : '';
+    const sigValid =
+      Boolean(expectedTlsSig) &&
+      tlsSig.length === expectedTlsSig.length &&
+      crypto.timingSafeEqual(Buffer.from(tlsSig), Buffer.from(expectedTlsSig));
+    if (!sigValid) {
+      requestHeaders.delete('x-medscript-tls-verified');
+      requestHeaders.delete('x-medscript-client-cert-fp');
+      requestHeaders.delete('x-medscript-tls-sig');
+    }
   }
 
   // 5. Inject High-Assurance Healthcare Defensive Headers & Dynamic Nonce (ABDM / DISHA / HIPAA)
