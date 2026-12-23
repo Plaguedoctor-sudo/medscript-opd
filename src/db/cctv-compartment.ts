@@ -12,9 +12,17 @@ import path from 'path';
 import fs from 'fs';
 import * as schema from './schema';
 
+// Follow an explicit DATABASE_PATH directory (e.g. .staging) so isolated
+// environments never touch root-level compartment databases.
+const compartmentBaseDir =
+  process.env.DATABASE_PATH &&
+  path.resolve(process.env.DATABASE_PATH) !== path.resolve(process.cwd(), 'sqlite.db')
+    ? path.dirname(path.resolve(process.env.DATABASE_PATH))
+    : process.cwd();
+
 export const cctvDbPath =
   process.env.CCTV_DATABASE_PATH ||
-  path.resolve(process.cwd(), 'cctv-surveillance.db');
+  path.resolve(compartmentBaseDir, 'cctv-surveillance.db');
 
 export const cctvSqlite = new Database(cctvDbPath, { timeout: 10000 });
 

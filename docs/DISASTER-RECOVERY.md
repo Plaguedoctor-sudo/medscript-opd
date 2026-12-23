@@ -34,14 +34,19 @@ deliberately rotate the doctor key using the documented workflow.
 ## Backup procedure
 
 ```bash
-npm run db:backup                 # creates encrypted backup in backups/
+npm run db:backup                 # creates encrypted sqlite.db + companion bundle in backups/
 npm run backups:encrypt           # verify encryption policy
 npm run backups:inventory         # list and check backup inventory
-sha256sum backups/<latest>        # record digest off-machine
+sha256sum backups/<latest>.db.enc backups/<latest>.db.companions.enc   # record digests off-machine
 ```
 
-Copy the encrypted archive **and** an encrypted copy of the doctor key directory to
-off-site storage (separate physical device or location). Keep at least 3 generations.
+`scripts/backup.js` writes two files with the same timestamp:
+- `medscript-backup-<ts>.db.enc` — encrypted main SQLite database
+- `medscript-backup-<ts>.db.companions.enc` — AES-256-GCM encrypted JSON bundle of
+  doctor signing-key files and the CCTV/telemetry compartment databases
+
+Copy **both** files to off-site storage (separate physical device or location).
+Keep at least 3 generations; rotation prunes both files together.
 
 ## Bare-metal restore procedure
 

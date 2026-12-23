@@ -66,12 +66,17 @@ export function readPhiKey(): string {
   const serial = findDevice();
   if (serial) {
     validatePath();
-    const value = execFileSync('adb', ['-s', serial, 'shell', 'cat', PHI_KEY_PATH], {
-      encoding: 'utf8',
-      timeout: 5000,
-    }).trim();
-    if (!isHexKey(value)) throw new Error('EXTERNAL_PHI_KEY_INVALID');
-    return value;
+    try {
+      const value = execFileSync('adb', ['-s', serial, 'shell', 'cat', PHI_KEY_PATH], {
+        encoding: 'utf8',
+        timeout: 5000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+      if (isHexKey(value)) return value;
+      console.warn('[KMS] Attached device PHI key invalid; falling back to host-bound custody.');
+    } catch {
+      console.warn('[KMS] Attached device PHI key unavailable; falling back to host-bound custody.');
+    }
   }
 
   const hostBoundKey = readHostBoundKey('phi');

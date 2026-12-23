@@ -12,10 +12,18 @@ import path from 'path';
 import fs from 'fs';
 import * as schema from './schema';
 
+// Follow an explicit DATABASE_PATH directory (e.g. .staging) so isolated
+// environments never touch root-level compartment databases.
+const compartmentBaseDir =
+  process.env.DATABASE_PATH &&
+  path.resolve(process.env.DATABASE_PATH) !== path.resolve(process.cwd(), 'sqlite.db')
+    ? path.dirname(path.resolve(process.env.DATABASE_PATH))
+    : process.cwd();
+
 export const telemetryDbPath =
   process.env.DEVICE_TELEMETRY_DB_PATH ||
   process.env.EDGE_DATABASE_PATH ||
-  path.resolve(process.cwd(), 'device-telemetry.db');
+  path.resolve(compartmentBaseDir, 'device-telemetry.db');
 
 export const telemetrySqlite = new Database(telemetryDbPath, { timeout: 10000 });
 
