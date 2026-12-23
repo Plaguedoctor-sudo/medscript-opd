@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { restoreBackupToDatabase } from '../src/lib/backup-restore';
@@ -15,10 +16,12 @@ function argValue(flag: string): string | undefined {
 const backupArg = argValue('--backup');
 const targetArg = argValue('--target');
 const manifestArg = argValue('--manifest');
+const companionArg = argValue('--companion');
 const force = process.argv.includes('--force');
+const restoreCompanion = process.argv.includes('--restore-companion');
 
 if (!backupArg || !targetArg) {
-  console.error('USAGE: backups:restore -- --backup <file> --target <dbPath> [--manifest <file>] [--force]');
+  console.error('USAGE: backups:restore -- --backup <file> --target <dbPath> [--manifest <file>] [--companion <file>] [--restore-companion] [--force]');
   process.exit(1);
 }
 
@@ -29,6 +32,29 @@ const manifestFile = manifestArg ? path.resolve(manifestArg) : undefined;
 if (fs.existsSync(targetDbPath) && !force) {
   console.error(`Refusing to overwrite existing target database without --force: ${targetDbPath}`);
   process.exit(1);
+}
+
+function decryptCompanionBundle(file: string, passphrases: string[]): Array<{ name: string; data: string }> {
+  const raw = fs.readFileSync(file);
+  if (raw.length < 44) throw new Error('Companion bundle is truncated');
+  const salt = raw.subarray(0, 16);
+  const iv = raw.subarray(16, 28);
+  const tag = raw.subarray(28, 44);
+  const ciphertext = raw.subarray(44);
+  for (const passphrase of passphrases) {
+    try {
+      const key = crypto.scryptSync(passphrase, salt, 32, { N: 16384, r: 8, p: 1, maxmem: 32 * 1024 * 1024 });
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+      decipher.setAuthTag(tag);
+      const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+      const parsed = JSON.parse(plain.toString('utf8')) as { files?: Array<{ name: string; data: string }> };
+      if (!Array.isArray(parsed.files)) throw new Error('Companion bundle missing files list');
+      return parsed.files;
+    } catch {
+      // Try next candidate key
+    }
+  }
+  throw new Error('Could not decrypt companion bundle with any configured key');
 }
 
 const candidatePassphrases: string[] = [];
@@ -75,4 +101,43 @@ console.log(
 );
 if (result.preRestoreBackupPath) {
   console.log(`Pre-restore safety copy: ${result.preRestoreBackupPath}`);
+}
+
+const companionFile = companionArg
+  ? path.resolve(companionArg)
+  : backupFile.replace(/\.db\.enc$/, '.db.companions.enc');
+
+if (restoreCompanion) {
+  if (!fs.existsSync(companionFile)) {
+    console.error(`Companion bundle not found: ${companionFile}`);
+    process.exit(1);
+  }
+  const files = decryptCompanionBundle(companionFile, candidatePassphrases);
+  const targetDir = path.dirname(targetDbPath);
+  const keyDir = process.env.MEDSCRIPT_DOCTOR_KEY_DIR
+    ? path.resolve(process.env.MEDSCRIPT_DOCTOR_KEY_DIR)
+    : path.resolve(targetDir) === process.cwd()
+      ? path.resolve(process.cwd(), 'security', 'doctor-keys')
+      : path.join(targetDir, 'doctor-keys');
+
+  for (const entry of files) {
+    const base = path.basename(entry.name);
+    if (!/^[A-Za-z0-9_.-]+$/.test(base) || base.includes('..')) {
+      throw new Error(`Invalid companion file name: ${entry.name}`);
+    }
+    const dest = entry.name.startsWith('doctor-keys/') ? path.join(keyDir, base) : path.join(targetDir, base);
+    if (fs.existsSync(dest) && !force) {
+      console.error(`Refusing to overwrite existing companion file without --force: ${dest}`);
+      process.exit(1);
+    }
+    fs.mkdirSync(path.dirname(dest), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(dest, Buffer.from(entry.data, 'base64'), { mode: 0o600 });
+  }
+  console.log(`COMPANION RESTORED: ${files.length} file(s) from ${path.basename(companionFile)}`);
+  console.log(`Verify key/DB consistency: DATABASE_PATH=${targetDbPath} MEDSCRIPT_DOCTOR_KEY_DIR=${keyDir} npx tsx scripts/doctor-key-audit.ts`);
+} else if (fs.existsSync(companionFile)) {
+  console.warn(
+    `NOTE: companion bundle exists (${path.basename(companionFile)}). ` +
+    'Re-run with --restore-companion to restore doctor keys and compartment DBs from the same snapshot.'
+  );
 }

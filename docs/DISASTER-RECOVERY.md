@@ -51,7 +51,13 @@ Keep at least 3 generations; rotation prunes both files together.
 ## Bare-metal restore procedure
 
 1. Install Node 22.24.0 and run `npm ci` on the replacement machine.
-2. Restore `sqlite.db` and `security/doctor-keys/` from the **same** snapshot.
+2. Restore `sqlite.db` and the companion bundle together from the **same** timestamp:
+   ```bash
+   npx tsx scripts/restore-backup.ts \
+     --backup backups/medscript-backup-<ts>.db.enc \
+     --target sqlite.db --restore-companion --force
+   ```
+   (Add `--force` only when intentionally overwriting an existing target.)
 3. Run `npx tsx scripts/doctor-key-audit.ts` — must report `AUDIT PASSED`.
 4. Run `npx tsx scripts/boot-security-check.ts` — fail-closed checks must pass.
 5. Start the service and open a known prescription; verify its ECDSA seal with
