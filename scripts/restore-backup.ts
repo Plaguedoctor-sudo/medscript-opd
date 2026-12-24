@@ -1,9 +1,12 @@
 import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
+import { execFileSync } from 'child_process';
 import { restoreBackupToDatabase } from '../src/lib/backup-restore';
 import { readExternalKey } from '../src/lib/external-kms';
 import { getBackupArchiveKey } from '../src/lib/key-domains';
+import { SECONDARY_MOUNT, SECONDARY_REPO, readSecondaryManifest } from '../src/lib/safety/secondary-storage';
 
 function argValue(flag: string): string | undefined {
   const idx = process.argv.indexOf(flag);
@@ -16,16 +19,63 @@ function argValue(flag: string): string | undefined {
 const backupArg = argValue('--backup');
 const targetArg = argValue('--target');
 const manifestArg = argValue('--manifest');
-const companionArg = argValue('--companion');
+let companionArg = argValue('--companion');
+const secondarySnapshot = argValue('--from-secondary');
 const force = process.argv.includes('--force');
-const restoreCompanion = process.argv.includes('--restore-companion');
+let restoreCompanion = process.argv.includes('--restore-companion');
 
-if (!backupArg || !targetArg) {
-  console.error('USAGE: backups:restore -- --backup <file> --target <dbPath> [--manifest <file>] [--companion <file>] [--restore-companion] [--force]');
+if (!targetArg || (!backupArg && !secondarySnapshot)) {
+  console.error('USAGE: backups:restore -- (--backup <file> | --from-secondary <snapshot-id>) --target <dbPath> [--manifest <file>] [--companion <file>] [--restore-companion] [--force]');
   process.exit(1);
 }
 
-const backupFile = path.resolve(backupArg);
+function extractFromSecondary(snapshotId: string): { backupFile: string; cleanup: () => void } {
+  const entry = readSecondaryManifest().find((e) => e.snapshotId === snapshotId || e.snapshotId.startsWith(snapshotId));
+  if (!entry) throw new Error(`Snapshot ${snapshotId} not found in verified secondary manifest`);
+  const device = process.env.MEDSCRIPT_SECONDARY_DEVICE || '/dev/disk/by-label/MEDSCRIPT-SEC';
+  const mapper = process.env.MEDSCRIPT_SECONDARY_MAPPER || 'medscript-secondary';
+  const luksKey = process.env.MEDSCRIPT_SECONDARY_LUKS_KEY || '/etc/medscript/secondary-luks.key';
+  const resticPass = process.env.MEDSCRIPT_RESTIC_PASSWORD_FILE || '/etc/medscript/restic-pass';
+  const resticBin = process.env.MEDSCRIPT_RESTIC_BIN || 'restic';
+  let mounted = false;
+  let opened = false;
+  try {
+    if (!fs.existsSync(SECONDARY_MOUNT) || fs.readdirSync(SECONDARY_MOUNT).length === 0) {
+      execFileSync('cryptsetup', ['open', device, mapper, '--key-file', luksKey], { stdio: 'inherit' });
+      opened = true;
+      execFileSync('mount', ['-o', 'nodev,noexec,nosuid,ro', `/dev/mapper/${mapper}`, SECONDARY_MOUNT], { stdio: 'inherit' });
+      mounted = true;
+    }
+    const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'medscript-secondary-restore-'));
+    const backupOut = path.join(staging, entry.backupFile);
+    const companionOut = path.join(staging, entry.companionFile);
+    for (const [remoteName, dest] of [[entry.backupFile, backupOut], [entry.companionFile, companionOut]] as const) {
+      const data = execFileSync(resticBin, ['--append-only', '-r', SECONDARY_REPO, '--password-file', resticPass, 'dump', snapshotId, remoteName], { maxBuffer: 64 * 1024 * 1024 });
+      fs.writeFileSync(dest, data, { mode: 0o600 });
+    }
+    const actualSha = crypto.createHash('sha256').update(fs.readFileSync(backupOut)).digest('hex');
+    if (actualSha !== entry.sha256) throw new Error('Secondary snapshot SHA-256 mismatch');
+    companionArg = companionOut;
+    restoreCompanion = true;
+    console.log(`Extracted verified secondary snapshot ${snapshotId.slice(0, 8)} (SHA-256 matched)`);
+    return {
+      backupFile: backupOut,
+      cleanup: () => {
+        fs.rmSync(staging, { recursive: true, force: true });
+        if (mounted) execFileSync('umount', [SECONDARY_MOUNT], { stdio: 'ignore' });
+        if (opened) execFileSync('cryptsetup', ['close', mapper], { stdio: 'ignore' });
+      },
+    };
+  } catch (err) {
+    if (mounted) execFileSync('umount', [SECONDARY_MOUNT], { stdio: 'ignore' });
+    if (opened) execFileSync('cryptsetup', ['close', mapper], { stdio: 'ignore' });
+    throw err;
+  }
+}
+
+const extracted = secondarySnapshot ? extractFromSecondary(secondarySnapshot) : null;
+if (extracted) process.on('exit', () => extracted.cleanup());
+const backupFile = extracted ? extracted.backupFile : path.resolve(backupArg!);
 const targetDbPath = path.resolve(targetArg);
 const manifestFile = manifestArg ? path.resolve(manifestArg) : undefined;
 

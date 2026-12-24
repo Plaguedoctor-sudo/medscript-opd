@@ -8,10 +8,13 @@
  */
 import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
+import { execFileSync } from 'child_process';
 import { getBackupArchiveKey } from '../src/lib/key-domains';
 import { readExternalKey } from '../src/lib/external-kms';
 import { getSystemHealth } from '../src/lib/safety/system-health';
+import { SECONDARY_MOUNT, SECONDARY_REPO, readSecondaryManifest } from '../src/lib/safety/secondary-storage';
 
 const root = process.cwd();
 const primaryPath = process.env.DATABASE_PATH ? path.resolve(process.env.DATABASE_PATH) : path.join(root, 'sqlite.db');
@@ -73,22 +76,76 @@ if (!passphrases.length) {
   process.exit(1);
 }
 
-const backups = fs.readdirSync(backupsDir)
+const useSecondary = process.argv.includes('--use-secondary');
+
+function extractSecondary(): { stagingDir: string; candidates: Array<{ name: string; encPath: string; companionPath: string }>; cleanup: () => void } {
+  const latest = readSecondaryManifest()[0];
+  if (!latest) throw new Error('No verified secondary snapshot in manifest');
+  const device = process.env.MEDSCRIPT_SECONDARY_DEVICE || '/dev/disk/by-label/MEDSCRIPT-SEC';
+  const mapper = process.env.MEDSCRIPT_SECONDARY_MAPPER || 'medscript-secondary';
+  const luksKey = process.env.MEDSCRIPT_SECONDARY_LUKS_KEY || '/etc/medscript/secondary-luks.key';
+  const resticPass = process.env.MEDSCRIPT_RESTIC_PASSWORD_FILE || '/etc/medscript/restic-pass';
+  const resticBin = process.env.MEDSCRIPT_RESTIC_BIN || 'restic';
+  let mounted = false;
+  let opened = false;
+  const stagingDir = fs.mkdtempSync(path.join(os.tmpdir(), 'medscript-failover-sec-'));
+  const cleanup = () => {
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    if (mounted) execFileSync('umount', [SECONDARY_MOUNT], { stdio: 'ignore' });
+    if (opened) execFileSync('cryptsetup', ['close', mapper], { stdio: 'ignore' });
+  };
+  try {
+    if (!fs.existsSync(SECONDARY_MOUNT) || fs.readdirSync(SECONDARY_MOUNT).length === 0) {
+      execFileSync('cryptsetup', ['open', device, mapper, '--key-file', luksKey], { stdio: 'inherit' });
+      opened = true;
+      execFileSync('mount', ['-o', 'nodev,noexec,nosuid,ro', `/dev/mapper/${mapper}`, SECONDARY_MOUNT], { stdio: 'inherit' });
+      mounted = true;
+    }
+    const encPath = path.join(stagingDir, latest.backupFile);
+    const companionPath = path.join(stagingDir, latest.companionFile);
+    for (const [remote, dest] of [[latest.backupFile, encPath], [latest.companionFile, companionPath]] as const) {
+      const data = execFileSync(resticBin, ['--append-only', '-r', SECONDARY_REPO, '--password-file', resticPass, 'dump', latest.snapshotId, remote], { maxBuffer: 64 * 1024 * 1024 });
+      fs.writeFileSync(dest, data, { mode: 0o600 });
+    }
+    if (crypto.createHash('sha256').update(fs.readFileSync(encPath)).digest('hex') !== latest.sha256) {
+      throw new Error('Secondary snapshot SHA-256 mismatch');
+    }
+    return { stagingDir, candidates: [{ name: `secondary:${latest.snapshotId.slice(0, 8)}`, encPath, companionPath }], cleanup };
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
+}
+
+let secondaryCtx: ReturnType<typeof extractSecondary> | null = null;
+const localCandidates = fs.readdirSync(backupsDir)
   .filter((f) => f.startsWith('medscript-backup-') && f.endsWith('.db.enc'))
   .sort()
-  .reverse();
-if (!backups.length) {
+  .reverse()
+  .map((name) => ({
+    name,
+    encPath: path.join(backupsDir, name),
+    companionPath: path.join(backupsDir, name.replace(/\.db\.enc$/, '.db.companions.enc')),
+  }));
+try {
+  secondaryCtx = useSecondary ? extractSecondary() : null;
+} catch (err) {
+  console.error('FAILOVER ABORTED: secondary extraction failed:', (err as Error).message);
+  process.exit(1);
+}
+const candidates = secondaryCtx ? secondaryCtx.candidates : localCandidates;
+if (!candidates.length) {
   console.error('FAILOVER ABORTED: no encrypted backups found.');
   process.exit(1);
 }
+process.on('exit', () => secondaryCtx?.cleanup());
 
 let stagedDb = '';
 let chosen = '';
 let companionEntries: Array<{ name: string; data: string }> = [];
 try {
-  for (const candidate of backups) {
-    const encPath = path.join(backupsDir, candidate);
-    const companionPath = path.join(backupsDir, candidate.replace(/\.db\.enc$/, '.db.companions.enc'));
+  for (const { name: candidate, encPath, companionPath } of candidates) {
+    if (!fs.existsSync(companionPath)) { console.warn(`Skipping ${candidate}: companion bundle missing`); continue; }
     if (!fs.existsSync(companionPath)) { console.warn(`Skipping ${candidate}: companion bundle missing`); continue; }
     const plain = decryptAesGcm(encPath, passphrases);
     if (!plain) { console.warn(`Skipping ${candidate}: decryption failed`); continue; }

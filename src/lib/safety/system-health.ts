@@ -13,6 +13,7 @@ import { sqlite } from '@/db';
 import { doctorKeyDirectory, readDoctorPrivateKey } from '@/lib/doctor-key-store';
 import { cctvDbPath } from '@/db/cctv-compartment';
 import { telemetryDbPath } from '@/db/telemetry-compartment';
+import { secondaryHealth } from './secondary-storage';
 
 export interface HealthCheck {
   name: string;
@@ -114,6 +115,10 @@ export function getSystemHealth(): SystemHealth {
       ? `latest encrypted backup ${latestBackupAgeHours.toFixed(1)}h ago; companion=${companionPresent}`
       : 'no encrypted backup found',
   });
+
+  // 4b. Offline secondary storage (hourly append-only restic on separate LUKS2 disk)
+  const secondary = secondaryHealth(dbPath);
+  checks.push({ name: 'secondary_backup', status: secondary.status, detail: secondary.detail });
 
   // 5. Optional integrations (degraded, never critical to core OPD workflow)
   const tokenOk = (process.env.MEDSCRIPT_DEVICE_IMPORT_TOKEN || '').length >= 16;
