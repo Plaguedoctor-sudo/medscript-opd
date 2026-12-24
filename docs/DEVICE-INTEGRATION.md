@@ -30,12 +30,32 @@ source system, matched patient, record type/id, and summary, plus an audit event
 `DEVICE_DOCUMENT_IMPORTED`. Imported clinical records are marked `PRELIMINARY` or
 carry "clinician review required" notes — they are **not** auto-verified.
 
+## Live listeners (v2 — plug-and-play)
+
+1. **HL7 MLLP** (`scripts/device-listener.ts`, default `127.0.0.1:2575`):
+   point the analyzer/LIS MLLP destination at this port; receives `0x0B…0x1C 0x0D`
+   messages, replies with MLLP `MSA|AA` or `MSA|AE` ACK.
+2. **ASTM E1381 over TCP** (same listener, default `127.0.0.1:2576`):
+   handles ENQ/ACK handshake and STX..ETX[checksum] frames; responds ACK/NAK on
+   `L|1` batch terminator.
+3. **DICOM C-STORE SCP via Orthanc** (`packaging/linux/orthanc/orthanc.json`,
+   AE `MEDSCRIPT_SCP`, port `4242`) + `scripts/orthanc-ingest.ts` bridge:
+   Orthanc is a mature open-source DICOM server; the bridge polls newly stored
+   instances and forwards DICOM bytes to `/api/device-import`.
+4. **Internal ingest endpoint** `POST /api/device-import` requires
+   `MEDSCRIPT_DEVICE_IMPORT_TOKEN` (>=16 chars) and `MEDSCRIPT_TRUSTED_DEVICE_IPS`
+   (comma-separated allowlist), with per-IP rate limiting. Systemd units are in
+   `packaging/linux/medscript-device-listener.service` and
+   `medscript-orthanc-ingest.service`; put secrets in `/etc/medscript/device-import.env`
+   (mode `0600`).
+
 ## Limitations (honest)
 
-- **No live device listener/socket.** v1 accepts uploaded or API-submitted files;
-  no TCP/HL7 MLLP listener, no DICOM C-STORE SCP, no ASTM serial port reader.
-- **No compressed DICOM codecs** (JPEG/JPEG2000/RLE). Export uncompressed from the
-  modality. Pixel data is archived intact; no DICOM rendering/viewer is added.
+- **No ASTM serial/USB port reader** — ASTM is over TCP; serial requires a separate
+  TCP/serial bridge device.
+- **DICOM C-STORE requires Orthanc** installed as a companion service (not bundled
+  in Node); no compressed DICOM codecs (JPEG/JPEG2000/RLE). Export uncompressed
+  from the modality. Pixel data is archived intact; no DICOM rendering/viewer added.
 - **No waveform interpretation.** Heart rate is estimated from lead II (or first
   lead) R-peaks; rhythm/intervals require clinician review.
 - **No hardware-in-the-loop validation.** Parser tests use synthetic fixtures
