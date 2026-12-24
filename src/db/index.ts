@@ -11,7 +11,9 @@ export const sqlite = new Database(dbPath, { timeout: 10000 });
 sqlite.pragma('journal_mode = WAL');
 sqlite.pragma('busy_timeout = 10000');
 sqlite.pragma('foreign_keys = ON');
-sqlite.pragma('synchronous = NORMAL');
+// FULL ensures each committed clinical transaction is synced to disk before
+// acknowledgement (power-loss durability for prescriptions and audit entries).
+sqlite.pragma('synchronous = FULL');
 sqlite.pragma('cache_size = -64000'); // 64MB RAM page cache for instant sub-millisecond reads
 sqlite.pragma('mmap_size = 268435456'); // 256MB memory mapped I/O
 sqlite.pragma('wal_autocheckpoint = 1000');
