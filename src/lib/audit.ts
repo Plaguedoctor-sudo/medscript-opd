@@ -143,7 +143,8 @@ export type AuditAction =
   | 'DEVICE_DOCUMENT_IMPORTED'
   | 'SECONDARY_BACKUP_COMPLETED'
   | 'SECONDARY_BACKUP_FAILED'
-  | 'FHIR_QUERY';
+  | 'FHIR_QUERY'
+  | 'HL7_ORDER_FORWARDED';
 
 export type AuditStatus = 'SUCCESS' | 'FAILURE' | 'WARNING';
 

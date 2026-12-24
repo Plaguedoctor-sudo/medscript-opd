@@ -31,6 +31,10 @@ export function extractMllpMessages(buffer: Buffer): MllpParseResult {
   return { messages: messages.filter(Boolean), remainder };
 }
 
+export function wrapMllp(message: string): Buffer {
+  return Buffer.concat([Buffer.from([MLLP_START]), Buffer.from(message, 'utf8'), Buffer.from([MLLP_END, MLLP_CR])]);
+}
+
 export function buildMllpAck(message: string, code: 'AA' | 'AE' | 'AR' = 'AA', errorText?: string): Buffer {
   const lines = message.trim().split(/\r\n|\r|\n/).filter(Boolean);
   const msh = lines.find((l) => l.startsWith('MSH')) || '';

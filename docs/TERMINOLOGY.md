@@ -33,4 +33,4 @@ Full CIEL dictionary loading can use the same `importConcepts()` once a clinicia
 ## Safety rules
 - Unapproved mappings are never emitted in FHIR responses.
 - Mapping approval writes `SECURITY_SETTINGS_UPDATED` audit event with the approver's name.
-- Code changes are a technical milestone only; **clinical code accuracy is doctor-owned** (`security/CLINICAL-VALIDATION-CHECKLIST.md`).
+- Terminology code accuracy and mapping maintenance are technical responsibilities; **medical knowledge (dosage, interactions, clinical authenticity) is doctor-owned** (`security/CLINICAL-VALIDATION-CHECKLIST.md`).
