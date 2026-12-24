@@ -183,6 +183,23 @@ export async function persistDeviceDocument(
     return { success: false, error: match.reason };
   }
 
+  // Idempotency: a retried MLLP/ASTM/DICOM delivery must never create duplicate records.
+  const prior = sqlite
+    .prepare('SELECT patient_id, record_type, record_id, summary FROM device_imports WHERE source_format = ? AND payload_sha256 = ? LIMIT 1')
+    .get(doc.format, payloadSha) as
+    | { patient_id: number; record_type: string; record_id: number; summary: string }
+    | undefined;
+  if (prior) {
+    return {
+      success: true,
+      patientId: prior.patient_id,
+      recordId: prior.record_id,
+      recordType: prior.record_type,
+      matchType: 'external_id',
+      summary: `Duplicate delivery ignored (${prior.summary})`,
+    };
+  }
+
   linkDevicePatientId(match.patientId, doc.sourceSystem, doc.identity.externalId || doc.sourceId || '');
   try {
     const stored = storeParsedDocument(doc, match.patientId, payloadSha, actorName);
