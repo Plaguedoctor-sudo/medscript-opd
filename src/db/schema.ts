@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  * See LICENSE at project root for full terms.
  */
-import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { relations } from "drizzle-orm";
 
 export const patients = sqliteTable("patients", {
@@ -1636,3 +1636,34 @@ export const systemUpgradeLogs = sqliteTable("system_upgrade_logs", {
 
 
 
+
+// M6: Standards terminology scaffolding (populated only with clinician-reviewed codes)
+export const conceptDictionaries = sqliteTable("concept_dictionaries", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  version: text("version").notNull().default(""),
+  system: text("system").notNull(),
+  source: text("source"),
+  createdAt: integer("created_at").notNull(),
+});
+
+export const concepts = sqliteTable("concepts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  dictionaryId: integer("dictionary_id").references(() => conceptDictionaries.id),
+  system: text("system").notNull(),
+  code: text("code").notNull(),
+  display: text("display").notNull(),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  createdAt: integer("created_at").notNull(),
+}, (t) => [uniqueIndex("concepts_system_code_idx").on(t.system, t.code)]);
+
+export const conceptMappings = sqliteTable("concept_mappings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  localType: text("local_type").notNull(),
+  localKey: text("local_key").notNull(),
+  system: text("system").notNull(),
+  code: text("code").notNull(),
+  display: text("display"),
+  approvedBy: text("approved_by"),
+  createdAt: integer("created_at").notNull(),
+}, (t) => [uniqueIndex("concept_mappings_local_system_idx").on(t.localType, t.localKey, t.system)]);
