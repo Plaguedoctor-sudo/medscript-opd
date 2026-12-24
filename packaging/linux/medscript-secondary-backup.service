@@ -1,0 +1,17 @@
+[Unit]
+Description=MedScript OPD Hourly Offline Secondary Backup (LUKS2 + restic append-only)
+After=network.target medscript.service
+Wants=medscript.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/medscript-opd
+EnvironmentFile=-/etc/medscript/secondary-backup.env
+ExecStart=/opt/medscript-opd/node_modules/.bin/tsx /opt/medscript-opd/scripts/secondary-backup.ts
+TimeoutStartSec=900
+# Runs as root for cryptsetup/mount; device access requires avoiding filesystem sandboxing.
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
