@@ -4,6 +4,16 @@
   "DicomPort": 4242,
   "HttpPort": 8042,
   "HttpBind": "127.0.0.1",
+  "DicomWebEnabled": true,
+  "DicomWebPort": 8043,
+  "DicomWebBind": "127.0.0.1",
+  "DicomWebServers": {
+    "medscript": {
+      "Url": "http://127.0.0.1:8042/dicom-web"
+    }
+  },
+  "CorsEnabled": true,
+  "AllowedOrigins": ["http://127.0.0.1:3000", "https://localhost:3000"],
   "DicomBind": "0.0.0.0",
   "AuthenticationEnabled": false,
   "RemoteAccessEnabled": false,
