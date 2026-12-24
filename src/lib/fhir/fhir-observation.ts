@@ -6,7 +6,10 @@ export interface FhirObservation {
   id: string;
   status: 'final';
   category: Array<{ coding: Array<{ system: string; code: string; display: string }> }>;
-  code: { text: string };
+  code: {
+    text: string;
+    coding?: Array<{ system: string; code: string; display: string }>;
+  };
   subject: { reference: string };
   effectiveDateTime: string;
   issued: string;
@@ -24,14 +27,15 @@ export function labResultToFhirObservation(params: {
   patientId: number;
   parameter: LabResultParameter;
   effective: Date;
+  coding?: { system: string; code: string; display: string };
 }): FhirObservation {
-  const { reportId, patientId, parameter, effective } = params;
+  const { reportId, patientId, parameter, effective, coding } = params;
   const obs: FhirObservation = {
     resourceType: 'Observation',
     id: `lab-${reportId}-${parameter.id || Buffer.from(parameter.parameter).toString('hex').slice(0, 12)}`,
     status: 'final',
     category: [LAB_CATEGORY],
-    code: { text: parameter.parameter },
+    code: { text: parameter.parameter, ...(coding ? { coding: [coding] } : {}) },
     subject: { reference: `Patient/${patientId}` },
     effectiveDateTime: effective.toISOString(),
     issued: effective.toISOString(),

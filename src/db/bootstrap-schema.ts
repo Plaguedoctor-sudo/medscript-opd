@@ -1073,6 +1073,43 @@ export function ensureCoreTables(sqlite: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_xray_study_no ON xray_records(study_no);
     CREATE INDEX IF NOT EXISTS idx_xray_study_date ON xray_records(study_date);
     CREATE INDEX IF NOT EXISTS idx_xray_urgent ON xray_records(urgent_finding);
+
+    -- M6: Standards terminology scaffolding (no codes are preloaded;
+    -- clinical code mappings require clinician sign-off before use).
+    CREATE TABLE IF NOT EXISTS concept_dictionaries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      version TEXT NOT NULL DEFAULT '',
+      system TEXT NOT NULL,
+      source TEXT,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS concepts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      dictionary_id INTEGER REFERENCES concept_dictionaries(id),
+      system TEXT NOT NULL,
+      code TEXT NOT NULL,
+      display TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL,
+      UNIQUE(system, code)
+    );
+    CREATE INDEX IF NOT EXISTS idx_concepts_display ON concepts(display);
+    CREATE INDEX IF NOT EXISTS idx_concepts_dictionary ON concepts(dictionary_id);
+
+    CREATE TABLE IF NOT EXISTS concept_mappings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      local_type TEXT NOT NULL,
+      local_key TEXT NOT NULL,
+      system TEXT NOT NULL,
+      code TEXT NOT NULL,
+      display TEXT,
+      approved_by TEXT,
+      created_at INTEGER NOT NULL,
+      UNIQUE(local_type, local_key, system)
+    );
+    CREATE INDEX IF NOT EXISTS idx_concept_mappings_local ON concept_mappings(local_type, local_key);
   `);
 
 }
