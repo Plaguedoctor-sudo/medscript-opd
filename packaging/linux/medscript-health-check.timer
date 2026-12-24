@@ -1,0 +1,10 @@
+[Unit]
+Description=Run MedScript OPD safety health check every 15 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+Unit=medscript-health-check.service
+
+[Install]
+WantedBy=timers.target

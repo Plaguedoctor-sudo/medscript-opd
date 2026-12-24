@@ -1,0 +1,15 @@
+{
+  "Name": "MedScript-OPD-DICOM",
+  "DicomAet": "MEDSCRIPT_SCP",
+  "DicomPort": 4242,
+  "HttpPort": 8042,
+  "HttpBind": "127.0.0.1",
+  "DicomBind": "0.0.0.0",
+  "AuthenticationEnabled": false,
+  "RemoteAccessEnabled": false,
+  "StorageDirectory": "/var/lib/medscript-orthanc",
+  "IndexDirectory": "/var/lib/medscript-orthanc",
+  "MaxRecentPatients": 0,
+  "StoreDicom": true,
+  "LimitHttpConnectionsPerClient": 4
+}

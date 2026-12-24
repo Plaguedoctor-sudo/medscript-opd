@@ -1,0 +1,11 @@
+[Unit]
+Description=MedScript OPD Clinical Safety Health Check
+
+[Service]
+Type=oneshot
+User=medscript
+WorkingDirectory=/opt/medscript-opd
+EnvironmentFile=-/etc/medscript/device-import.env
+ExecStart=/opt/medscript-opd/node_modules/.bin/tsx /opt/medscript-opd/scripts/health-check.ts
+NoNewPrivileges=true
+PrivateTmp=true

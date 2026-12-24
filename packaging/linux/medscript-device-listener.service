@@ -1,0 +1,20 @@
+[Unit]
+Description=MedScript OPD HL7 MLLP / ASTM Device Listener
+After=network.target medscript.service
+Wants=medscript.service
+
+[Service]
+Type=simple
+User=medscript
+WorkingDirectory=/opt/medscript-opd
+EnvironmentFile=-/etc/medscript/device-import.env
+ExecStart=/opt/medscript-opd/node_modules/.bin/tsx /opt/medscript-opd/scripts/device-listener.ts
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
