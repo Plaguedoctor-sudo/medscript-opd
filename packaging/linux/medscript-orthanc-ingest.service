@@ -1,0 +1,20 @@
+[Unit]
+Description=MedScript OPD Orthanc DICOM Ingest Bridge
+After=network.target orthanc.service medscript.service
+Wants=orthanc.service medscript.service
+
+[Service]
+Type=simple
+User=medscript
+WorkingDirectory=/opt/medscript-opd
+EnvironmentFile=-/etc/medscript/device-import.env
+ExecStart=/opt/medscript-opd/node_modules/.bin/tsx /opt/medscript-opd/scripts/orthanc-ingest.ts
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
