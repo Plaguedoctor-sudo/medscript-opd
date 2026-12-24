@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  * See LICENSE at project root for full terms.
  */
-import { sqliteTable, text, integer, real, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, uniqueIndex, index } from "drizzle-orm/sqlite-core";
 import { relations } from "drizzle-orm";
 
 export const patients = sqliteTable("patients", {
@@ -1667,3 +1667,35 @@ export const conceptMappings = sqliteTable("concept_mappings", {
   approvedBy: text("approved_by"),
   createdAt: integer("created_at").notNull(),
 }, (t) => [uniqueIndex("concept_mappings_local_system_idx").on(t.localType, t.localKey, t.system)]);
+
+// M7: Longitudinal encounter / observation spine (additive)
+export const encounters = sqliteTable("encounters", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  uuid: text("uuid").notNull().unique(),
+  patientId: integer("patient_id").notNull().references(() => patients.id),
+  encounterType: text("encounter_type").notNull(),
+  encounterDate: integer("encounter_date").notNull(),
+  status: text("status").notNull().default("IN_PROGRESS"),
+  chiefComplaint: text("chief_complaint"),
+  referenceType: text("reference_type"),
+  referenceId: integer("reference_id"),
+  createdAt: integer("created_at").notNull(),
+}, (t) => [index("encounters_patient_date_idx").on(t.patientId, t.encounterDate)]);
+
+export const observations = sqliteTable("observations", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  encounterId: integer("encounter_id").notNull().references(() => encounters.id),
+  patientId: integer("patient_id").notNull().references(() => patients.id),
+  category: text("category").notNull(),
+  codeSystem: text("code_system"),
+  code: text("code"),
+  codeDisplay: text("code_display"),
+  valueText: text("value_text"),
+  valueNumber: real("value_number"),
+  unit: text("unit"),
+  recordedAt: integer("recorded_at").notNull(),
+  source: text("source").notNull(),
+  sourceId: integer("source_id"),
+  digitalSeal: text("digital_seal"),
+  createdAt: integer("created_at").notNull(),
+}, (t) => [index("observations_encounter_idx").on(t.encounterId)]);

@@ -1110,6 +1110,42 @@ export function ensureCoreTables(sqlite: Database.Database): void {
       UNIQUE(local_type, local_key, system)
     );
     CREATE INDEX IF NOT EXISTS idx_concept_mappings_local ON concept_mappings(local_type, local_key);
+
+    -- M7: Longitudinal encounter / observation spine (additive; legacy tables unchanged)
+    CREATE TABLE IF NOT EXISTS encounters (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      uuid TEXT NOT NULL UNIQUE,
+      patient_id INTEGER NOT NULL REFERENCES patients(id),
+      encounter_type TEXT NOT NULL,
+      encounter_date INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'IN_PROGRESS',
+      chief_complaint TEXT,
+      reference_type TEXT,
+      reference_id INTEGER,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_encounters_patient_date ON encounters(patient_id, encounter_date);
+    CREATE INDEX IF NOT EXISTS idx_encounters_reference ON encounters(reference_type, reference_id);
+
+    CREATE TABLE IF NOT EXISTS observations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      encounter_id INTEGER NOT NULL REFERENCES encounters(id),
+      patient_id INTEGER NOT NULL REFERENCES patients(id),
+      category TEXT NOT NULL,
+      code_system TEXT,
+      code TEXT,
+      code_display TEXT,
+      value_text TEXT,
+      value_number REAL,
+      unit TEXT,
+      recorded_at INTEGER NOT NULL,
+      source TEXT NOT NULL,
+      source_id INTEGER,
+      digital_seal TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_observations_encounter ON observations(encounter_id);
+    CREATE INDEX IF NOT EXISTS idx_observations_patient ON observations(patient_id, recorded_at);
   `);
 
 }
