@@ -288,3 +288,5 @@ MedScript OPD is open-source software licensed under the **Apache License, Versi
 Copyright © 2026 **Plaguedoctor-sudo**. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for complete terms.
 
 This software is provided as-is for clinical documentation workflow support; licensed practitioners remain solely responsible for independent clinical judgment, regulatory compliance, and formal NHA/statutory certifications in their deployment environment.
+
+For independent legal appraisal of the current application, data flows, statutory touchpoints and unverified gates, see [`LEGAL-REVIEW-DOSSIER.md`](LEGAL-REVIEW-DOSSIER.md).
