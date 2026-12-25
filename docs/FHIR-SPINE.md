@@ -1,15 +1,24 @@
-# M5/M7 v3 — FHIR R4 Encounter & Spine Observation API
+# M5/M7 v3–v4 — FHIR R4 Encounter / Observation / Condition / DiagnosticReport API
 
 Read-only FHIR R4 endpoints backed directly by the M7 `encounters` / `observations` spine:
 
 - `GET /api/fhir/R4/Encounter?patient=<id>&_count=20` — Bundle `searchset` of Encounter resources
 - `GET /api/fhir/R4/Encounter/[id]` — single Encounter by numeric id or `uuid`
-- `GET /api/fhir/R4/Observation?patient=&code=&_count=` — now merges legacy `lab_reports` results **and** coded spine observations
-- `GET /api/fhir/R4/metadata` — CapabilityStatement lists `Encounter` and `Observation`
+- `GET /api/fhir/R4/Observation?patient=&code=&_count=` — merges legacy `lab_reports` results **and** coded spine observations
+- `GET /api/fhir/R4/Condition?patient=&code=&_count=` — diagnosis observations wired from prescriptions, with ICD-10 coding only when explicitly present in the source text
+- `GET /api/fhir/R4/Condition/[id]` — single Condition (`spine-cond-<observationId>`)
+- `GET /api/fhir/R4/DiagnosticReport?patient=&encounter=&_count=` — one report per encounter grouping LAB/ECG/IMAGING spine observations with `result` references to `Observation/spine-obs-<id>`
+- `GET /api/fhir/R4/DiagnosticReport/[id]` — single DiagnosticReport (`spine-dr-<encounterId>`)
+- `GET /api/fhir/R4/metadata` — CapabilityStatement advertising the implemented resources and interactions
 
-All endpoints require an authenticated session with `patient:view` (Encounter) or `lab:view`/`diagnostic:view` (Observation), enforce FHIR query rate limits, return `OperationOutcome` on errors, and log `FHIR_QUERY` audit events.
+Newer endpoints share `src/lib/fhir/fhir-guard.ts` for rate limiting, session/RBAC checks,
+`OperationOutcome` errors and safe `_count`/`patient` parsing. Every successful query logs
+`FHIR_QUERY`; blocked rate limits log `SECURITY_ALERT_TRIGGERED`. Responses set
+`Cache-Control: no-store`.
 
 ## Honest limits
 - **Read-only** — no FHIR write/POST endpoints yet; clinical writes still go through existing server actions.
-- No SMART-on-FHIR OAuth2 / scopes yet (session-cookie auth only), so third-party FHIR apps cannot connect directly.
-- Spine tables are additive; existing prescriptions/lab reports do not yet automatically create Encounter rows (incremental v2 wiring remains).
+- No SMART-on-FHIR OAuth2 / scopes yet (session-cookie auth only), so third-party FHIR apps cannot connect directly. `CapabilityStatement.rest.security` states this explicitly rather than claiming OAuth.
+- ICD-10 codes are never inferred by engineering: a Condition carries `code.coding` only when the diagnosis string contains an explicit ICD-10 code.
+- DiagnosticReport `result` entries reference spine-backed Observation resources only; legacy `lab_reports` continue to appear in the Observation search endpoint.
+- Spine tables are additive; legacy rows remain authoritative. Incremental v2 wiring from lab reports, prescriptions and device imports is in place via `src/lib/clinical/encounter-wiring.ts`.

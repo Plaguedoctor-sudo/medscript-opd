@@ -21,10 +21,13 @@ export async function GET() {
     format: ['json'],
     rest: [{
       mode: 'server',
-      security: { cors: false, service: [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/restful-security-service', code: 'OAuth' }] }] },
+      security: { cors: false, description: 'Authenticated clinic session with role-based permissions; no SMART-on-FHIR OAuth2.' },
       resource: [
         { type: 'Patient', interaction: [{ code: 'read' }, { code: 'search-type' }] },
+        { type: 'Encounter', interaction: [{ code: 'read' }, { code: 'search-type' }] },
         { type: 'Observation', interaction: [{ code: 'read' }, { code: 'search-type' }] },
+        { type: 'Condition', interaction: [{ code: 'read' }, { code: 'search-type' }] },
+        { type: 'DiagnosticReport', interaction: [{ code: 'read' }, { code: 'search-type' }] },
         { type: 'MedicationRequest', interaction: [{ code: 'search-type' }] },
         { type: 'Bundle', interaction: [{ code: 'read' }] },
         { type: 'CodeSystem', interaction: [{ code: 'search-type' }] },
