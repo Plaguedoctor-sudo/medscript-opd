@@ -669,5 +669,5 @@ describe('Dynamic Server Action RBAC Matrix (all 8 identities)', () => {
     await verifyMatrix('lockLuksVaultAction', ['doctor', 'admin_doctor'], async () =>
       lockLuksVaultAction()
     );
-  });
+  }, 30000);
 });

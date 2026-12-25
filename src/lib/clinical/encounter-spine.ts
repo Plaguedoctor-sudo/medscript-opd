@@ -45,25 +45,25 @@ export interface Observation {
 }
 
 
-interface EncounterRow {
+export interface EncounterRow {
   id: number; uuid: string; patient_id: number; encounter_type: EncounterType;
   encounter_date: number; status: string; chief_complaint: string | null;
   reference_type: string | null; reference_id: number | null;
 }
-interface ObservationRow {
+export interface ObservationRow {
   id: number; encounter_id: number; patient_id: number; category: ObservationCategory;
   code_system: string | null; code: string | null; code_display: string | null;
   value_text: string | null; value_number: number | null; unit: string | null;
   recorded_at: number; source: string; source_id: number | null; digital_seal: string | null;
 }
-function mapEncounter(r: EncounterRow): Encounter {
+export function mapEncounter(r: EncounterRow): Encounter {
   return {
     id: r.id, uuid: r.uuid, patientId: r.patient_id, encounterType: r.encounter_type,
     encounterDate: r.encounter_date, status: r.status, chiefComplaint: r.chief_complaint,
     referenceType: r.reference_type, referenceId: r.reference_id,
   };
 }
-function mapObservation(r: ObservationRow): Observation {
+export function mapObservation(r: ObservationRow): Observation {
   return {
     id: r.id, encounterId: r.encounter_id, patientId: r.patient_id, category: r.category,
     codeSystem: r.code_system, code: r.code, codeDisplay: r.code_display,
