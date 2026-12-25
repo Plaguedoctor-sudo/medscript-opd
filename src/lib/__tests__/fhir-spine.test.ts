@@ -20,7 +20,7 @@ describe('M5/M7 v3 FHIR spine mapping', () => {
     expect(f.resourceType).toBe('Encounter');
     expect(f.status).toBe('finished');
     expect(f.class.code).toBe('IMP');
-    expect(f.subject.reference).toBe('Patient/7');
+    expect(f.subject.reference).toBe('Patient/pt-7');
     expect(f.identifier[0].value).toBe(enc.uuid);
     expect(f.reasonCode?.[0].text).toBe('Fever');
     expect(encounterToFhir({ ...enc, encounterType: 'OPD', status: 'IN_PROGRESS' }).status).toBe('in-progress');
@@ -30,7 +30,7 @@ describe('M5/M7 v3 FHIR spine mapping', () => {
     const f = spineObservationToFhir(obs);
     expect(f.resourceType).toBe('Observation');
     expect(f.code.coding?.[0]).toMatchObject({ system: 'http://loinc.org', code: '718-7' });
-    expect(f.subject.reference).toBe('Patient/7');
+    expect(f.subject.reference).toBe('Patient/pt-7');
     expect(f.valueQuantity).toEqual({ value: 13.2, unit: 'g/dL' });
     expect(spineObservationToFhir({ ...obs, valueNumber: null, valueText: 'O+' }).valueString).toBe('O+');
   });

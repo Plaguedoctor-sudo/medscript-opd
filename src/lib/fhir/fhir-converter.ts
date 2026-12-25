@@ -310,7 +310,7 @@ export function prescriptionToFhirBundle(data: {
   const fhirPatient = patientToFhir(data.patient);
   const entries: FhirBundleEntry[] = [
     {
-      fullUrl: `https://medscript.org/fhir/R4/Patient/${fhirPatient.id}`,
+      fullUrl: `/api/fhir/R4/Patient/${fhirPatient.id}`,
       resource: fhirPatient,
     },
   ];
@@ -354,7 +354,7 @@ export function prescriptionToFhirBundle(data: {
     };
 
     entries.push({
-      fullUrl: `https://medscript.org/fhir/R4/Condition/${conditionResource.id}`,
+      fullUrl: `/api/fhir/R4/Condition/${conditionResource.id}`,
       resource: conditionResource,
     });
   }
@@ -414,7 +414,7 @@ export function prescriptionToFhirBundle(data: {
       };
 
       entries.push({
-        fullUrl: `https://medscript.org/fhir/R4/MedicationRequest/${medRequest.id}`,
+        fullUrl: `/api/fhir/R4/MedicationRequest/${medRequest.id}`,
         resource: medRequest,
       });
     });
@@ -517,7 +517,7 @@ export function prescriptionToAbdmDocumentBundle(data: {
     };
     sectionEntries.push({ reference: `Condition/${condId}` });
     subordinateEntries.push({
-      fullUrl: `https://medscript.org/fhir/R4/Condition/${condId}`,
+      fullUrl: `/api/fhir/R4/Condition/${condId}`,
       resource: conditionResource,
     });
   }
@@ -563,7 +563,7 @@ export function prescriptionToAbdmDocumentBundle(data: {
       };
       sectionEntries.push({ reference: `MedicationRequest/${medId}` });
       subordinateEntries.push({
-        fullUrl: `https://medscript.org/fhir/R4/MedicationRequest/${medId}`,
+        fullUrl: `/api/fhir/R4/MedicationRequest/${medId}`,
         resource: medRequest,
       });
     });
@@ -620,15 +620,15 @@ export function prescriptionToAbdmDocumentBundle(data: {
 
   const allEntries: FhirBundleEntry[] = [
     {
-      fullUrl: `https://medscript.org/fhir/R4/Composition/${compositionId}`,
+      fullUrl: `/api/fhir/R4/Composition/${compositionId}`,
       resource: fhirComposition,
     },
     {
-      fullUrl: `https://medscript.org/fhir/R4/Practitioner/${practitionerId}`,
+      fullUrl: `/api/fhir/R4/Practitioner/${practitionerId}`,
       resource: fhirPractitioner,
     },
     {
-      fullUrl: `https://medscript.org/fhir/R4/Patient/${fhirPatient.id}`,
+      fullUrl: `/api/fhir/R4/Patient/${fhirPatient.id}`,
       resource: fhirPatient,
     },
     ...subordinateEntries,

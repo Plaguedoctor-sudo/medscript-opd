@@ -65,7 +65,7 @@ export function encounterToFhir(enc: Encounter): FhirEncounterResource {
       code: isIpd ? 'IMP' : 'AMB',
       display: isIpd ? 'inpatient encounter' : 'ambulatory',
     },
-    subject: { reference: `Patient/${enc.patientId}` },
+    subject: { reference: `Patient/pt-${enc.patientId}` },
     period: { start: new Date(enc.encounterDate).toISOString() },
     ...(enc.chiefComplaint ? { reasonCode: [{ text: enc.chiefComplaint }] } : {}),
   };
@@ -81,7 +81,7 @@ export function spineObservationToFhir(obs: Observation): FhirSpineObservation {
     status: 'final',
     category: [OBS_CATEGORY],
     code: { ...(coding ? { coding } : {}), text: obs.codeDisplay || obs.category },
-    subject: { reference: `Patient/${obs.patientId}` },
+    subject: { reference: `Patient/pt-${obs.patientId}` },
     effectiveDateTime: new Date(obs.recordedAt).toISOString(),
   };
   if (obs.valueNumber !== null) {
@@ -102,19 +102,19 @@ export function spineObservationToFhirCondition(obs: Observation): FhirCondition
   const text = obs.valueText.trim();
   if (!text) return null;
   const icd = extractIcd10Code(text);
+  const coding = obs.codeSystem && obs.code
+    ? [{ system: obs.codeSystem, code: obs.code, display: obs.codeDisplay || icd.display }]
+    : icd.code
+      ? [{ system: 'http://hl7.org/fhir/sid/icd-10', code: icd.code, display: icd.display }]
+      : undefined;
   const resource: FhirConditionResource = {
     resourceType: 'Condition',
     id: `spine-cond-${obs.id}`,
     clinicalStatus: {
       coding: [{ system: 'http://terminology.hl7.org/CodeSystem/condition-clinical', code: 'active', display: 'Active' }],
     },
-    code: {
-      ...(icd.code ? {
-        coding: [{ system: 'http://hl7.org/fhir/sid/icd-10', code: icd.code, display: icd.display }],
-      } : {}),
-      text: icd.display,
-    },
-    subject: { reference: `Patient/${obs.patientId}` },
+    code: { ...(coding ? { coding } : {}), text: icd.display },
+    subject: { reference: `Patient/pt-${obs.patientId}` },
     encounter: { reference: `Encounter/${obs.encounterId}` },
     recordedDate: new Date(obs.recordedAt).toISOString(),
   };
@@ -143,7 +143,7 @@ export function encounterToFhirDiagnosticReport(
       ? [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/v2-0074', code: 'LAB', display: 'Laboratory' }] }]
       : [{ text: diagnostics[0]?.category || 'Diagnostic' }],
     code: { text: enc.chiefComplaint || enc.referenceType || 'Diagnostic report' },
-    subject: { reference: `Patient/${enc.patientId}` },
+    subject: { reference: `Patient/pt-${enc.patientId}` },
     encounter: { reference: `Encounter/${enc.id}` },
     effectiveDateTime: new Date(latest).toISOString(),
     result: results,
