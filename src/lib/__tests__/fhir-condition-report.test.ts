@@ -10,6 +10,8 @@ import { GET as conditionRead } from '@/app/api/fhir/R4/Condition/[id]/route';
 import { GET as reportSearch } from '@/app/api/fhir/R4/DiagnosticReport/route';
 import { GET as reportRead } from '@/app/api/fhir/R4/DiagnosticReport/[id]/route';
 import { GET as capability } from '@/app/api/fhir/R4/metadata/route';
+import { GET as patientRead } from '@/app/api/fhir/R4/Patient/[id]/route';
+import { GET as observationRead } from '@/app/api/fhir/R4/Observation/[id]/route';
 
 const state = vi.hoisted(() => ({ role: 'admin_doctor' as string }));
 
@@ -143,5 +145,22 @@ describe('M5/M7 v4 — spine-backed Condition and DiagnosticReport', () => {
     expect(types).toEqual(expect.arrayContaining(['Encounter', 'Condition', 'DiagnosticReport']));
     expect(cap.rest[0].security.service).toBeUndefined();
     expect(cap.rest[0].security.description).toContain('no SMART-on-FHIR OAuth2');
+  });
+
+  it('serves direct Patient and spine Observation reads advertised in CapabilityStatement', async () => {
+    const patient = await patientRead(new Request(`http://localhost/api/fhir/R4/Patient/${patientId}`),
+      { params: Promise.resolve({ id: String(patientId) }) });
+    expect(patient.status).toBe(200);
+    expect((await patient.json()).resourceType).toBe('Patient');
+
+    const obs = await observationRead(new Request(`http://localhost/api/fhir/R4/Observation/spine-obs-${labObsId}`),
+      { params: Promise.resolve({ id: `spine-obs-${labObsId}` }) });
+    expect(obs.status).toBe(200);
+    expect((await obs.json()).valueQuantity).toEqual({ value: 12.8, unit: 'g/dL' });
+
+    expect((await patientRead(new Request('http://localhost/api/fhir/R4/Patient/99999999'),
+      { params: Promise.resolve({ id: '99999999' }) })).status).toBe(404);
+    expect((await observationRead(new Request('http://localhost/api/fhir/R4/Observation/bad-id'),
+      { params: Promise.resolve({ id: 'bad-id' }) })).status).toBe(400);
   });
 });
