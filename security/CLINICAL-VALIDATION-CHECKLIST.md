@@ -23,4 +23,5 @@ clinician and the clinic's legal adviser must sign off on the items below.
 
 **Current status:** unchecked. The doctor-owned code-baseline review and sign-off sheet is in
 `comprehensive_drug_drug_interactions_allergy_reference.md` (sections 1–5 and Doctor Sign-Off).
+For legal appraisal of the current application, see `LEGAL-REVIEW-DOSSIER.md`.
 See `README.md` disclaimer and `security/FINAL-GO-NO-GO.md`.
