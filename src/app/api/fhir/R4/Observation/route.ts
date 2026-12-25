@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { desc, eq } from 'drizzle-orm';
-import { db } from '@/db';
+import { db, sqlite } from '@/db';
 import { labReports } from '@/db/schema';
+import { mapObservation, type ObservationRow } from '@/lib/clinical/encounter-spine';
 import { isAuthenticated, getCurrentUserRole, canDo } from '@/lib/auth';
 import { getClientIp, checkFhirQueryRateLimit, recordFhirQueryAttempt } from '@/lib/rate-limiter';
 import { logAuditEvent } from '@/lib/audit';
 import { labResultToFhirObservation, parseLabResultsJson, type FhirObservation } from '@/lib/fhir/fhir-observation';
+import { spineObservationToFhir, type FhirSpineObservation } from '@/lib/fhir/fhir-spine';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,7 +49,7 @@ export async function GET(request: Request) {
     ? await db.select().from(labReports).where(eq(labReports.patientId, patientId)).orderBy(desc(labReports.reportedAt)).limit(50)
     : await db.select().from(labReports).orderBy(desc(labReports.reportedAt)).limit(20);
 
-  const resources: FhirObservation[] = [];
+  const resources: Array<FhirObservation | FhirSpineObservation> = [];
   for (const report of rows) {
     const effective = report.reportedAt || report.createdAt || new Date();
     for (const param of parseLabResultsJson(report.results)) {
@@ -60,6 +62,17 @@ export async function GET(request: Request) {
       }));
       if (resources.length >= count) break;
     }
+    if (resources.length >= count) break;
+  }
+
+  // Include coded observations recorded through the M7 encounter spine
+  const spineRows = (patientId
+    ? sqlite.prepare('SELECT * FROM observations WHERE patient_id = ? ORDER BY recorded_at DESC LIMIT ?').all(patientId, count)
+    : sqlite.prepare('SELECT * FROM observations ORDER BY recorded_at DESC LIMIT ?').all(count)) as ObservationRow[];
+  for (const row of spineRows) {
+    const haystack = `${row.code || ''} ${row.code_display || ''} ${row.category || ''}`.toLowerCase();
+    if (codeFilter && !haystack.includes(codeFilter)) continue;
+    resources.push(spineObservationToFhir(mapObservation(row)));
     if (resources.length >= count) break;
   }
 
