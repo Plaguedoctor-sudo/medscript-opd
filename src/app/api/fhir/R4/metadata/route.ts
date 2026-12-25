@@ -28,7 +28,7 @@ export async function GET() {
         { type: 'Observation', interaction: [{ code: 'read' }, { code: 'search-type' }] },
         { type: 'Condition', interaction: [{ code: 'read' }, { code: 'search-type' }] },
         { type: 'DiagnosticReport', interaction: [{ code: 'read' }, { code: 'search-type' }] },
-        { type: 'MedicationRequest', interaction: [{ code: 'search-type' }] },
+        { type: 'MedicationRequest', interaction: [{ code: 'read' }, { code: 'search-type' }] },
         { type: 'Bundle', interaction: [{ code: 'read' }] },
         { type: 'CodeSystem', interaction: [{ code: 'search-type' }] },
       ],

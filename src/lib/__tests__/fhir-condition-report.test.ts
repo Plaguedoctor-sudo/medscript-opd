@@ -12,6 +12,8 @@ import { GET as reportRead } from '@/app/api/fhir/R4/DiagnosticReport/[id]/route
 import { GET as capability } from '@/app/api/fhir/R4/metadata/route';
 import { GET as patientRead } from '@/app/api/fhir/R4/Patient/[id]/route';
 import { GET as observationRead } from '@/app/api/fhir/R4/Observation/[id]/route';
+import { GET as medicationRequestRead } from '@/app/api/fhir/R4/MedicationRequest/[id]/route';
+import { prescriptionToFhirBundle } from '@/lib/fhir/fhir-converter';
 
 const state = vi.hoisted(() => ({ role: 'admin_doctor' as string }));
 
@@ -31,6 +33,7 @@ const otherPatientId = 987602;
 let encId = 0;
 let diagObsId = 0;
 let labObsId = 0;
+let prescriptionId = 0;
 
 beforeAll(() => {
   sqlite.prepare('INSERT OR IGNORE INTO patients (id, reg_no, name, age, gender) VALUES (?, ?, ?, 40, ?)')
@@ -54,9 +57,14 @@ beforeAll(() => {
   sampleEnc = { ...sampleEnc, id: encId };
   sampleObs = { ...sampleObs, id: diagObsId, encounterId: encId };
   sampleLab = { ...sampleLab, id: labObsId, encounterId: encId };
+  prescriptionId = Number(sqlite.prepare(`
+    INSERT INTO prescriptions (patient_id, doctor_name, diagnosis, medications, created_at)
+    VALUES (?, 'Dr. FHIR Test', 'Acute bronchitis [ICD-10: J20.9]', ?, ?)
+  `).run(patientId, '[{"name":"Tab. Paracetamol","dosage":"1 tab","timing":"SOS"}]', now).lastInsertRowid);
 });
 
 afterAll(() => {
+  sqlite.prepare('DELETE FROM prescriptions WHERE id = ?').run(prescriptionId);
   sqlite.prepare('DELETE FROM observations WHERE encounter_id = ?').run(encId);
   sqlite.prepare('DELETE FROM encounters WHERE id = ?').run(encId);
   sqlite.prepare('DELETE FROM patients WHERE id IN (?, ?)').run(patientId, otherPatientId);
@@ -85,7 +93,7 @@ describe('M5/M7 v4 — spine-backed Condition and DiagnosticReport', () => {
     const cond = spineObservationToFhirCondition(sampleObs);
     expect(cond?.resourceType).toBe('Condition');
     expect(cond?.code.coding?.[0]).toMatchObject({ system: 'http://hl7.org/fhir/sid/icd-10', code: 'J20.9' });
-    expect(cond?.subject.reference).toBe(`Patient/${patientId}`);
+    expect(cond?.subject.reference).toBe(`Patient/pt-${patientId}`);
     expect(cond?.encounter?.reference).toBe(`Encounter/${encId}`);
     expect(spineObservationToFhirCondition({ ...sampleObs, valueText: 'Viral illness' })?.code.coding).toBeUndefined();
     expect(spineObservationToFhirCondition(sampleLab)).toBeNull();
@@ -97,7 +105,7 @@ describe('M5/M7 v4 — spine-backed Condition and DiagnosticReport', () => {
     expect(report.status).toBe('final');
     expect(report.category[0].coding?.[0].code).toBe('LAB');
     expect(report.result).toEqual([{ reference: `Observation/spine-obs-${labObsId}` }]);
-    expect(report.subject.reference).toBe(`Patient/${patientId}`);
+    expect(report.subject.reference).toBe(`Patient/pt-${patientId}`);
     expect(encounterToFhirDiagnosticReport(sampleEnc, [
       { ...sampleLab, patientId: otherPatientId },
     ]).result).toEqual([]);
@@ -162,5 +170,28 @@ describe('M5/M7 v4 — spine-backed Condition and DiagnosticReport', () => {
       { params: Promise.resolve({ id: '99999999' }) })).status).toBe(404);
     expect((await observationRead(new Request('http://localhost/api/fhir/R4/Observation/bad-id'),
       { params: Promise.resolve({ id: 'bad-id' }) })).status).toBe(400);
+  });
+
+  it('serves MedicationRequest direct read and uses offline-relative bundle URLs', async () => {
+    const id = `medreq-rx-${prescriptionId}-1`;
+    const res = await medicationRequestRead(new Request(`http://localhost/api/fhir/R4/MedicationRequest/${id}`),
+      { params: Promise.resolve({ id }) });
+    expect(res.status).toBe(200);
+    const mr = await res.json();
+    expect(mr.resourceType).toBe('MedicationRequest');
+    expect(mr.id).toBe(id);
+    expect(mr.subject.reference).toBe(`Patient/pt-${patientId}`);
+    expect((await medicationRequestRead(new Request('http://localhost/api/fhir/R4/MedicationRequest/bad'),
+      { params: Promise.resolve({ id: 'bad' }) })).status).toBe(400);
+
+    const bundle = prescriptionToFhirBundle({
+      prescription: {
+        id: prescriptionId, patientId, diagnosis: 'Acute bronchitis [ICD-10: J20.9]',
+        medications: '[{"name":"Tab. Paracetamol","dosage":"1 tab"}]',
+      },
+      patient: { id: patientId, regNo: 'FHIR-CR-1', name: 'FHIR Condition Patient', age: 40, gender: 'Female' },
+    });
+    expect(JSON.stringify(bundle)).not.toContain('https://medscript.org/fhir/R4/');
+    expect(bundle.entry.every((e) => e.fullUrl.startsWith('/api/fhir/R4/'))).toBe(true);
   });
 });

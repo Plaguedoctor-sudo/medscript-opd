@@ -47,12 +47,14 @@ describe('M7 v2 incremental spine wiring', () => {
     expect(lab?.observations[0].valueNumber).toBe(13.4);
   });
 
-  it('wires a prescription OPD encounter and diagnosis observation', () => {
-    wirePrescriptionToSpine({ prescriptionId, patientId, chiefComplaint: 'Cough', diagnosis: 'URI' });
+  it('wires a prescription OPD encounter and explicitly coded diagnosis observation', () => {
+    wirePrescriptionToSpine({ prescriptionId, patientId, chiefComplaint: 'Cough', diagnosis: 'URI [ICD-10: J06.9]' });
     const enc = findEncounterByReference('prescription', prescriptionId);
     expect(enc?.encounterType).toBe('OPD');
     const t = getEncounterTimeline(patientId).find((x) => x.encounter.id === enc!.id);
-    expect(t?.observations[0].valueText).toBe('URI');
+    expect(t?.observations[0].valueText).toBe('URI [ICD-10: J06.9]');
+    expect(t?.observations[0].codeSystem).toBe('http://hl7.org/fhir/sid/icd-10');
+    expect(t?.observations[0].code).toBe('J06.9');
   });
 
   it('never throws from the safe wrapper on invalid input', () => {

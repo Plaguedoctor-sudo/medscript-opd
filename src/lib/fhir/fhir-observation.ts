@@ -36,7 +36,7 @@ export function labResultToFhirObservation(params: {
     status: 'final',
     category: [LAB_CATEGORY],
     code: { text: parameter.parameter, ...(coding ? { coding: [coding] } : {}) },
-    subject: { reference: `Patient/${patientId}` },
+    subject: { reference: `Patient/pt-${patientId}` },
     effectiveDateTime: effective.toISOString(),
     issued: effective.toISOString(),
   };

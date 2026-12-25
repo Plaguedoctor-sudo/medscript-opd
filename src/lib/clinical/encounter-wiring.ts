@@ -8,6 +8,7 @@ import {
   type Encounter, type ObservationCategory,
 } from './encounter-spine';
 import { getCodingsForLocalTerm } from '@/lib/terminology/concepts';
+import { extractIcd10Code } from '@/lib/fhir/fhir-converter';
 import { sqlite } from '@/db';
 import type { LabResultParameter } from '@/types';
 
@@ -113,10 +114,14 @@ export function wirePrescriptionToSpine(input: {
     chiefComplaint: input.chiefComplaint,
   });
   if (input.diagnosis) {
+    // Coding accuracy only: emit ICD-10 when the physician explicitly supplied it.
+    const icd = extractIcd10Code(input.diagnosis);
     addObservationOnce({
       encounterId: enc.id,
       patientId: input.patientId,
       category: 'CLINICAL',
+      codeSystem: icd.code ? 'http://hl7.org/fhir/sid/icd-10' : null,
+      code: icd.code || null,
       codeDisplay: 'Diagnosis',
       valueText: input.diagnosis,
       source: 'PRESCRIPTION',

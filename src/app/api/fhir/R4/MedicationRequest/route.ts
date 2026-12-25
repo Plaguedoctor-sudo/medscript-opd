@@ -153,7 +153,7 @@ export async function GET(request: Request) {
       type: 'searchset',
       total: allMedRequests.length,
       entry: allMedRequests.map((mr) => ({
-        fullUrl: `https://medscript.org/fhir/R4/MedicationRequest/${mr.id}`,
+        fullUrl: `/api/fhir/R4/MedicationRequest/${mr.id}`,
         resource: mr,
       })),
     };

@@ -12,7 +12,7 @@ describe('FHIR R4 Observation mapping', () => {
     expect(obs.resourceType).toBe('Observation');
     expect(obs.status).toBe('final');
     expect(obs.code.text).toBe('Hemoglobin');
-    expect(obs.subject.reference).toBe('Patient/7');
+    expect(obs.subject.reference).toBe('Patient/pt-7');
     expect(obs.valueQuantity).toEqual({ value: 13.2, unit: 'g/dL' });
     expect(obs.category[0].coding[0].code).toBe('laboratory');
     expect(obs.referenceRange?.[0].text).toBe('12.0-15.0');
