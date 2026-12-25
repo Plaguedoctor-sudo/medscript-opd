@@ -146,7 +146,8 @@ export type AuditAction =
   | 'FHIR_QUERY'
   | 'HL7_ORDER_FORWARDED'
   | 'ENCOUNTER_CREATED'
-  | 'OBSERVATION_RECORDED';
+  | 'OBSERVATION_RECORDED'
+  | 'DISASTER_RECOVERY_DRILLED';
 
 export type AuditStatus = 'SUCCESS' | 'FAILURE' | 'WARNING';
 
