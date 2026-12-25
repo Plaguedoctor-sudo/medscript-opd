@@ -355,6 +355,11 @@ describe('Dynamic Server Action RBAC Matrix (all 8 identities)', () => {
     sqlite.prepare("DELETE FROM pharmacy_transactions WHERE inventory_id IN (SELECT id FROM pharmacy_inventory WHERE medicine_name LIKE 'RBAC Supply%')").run();
     sqlite.prepare("DELETE FROM pharmacy_inventory WHERE medicine_name LIKE 'RBAC Supply%'").run();
     sqlite.prepare("DELETE FROM hospital_assets WHERE name LIKE 'RBAC Asset%'").run();
+    const spineEncounters = sqlite.prepare('SELECT id FROM encounters WHERE patient_id = ?').all(patientId) as Array<{ id: number }>;
+    for (const enc of spineEncounters) {
+      sqlite.prepare('DELETE FROM observations WHERE encounter_id = ?').run(enc.id);
+      sqlite.prepare('DELETE FROM encounters WHERE id = ?').run(enc.id);
+    }
     sqlite.prepare('DELETE FROM patients WHERE id = ?').run(patientId);
     sqlite.prepare('DELETE FROM doctor_signing_keys WHERE doctor_user_id IN (9806, 9807)').run();
     deleteDoctorPrivateKey(9806);

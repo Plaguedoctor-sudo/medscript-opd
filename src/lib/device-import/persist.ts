@@ -11,6 +11,7 @@ import {
 import { generateLabReportSeal } from '@/lib/military-crypto';
 import { computeEcgSeal, computeXraySeal } from '@/lib/clinical/diagnostics-crypto';
 import { sealPatientDocument } from '@/lib/document-crypto';
+import { safeWireLabReportToSpine } from '@/lib/clinical/encounter-wiring';
 
 sqlite.exec(`
   CREATE TABLE IF NOT EXISTS device_imports (
@@ -87,7 +88,21 @@ function storeParsedDocument(doc: ParsedDeviceDocument, patientId: number, paylo
       `)
       .run(reportNo, patientId, testName, now, `${doc.sourceSystem} (import)`, results,
         `Machine import (${doc.format}), payload SHA-256 ${payloadSha}. Clinician review required.`, digitalSealHash, now);
-    return { recordType: 'lab_report', recordId: Number(res.lastInsertRowid) };
+    const recordId = Number(res.lastInsertRowid);
+    safeWireLabReportToSpine({
+      reportId: recordId,
+      patientId,
+      testName,
+      results: doc.observations.map((o) => ({
+        parameter: o.name || o.code,
+        value: o.value || '',
+        unit: o.unit || '',
+        referenceRange: o.referenceRange || '',
+        flag: 'NORMAL',
+      })),
+      source: doc.sourceSystem,
+    });
+    return { recordType: 'lab_report', recordId };
   }
 
   if (doc.modality === 'ECG' && doc.waveforms?.length) {

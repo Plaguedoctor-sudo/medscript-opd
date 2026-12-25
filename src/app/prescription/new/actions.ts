@@ -9,6 +9,7 @@
 import { db, sqlite } from "@/db";
 import { patients, prescriptions, clinicSettings } from "@/db/schema";
 import { revalidatePath } from "next/cache";
+import { safeWirePrescriptionToSpine } from "@/lib/clinical/encounter-wiring";
 import { like, eq, desc } from "drizzle-orm";
 import { Medication, Patient } from "@/types";
 import { requireRole, requirePermission, getCurrentUser, isDoctor }  from "@/lib/auth";
@@ -249,6 +250,13 @@ export async function createPrescription(formData: PrescriptionFormData) {
     actorRole: 'DOCTOR',
     details: `Prescription #${prescription.id} digitally signed & sealed for patient ID #${patientId}${isNewPatient ? ' (new registration)' : ''}`,
     status: 'SUCCESS',
+  });
+
+  safeWirePrescriptionToSpine({
+    prescriptionId: prescription.id,
+    patientId,
+    chiefComplaint: formData.chiefComplaints,
+    diagnosis: formData.diagnosis,
   });
 
   revalidatePath("/");
