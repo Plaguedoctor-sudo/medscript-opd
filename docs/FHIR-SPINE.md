@@ -5,6 +5,8 @@ Read-only FHIR R4 endpoints backed directly by the M7 `encounters` / `observatio
 - `GET /api/fhir/R4/Encounter?patient=<id>&_count=20` — Bundle `searchset` of Encounter resources
 - `GET /api/fhir/R4/Encounter/[id]` — single Encounter by numeric id or `uuid`
 - `GET /api/fhir/R4/Observation?patient=&code=&_count=` — merges legacy `lab_reports` results **and** coded spine observations
+- `GET /api/fhir/R4/Observation/[id]` — single Observation (`spine-obs-<id>` or `lab-<reportId>-<parameterKey>`)
+- `GET /api/fhir/R4/Patient/[id]` — single Patient resource by numeric id (patient:view required)
 - `GET /api/fhir/R4/Condition?patient=&code=&_count=` — diagnosis observations wired from prescriptions, with ICD-10 coding only when explicitly present in the source text
 - `GET /api/fhir/R4/Condition/[id]` — single Condition (`spine-cond-<observationId>`)
 - `GET /api/fhir/R4/DiagnosticReport?patient=&encounter=&_count=` — one report per encounter grouping LAB/ECG/IMAGING spine observations with `result` references to `Observation/spine-obs-<id>`
