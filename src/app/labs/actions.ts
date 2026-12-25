@@ -7,6 +7,7 @@ import { requirePermission, getCurrentUserRole }  from "@/lib/auth";
 import { decryptPhi } from "@/lib/crypto-storage";
 import { decryptPatientFields, matchesPatientQuery } from "@/lib/patient-phi";
 import { logAuditEvent } from "@/lib/audit";
+import { safeWireLabReportToSpine } from "@/lib/clinical/encounter-wiring";
 import { generateLabReportSeal } from "@/lib/military-crypto";
 import { LabReportWithPatient, LabResultParameter, LabReportStatus, LabResultFlag, ClinicSettings } from "@/types";
 import crypto from 'crypto';
@@ -350,6 +351,13 @@ export async function createLabReport(input: CreateLabReportInput): Promise<{
       actorRole: role.toUpperCase(),
       details: `Lab Report ${reportNo} (${cleanTestName}) created for Patient ID #${input.patientId}`,
       status: 'SUCCESS',
+    });
+    safeWireLabReportToSpine({
+      reportId: inserted.id,
+      patientId: input.patientId,
+      testName: cleanTestName,
+      results: cleanResults,
+      source: 'LAB_ACTION',
     });
 
     return {

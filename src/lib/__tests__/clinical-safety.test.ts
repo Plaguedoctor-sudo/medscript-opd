@@ -23,6 +23,11 @@ describe('Clinical safety & failover mechanisms', () => {
     const rows = sqlite.prepare('SELECT record_id FROM device_imports WHERE patient_id = ?').all(patientId) as Array<{ record_id: number }>;
     for (const r of rows) sqlite.prepare('DELETE FROM lab_reports WHERE id = ?').run(r.record_id);
     sqlite.prepare('DELETE FROM device_imports WHERE patient_id = ?').run(patientId);
+    const encs = sqlite.prepare('SELECT id FROM encounters WHERE patient_id = ?').all(patientId) as Array<{ id: number }>;
+    for (const e of encs) {
+      sqlite.prepare('DELETE FROM observations WHERE encounter_id = ?').run(e.id);
+      sqlite.prepare('DELETE FROM encounters WHERE id = ?').run(e.id);
+    }
     sqlite.prepare('DELETE FROM patient_external_ids WHERE patient_id = ?').run(patientId);
     sqlite.prepare('DELETE FROM patients WHERE id = ?').run(patientId);
   });
