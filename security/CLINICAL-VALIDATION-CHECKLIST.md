@@ -21,5 +21,6 @@ clinician and the clinic's legal adviser must sign off on the items below.
 - [ ] A named clinical lead accepts responsibility for content review and updates.
 - [ ] Liability coverage / professional indemnity confirmed for software use.
 
-**Current status:** unchecked. See `README.md` disclaimer and
-`security/FINAL-GO-NO-GO.md`.
+**Current status:** unchecked. The doctor-owned code-baseline review and sign-off sheet is in
+`comprehensive_drug_drug_interactions_allergy_reference.md` (sections 1–5 and Doctor Sign-Off).
+See `README.md` disclaimer and `security/FINAL-GO-NO-GO.md`.
