@@ -9,7 +9,7 @@ approval. See `security/FINAL-GO-NO-GO.md` for the externally blocked gates.
 
 | Area | Control implemented | Evidence |
 |---|---|---|
-| V2 Authentication | scrypt PIN/password hashing, min PIN length 6, dual-key rate limiting, session binding, TOTP MFA + backup codes | `src/lib/auth-core/pin-crypto.ts`, `src/lib/auth.ts`, `src/lib/totp.ts`, `src/lib/__tests__/` (728 tests) |
+| V2 Authentication | scrypt PIN/password hashing, min PIN length 6, dual-key rate limiting, session binding, TOTP MFA + backup codes | `src/lib/auth-core/pin-crypto.ts`, `src/lib/auth.ts`, `src/lib/totp.ts`, `src/lib/__tests__/` (770 tests) |
 | V3 Session Management | 1h session lifetime, idle auto-lock, per-token revocation, HMAC-signed tokens with IP/subnet binding | `src/lib/auth-core/session-token.ts`, `src/lib/__tests__/session-ip-binding.test.ts` |
 | V4 Access Control | RBAC on every server action via `requirePermission`/`requireRole`, doctor checks for clinical mutations | `src/lib/auth.ts`, `src/lib/role-scope.ts`, `src/lib/__tests__/server-actions-rbac-matrix.test.ts` |
 | V5 Input Validation | Zod validation, WAF/body inspection, SQL parameterization, allowlisted SQL identifiers | `src/lib/phi-sanitizer.ts`, `server.js`, `scripts/integrate-old-patient-data.py`, `.github/workflows/codeql.yml` |
@@ -24,10 +24,10 @@ approval. See `security/FINAL-GO-NO-GO.md` for the externally blocked gates.
 
 ## Verifiable automated gates
 
-- CI: `npx tsc --noEmit`, `npm run lint` (0 warnings), `npm test` (728 passing), `npm run audit:ci`, `npm run security:scan-secrets`, `npm run build`, `npm run sbom`
+- CI: `npx tsc --noEmit`, `npm run lint` (0 warnings), `npm test` (770 passing), `npm run audit:ci`, `npm run security:scan-secrets`, `npm run build`, `npm run sbom`
 - Security: CodeQL Advanced, Snyk SCA + SAST, Codacy, Gitleaks, GitHub secret scanning + push protection, Dependabot, OpenSSF Scorecard
 - Supply chain: CycloneDX SBOM, SLSA build provenance attestations, keyless cosign signatures on release artifacts
-- Quality evidence: 0 open Dependabot alerts, 0 open code-scanning security alerts (triaged dispositions documented), `SECURITY.md`, `SECURITY-PROTOCOLS.md`
+- Quality evidence: 0 open Dependabot alerts, 0 open CodeQL/Snyk security alerts (triaged dispositions documented); 3 open OpenSSF Scorecard **process** alerts (`CodeReviewID`, `CIIBestPracticesID`, `FuzzingID`) disclosed in `SECURITY-CODEQL-TRIAGE.md`, `SECURITY.md`, `SECURITY-PROTOCOLS.md`
 
 ## Explicitly NOT achieved (do not claim)
 

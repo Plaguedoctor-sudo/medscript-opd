@@ -46,9 +46,24 @@ All 17 remaining security alerts were dismissed in GitHub with the reasons above
 Each dismissal carries a short explanation. New alerts from future commits will still
 be reported normally.
 
+## OpenSSF Scorecard code-scanning alerts (2026-12-26)
+
+GitHub code scanning currently reports **3 open Scorecard alerts** — repository/process
+checks, **not** source-code vulnerabilities. They are intentionally left open and are
+**not** dismissed as false positives:
+
+| Alert | Severity | Meaning | Honest status |
+|---|---|---|---|
+| `CodeReviewID` (#351) | high | No enforced third-party code-review / approval gate on all changes | Branch protection requires PR + 6 checks, but external reviewer sign-off (M4) is not obtained |
+| `CIIBestPracticesID` (#352) | low | No CII Best Practices badge / self-assessment | Not pursued; no external accreditation claim |
+| `FuzzingID` (#353) | medium | No continuous fuzzing infrastructure | Not implemented; isolated restore/DR drills exist but are not fuzzing |
+
+These align with the externally blocked community/certification gates in
+`security/FINAL-GO-NO-GO.md` and should be disclosed rather than hidden.
+
 ## Current posture
 
 - Snyk SCA: 0 issues. `npm audit`: 0 vulnerabilities.
 - Dependabot alerts: 0 open. GitHub secret scanning + push protection enabled.
-- CodeQL and all CI checks green.
+- CodeQL and all CI checks green; 3 open Scorecard process alerts disclosed above.
 - Lint-style SARIF alerts are informational and not part of the security gate.
