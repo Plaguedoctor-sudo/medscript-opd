@@ -7,6 +7,14 @@
 
 set -e
 
+ROTATE_CA=0
+for arg in "$@"; do
+  case "$arg" in
+    --rotate-ca) ROTATE_CA=1 ;;
+    *) echo "Unknown option: $arg (supported: --rotate-ca)" >&2; exit 2 ;;
+  esac
+done
+
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CERT_DIR="$DIR/certificates"
 PUBLIC_DIR="$DIR/public"
@@ -38,6 +46,20 @@ echo "================================================================="
 echo "• Target Directory: $CERT_DIR"
 echo "• SAN Domains:      $SAN_LIST"
 echo ""
+
+# 1b. Explicit CA rotation (offline; invalidates previously trusted Root CA)
+if [ "$ROTATE_CA" -eq 1 ]; then
+  echo "♻️  [0/3] Rotating Root CA — archiving old certificate pair first (if present)..."
+  ARCHIVE_DIR="$CERT_DIR/archive-$(date -u +%Y%m%dT%H%M%SZ)"
+  if [ -f "$CA_KEY" ] || [ -f "$CA_CERT" ] || [ -f "$SERVER_KEY" ] || [ -f "$SERVER_CERT" ]; then
+    mkdir -p "$ARCHIVE_DIR"
+    cp -f "$CA_KEY" "$CA_CERT" "$SERVER_KEY" "$SERVER_CERT" "$ARCHIVE_DIR/" 2>/dev/null || true
+    chmod 700 "$ARCHIVE_DIR"
+    chmod 600 "$ARCHIVE_DIR"/*.key 2>/dev/null || true
+    echo "   Old PKI archived offline at: $ARCHIVE_DIR (NOT tracked by git)"
+  fi
+  rm -f "$CA_KEY" "$CA_CERT" "$SERVER_KEY" "$SERVER_CERT" "$CERT_DIR"/*.srl "$PUBLIC_DIR/MedScript-Clinic-Root-CA.crt"
+fi
 
 # 2. Generate or reuse Root CA
 if [ ! -f "$CA_KEY" ] || [ ! -f "$CA_CERT" ]; then
@@ -92,4 +114,9 @@ echo ""
 echo "📱 To get a 100% green padlock on clinic Tablets, iPads & PCs:"
 echo "   Download the CA from: https://<server-ip>:3000/MedScript-Clinic-Root-CA.crt"
 echo "   and install it as a Trusted Root Certification Authority."
+if [ "$ROTATE_CA" -eq 1 ]; then
+  echo ""
+  echo "⚠️  CA ROTATED: every device that trusted the previous Root CA must remove the"
+  echo "   old certificate and install the new one; then restart medscript.service."
+fi
 echo "================================================================="
