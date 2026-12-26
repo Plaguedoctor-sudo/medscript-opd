@@ -100,11 +100,34 @@ export function wireLabReportToSpine(input: {
   }
 }
 
+export interface PrescriptionVitalsInput {
+  weight?: string | number | null;
+  height?: string | number | null;
+  bp?: string | null;
+  pulse?: string | number | null;
+  temp?: string | number | null;
+  spo2?: string | number | null;
+  rbs?: string | number | null;
+  respiratoryRate?: string | number | null;
+}
+
+const VITAL_FIELDS: Array<[keyof PrescriptionVitalsInput, string, string]> = [
+  ['weight', 'Weight', 'kg'],
+  ['height', 'Height', 'cm'],
+  ['bp', 'Blood Pressure', 'mmHg'],
+  ['pulse', 'Pulse', 'bpm'],
+  ['temp', 'Temperature', '°C'],
+  ['spo2', 'SpO2', '%'],
+  ['rbs', 'Random Blood Sugar', 'mg/dL'],
+  ['respiratoryRate', 'Respiratory Rate', 'breaths/min'],
+];
+
 export function wirePrescriptionToSpine(input: {
   prescriptionId: number;
   patientId: number;
   chiefComplaint?: string | null;
   diagnosis?: string | null;
+  vitals?: PrescriptionVitalsInput;
 }): void {
   const enc = resolveOrCreateEncounter({
     patientId: input.patientId,
@@ -124,6 +147,26 @@ export function wirePrescriptionToSpine(input: {
       code: icd.code || null,
       codeDisplay: 'Diagnosis',
       valueText: input.diagnosis,
+      source: 'PRESCRIPTION',
+      sourceId: input.prescriptionId,
+    });
+  }
+  // Uncoded until terminology mappings are doctor-approved; no codes are inferred here.
+  for (const [key, display, unit] of VITAL_FIELDS) {
+    const raw = input.vitals?.[key];
+    const value = String(raw ?? '').trim();
+    if (!value) continue;
+    const num = Number(value);
+    addObservationOnce({
+      encounterId: enc.id,
+      patientId: input.patientId,
+      category: 'VITALS',
+      codeSystem: null,
+      code: null,
+      codeDisplay: display,
+      valueText: Number.isFinite(num) ? null : value,
+      valueNumber: Number.isFinite(num) ? num : null,
+      unit,
       source: 'PRESCRIPTION',
       sourceId: input.prescriptionId,
     });
