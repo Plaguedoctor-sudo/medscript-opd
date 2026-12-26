@@ -257,6 +257,16 @@ export async function createPrescription(formData: PrescriptionFormData) {
     patientId,
     chiefComplaint: formData.chiefComplaints,
     diagnosis: formData.diagnosis,
+    vitals: {
+      weight: formData.weight,
+      height: formData.height,
+      bp: formData.bp,
+      pulse: formData.pulse,
+      temp: formData.temp,
+      spo2: formData.spo2,
+      rbs: formData.rbs,
+      respiratoryRate: formData.respiratoryRate,
+    },
   });
 
   revalidatePath("/");

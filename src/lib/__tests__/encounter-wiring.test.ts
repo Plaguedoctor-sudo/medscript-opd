@@ -47,14 +47,27 @@ describe('M7 v2 incremental spine wiring', () => {
     expect(lab?.observations[0].valueNumber).toBe(13.4);
   });
 
-  it('wires a prescription OPD encounter and explicitly coded diagnosis observation', () => {
-    wirePrescriptionToSpine({ prescriptionId, patientId, chiefComplaint: 'Cough', diagnosis: 'URI [ICD-10: J06.9]' });
+  it('wires a prescription OPD encounter, explicitly coded diagnosis and uncoded vitals', () => {
+    wirePrescriptionToSpine({
+      prescriptionId, patientId, chiefComplaint: 'Cough', diagnosis: 'URI [ICD-10: J06.9]',
+      vitals: { bp: '120/80', pulse: '76', temp: '37.2', spo2: '98' },
+    });
+    wirePrescriptionToSpine({
+      prescriptionId, patientId, chiefComplaint: 'Cough', diagnosis: 'URI [ICD-10: J06.9]',
+      vitals: { bp: '120/80', pulse: '76', temp: '37.2', spo2: '98' },
+    }); // idempotent retry
     const enc = findEncounterByReference('prescription', prescriptionId);
     expect(enc?.encounterType).toBe('OPD');
     const t = getEncounterTimeline(patientId).find((x) => x.encounter.id === enc!.id);
+    expect(t?.observations).toHaveLength(5); // 1 diagnosis + 4 vitals
     expect(t?.observations[0].valueText).toBe('URI [ICD-10: J06.9]');
     expect(t?.observations[0].codeSystem).toBe('http://hl7.org/fhir/sid/icd-10');
     expect(t?.observations[0].code).toBe('J06.9');
+    const bp = t?.observations.find((o) => o.codeDisplay === 'Blood Pressure');
+    expect(bp?.valueText).toBe('120/80');
+    expect(bp?.unit).toBe('mmHg');
+    expect(bp?.codeSystem).toBeNull();
+    expect(t?.observations.find((o) => o.codeDisplay === 'Pulse')?.valueNumber).toBe(76);
   });
 
   it('never throws from the safe wrapper on invalid input', () => {

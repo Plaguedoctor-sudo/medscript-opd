@@ -25,5 +25,6 @@ Newer endpoints share `src/lib/fhir/fhir-guard.ts` for rate limiting, session/RB
 - **Read-only** — no FHIR write/POST endpoints yet; clinical writes still go through existing server actions.
 - No SMART-on-FHIR OAuth2 / scopes yet (session-cookie auth only), so third-party FHIR apps cannot connect directly. `CapabilityStatement.rest.security` states this explicitly rather than claiming OAuth.
 - ICD-10 codes are never inferred by engineering: a Condition carries `code.coding` only when the diagnosis string contains an explicit ICD-10 code.
+- Vitals wired from prescriptions are recorded as **uncoded** `VITALS` spine observations until terminology mappings are doctor-approved; `spineObservationToFhir` emits text-only `code` for them.
 - DiagnosticReport `result` entries reference spine-backed Observation resources only; legacy `lab_reports` continue to appear in the Observation search endpoint.
 - Spine tables are additive; legacy rows remain authoritative. Incremental v2 wiring from lab reports, prescriptions and device imports is in place via `src/lib/clinical/encounter-wiring.ts`.
