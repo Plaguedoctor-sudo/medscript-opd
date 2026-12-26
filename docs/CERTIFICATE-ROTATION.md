@@ -43,8 +43,14 @@ point to the old archived files (`grep -n SSL_ ~/.config/systemd/user/medscript.
 
 ## 4. Re-trust on every clinic device
 
-On every workstation/tablet that trusted the previous CA:
+On every workstation/tablet that trusted the previous CA (this appliance included):
 
+0. On this Linux appliance, the old system-wide CA is root-owned at
+   `/usr/local/share/ca-certificates/medscript-clinic-root-ca.crt`. Remove it with
+   `sudo rm /usr/local/share/ca-certificates/medscript-clinic-root-ca.crt && sudo update-ca-certificates --fresh`.
+   A user-level copy of the new CA can be installed without root at
+   `~/.local/share/pki/trust/anchors/medscript-clinic-root-ca.crt` (already installed for
+   the `alpha` user on 2026-12-26; verified with `openssl verify`).
 1. **Remove** the old `MedScript Clinic Root CA` from the OS/browser trust store.
 2. Download the new CA from `https://<server-ip>:3000/MedScript-Clinic-Root-CA.crt`
    (or copy `public/MedScript-Clinic-Root-CA.crt` offline) and install it as a trusted root.
