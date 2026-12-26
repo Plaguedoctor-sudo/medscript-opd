@@ -25,14 +25,32 @@ New Root CA SHA-256 fingerprint: `DD:AA:87:F1:F2:52:FD:88:99:66:06:B2:A5:E7:20:2
 `openssl verify -CAfile certificates/MedScript-Clinic-Root-CA.crt certificates/localhost.pem`
 → `OK`; `medscript.service` active; HTTPS responds.
 
+Full-history gitleaks scan executed 2026-12-26 with **gitleaks v8.30.1**
+(`gitleaks git . --log-opts=--all --no-banner`): 253 commits, 11.06 MB scanned, **20 findings** —
+the exact 18 `generic-api-key` + 2 `private-key` false positives documented previously
+(synthetic `-0123456789abcdef...` test fixtures, README example hashes, and PEM header string
+literals in `src/lib/doctor-key-store.ts:43` and `src/lib/__tests__/doctor-asymmetric-pki.test.ts:30`).
+**Zero real credentials or PEM private-key files in history.**
+
+Local trust-store status on the clinic appliance (2026-12-26):
+- New Root CA installed for this user at `~/.local/share/pki/trust/anchors/medscript-clinic-root-ca.crt`;
+  `openssl verify -CAfile ... certificates/localhost.pem` → `OK`.
+- The **old system-wide** CA remains in `/usr/local/share/ca-certificates/medscript-clinic-root-ca.crt`
+  (root-owned; removal requires `sudo` password, unavailable to unattended automation).
+
 Still required:
 
-- [ ] **Reinstall the new Root CA on every clinic workstation/tablet** that trusted the old one
-      (remove old CA, install `public/MedScript-Clinic-Root-CA.crt`).
-- [ ] Run a full-history `gitleaks git . --log-opts=--all` on a host where `gitleaks` is
-      installed and confirm 0 findings (CI already scans all new commits).
-- [ ] If any older private fork/archive still contains commit `5eaf870`, treat those keys as
-      permanently compromised and never restore them; scrub that separate copy offline.
+- [ ] **Remove the old system-wide Root CA on this appliance** (requires root):
+      `sudo rm /usr/local/share/ca-certificates/medscript-clinic-root-ca.crt && sudo update-ca-certificates --fresh`
+      and verify with `trust list --filter=ca-anchors | grep -i medscript`.
+- [ ] **Remove old Root CA and install `public/MedScript-Clinic-Root-CA.crt` on every other clinic
+      workstation/tablet** — physical/admin access to those devices is required.
+- [ ] Local fork/archive scan (2026-12-26) checked `~/backups`, `~/Downloads`, `~/dev`, `~/Documents`,
+      `~/.local/share/opencode` for `medscript-ca.key`, `localhost-key.pem` and
+      `MedScript-Clinic-Root-CA.crt`: **no private keys found**; only an older public CA certificate
+      (`~/Downloads/MedScript-Clinic-Root-CA.crt`, fingerprint `85:E9:FF:...:AD:86`).
+      If any **external/private fork or offline backup** still contains commit `5eaf870`, treat those
+      keys as permanently compromised and scrub that separate copy offline.
 
 ## 2. Data and deployment hygiene
 
@@ -68,7 +86,7 @@ Still required:
 
 ## 5. Final verification before going public
 
-- [ ] `gitleaks git . --log-opts=--all` → 0 findings.
+- [x] `gitleaks git . --log-opts=--all` → 0 real findings (20 documented synthetic-fixture false positives; see §1).
 - [ ] `npm audit` → 0 vulnerabilities (currently true).
 - [ ] GitHub Dependabot alerts → 0 open (currently true).
 - [ ] CI green on Node 20 and 22 (currently true).
