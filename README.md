@@ -262,7 +262,7 @@ MedScript OPD employs defense-in-depth security to protect patient data and ensu
 - **Software Composition Analysis**: Automated checks via `npm run audit:ci`, CodeQL, Codacy, Snyk, Gitleaks, and GitHub secret scanning.
 - **Dependency pinning**: Versions locked in `package-lock.json`.
 - **Verifiable build provenance**: Container images and release artifacts carry SLSA build-provenance attestations, and release artifacts are keyless-signed with cosign.
-- **Quality evidence**: 728 passing tests, 0 ESLint warnings, isolated backup/restore drill, and an honest control-by-control self-assessment in [`security/QUALITY-CONTROL-MATRIX.md`](security/QUALITY-CONTROL-MATRIX.md).
+- **Quality evidence**: 770 passing tests, 0 ESLint warnings, isolated backup/restore drill, and an honest control-by-control self-assessment in [`security/QUALITY-CONTROL-MATRIX.md`](security/QUALITY-CONTROL-MATRIX.md).
 - **External Certifications**: These automated signals are **not** certifications. No third-party penetration test, validated FIPS 140-3 module certificate, ISO 27001/SOC 2/HITRUST audit, or NHA ABDM production empanelment has been issued (see `security/FINAL-GO-NO-GO.md`).
 
 ### Vulnerability Reporting
