@@ -10,6 +10,7 @@ import { desc } from 'drizzle-orm';
 import { getClientIp } from './rate-limiter';
 import { getAuditIntegrityKey } from './key-domains';
 import { appendWormEvent } from './audit-worm';
+import { sanitizeAuditDetails } from './phi-sanitizer';
 
 export type AuditAction =
   | 'AUTH_LOGIN_SUCCESS'
@@ -211,12 +212,13 @@ export async function logAuditEvent({
   try {
     const ip = ipAddress || (await getClientIp());
     const normalizedRole = formatActorRole(actorRole);
+    const safeDetails = sanitizeAuditDetails(details);
 
     await db.insert(auditLogs).values({
       timestamp: new Date(),
       action,
       actorRole: normalizedRole,
-      details: details ? details.slice(0, 1000) : null,
+      details: safeDetails,
       ipAddress: ip,
       status,
     });
@@ -227,7 +229,7 @@ export async function logAuditEvent({
           timestamp: Date.now(),
           action,
           actorRole: normalizedRole,
-          details: details ? details.slice(0, 1000) : null,
+          details: safeDetails,
           status,
           ipAddress: ip,
         },
@@ -242,7 +244,7 @@ export async function logAuditEvent({
     await evaluateAuditAnomaly({
       action,
       actorRole: normalizedRole,
-      details,
+      details: safeDetails || undefined,
       status,
       ipAddress: ip,
     });

@@ -12,7 +12,7 @@ import {
   toggleDeceptionMode,
   SecurityAlertStats,
 } from "@/lib/security-engine";
-import { getCurrentUser, requireAuth, isDoctor, requirePermission } from "@/lib/auth";
+import { getCurrentUser, isDoctor, requirePermission } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { sqlite } from "@/db";
 import { authorizeDeceptionArming } from "@/lib/deception-guard";
@@ -20,7 +20,7 @@ import { resolveEffectiveMfa } from "@/lib/user-mfa";
 
 export async function getSecurityAlertsAction(): Promise<SecurityAlertStats> {
   try {
-    await requireAuth();
+    await requirePermission('security:view', '/security');
     return await getSecurityAlerts({ unacknowledgedOnly: false, limit: 40 });
   } catch (err) {
     console.error("Failed to load security alerts:", err);

@@ -30,7 +30,7 @@ async function handleHeartbeat(request: Request) {
   }
 
   // Extract the peer fingerprint for trust decisions and audit logging
-  const peerFingerprint = request.headers.get('x-peer-fingerprint') || mTlsResult.clientFingerprint;
+  const peerFingerprint = mTlsResult.clientFingerprint || 'unverified';
 
   // Defense in depth: validate peer endpoint URL even with mTLS
   if (config.peerUrl) {

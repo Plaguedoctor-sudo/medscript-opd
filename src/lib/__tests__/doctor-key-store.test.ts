@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { encryptPhi } from '@/lib/crypto-storage';
 import { sqlite } from '@/db';
 import {
@@ -26,6 +26,12 @@ describe('external doctor key custody', () => {
     if (originalDir === undefined) delete process.env.MEDSCRIPT_DOCTOR_KEY_DIR;
     else process.env.MEDSCRIPT_DOCTOR_KEY_DIR = originalDir;
     fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  afterAll(() => {
+    // Fail-closed H3 behaviour forbids silently regenerating keys for existing
+    // rows, so synthetic key records must not survive between test runs.
+    sqlite.prepare('DELETE FROM doctor_signing_keys WHERE doctor_user_id IN (99892, 99893, 99894)').run();
   });
 
   it('stores private keys outside SQLite with restrictive permissions', () => {

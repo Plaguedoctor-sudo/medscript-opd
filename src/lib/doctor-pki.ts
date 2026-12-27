@@ -13,7 +13,7 @@
 import crypto from 'crypto';
 import { sqlite } from '@/db';
 
-import { decryptPhi } from '@/lib/crypto-storage';
+import { decryptPhiStrict } from '@/lib/crypto-storage';
 import {
   readDoctorPrivateKey,
   writeDoctorPrivateKey,
@@ -119,9 +119,25 @@ export function getOrCreateDoctorSigningKeys(
     };
   }
 
-  if (existing && !externalPrivate && existing.encrypted_private_key) {
-    const legacyPrivate = decryptPhi(existing.encrypted_private_key);
+  if (existing && !externalPrivate) {
+    // Fail closed: an existing key record without a recoverable private key must
+    // never be silently replaced — that would invalidate every prior clinical seal.
+    let legacyPrivate: string | null = null;
+    if (existing.encrypted_private_key) {
+      try {
+        legacyPrivate = decryptPhiStrict(existing.encrypted_private_key);
+      } catch {
+        legacyPrivate = null;
+      }
+    }
     if (legacyPrivate && legacyPrivate.startsWith('-----BEGIN PRIVATE KEY-----')) {
+      const derivedPublic = crypto
+        .createPublicKey(legacyPrivate)
+        .export({ type: 'spki', format: 'pem' })
+        .toString();
+      if (fingerprintOfPublicKey(derivedPublic) !== existing.fingerprint_sha256) {
+        throw new Error('DOCTOR_KEY_STORE_MISMATCH');
+      }
       writeDoctorPrivateKey(doctorUserId, legacyPrivate);
       sqlite
         .prepare('UPDATE doctor_signing_keys SET encrypted_private_key = ? WHERE doctor_user_id = ?')
@@ -132,6 +148,13 @@ export function getOrCreateDoctorSigningKeys(
         fingerprintSha256: existing.fingerprint_sha256,
       };
     }
+    logAuditEvent({
+      action: 'SECURITY_SETTINGS_UPDATED',
+      actorRole: 'SYSTEM',
+      details: `Refused to regenerate missing doctor signing key for user=${doctorUserId}; clinical sealing halted`,
+      status: 'FAILURE',
+    });
+    throw new Error('DOCTOR_KEY_STORE_MISMATCH');
   }
 
   const newPair = generateDoctorKeyPair();
