@@ -654,6 +654,9 @@ export async function deleteHospitalExpense(
   id: number
 ): Promise<{ success: boolean; error?: string }> {
   const role = await requirePermission('billing:manage', '/daybook');
+  if (role !== 'admin_doctor' && role !== 'doctor' && role !== 'manager') {
+    return { success: false, error: 'Only a doctor or hospital manager may delete expense vouchers.' };
+  }
   const user = await getCurrentUser();
 
   try {

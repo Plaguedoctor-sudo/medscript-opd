@@ -318,7 +318,7 @@ export async function togglePrivacyMask(
   enabled: boolean
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    await requirePermission('cctv:view', '/cctv');
+    await requirePermission('cctv:manage', '/cctv');
     const role = await getCurrentUserRole();
     const now = Date.now();
 
@@ -354,7 +354,7 @@ export async function flagCctvIncident(
   input: FlagCctvIncidentInput
 ): Promise<{ success: boolean; incidentId?: number; error?: string }> {
   try {
-    await requirePermission('cctv:view', '/cctv');
+    await requirePermission('cctv:manage', '/cctv');
     const role = await getCurrentUserRole();
     const user = await getCurrentUser();
     const now = Date.now();
@@ -396,7 +396,7 @@ export async function acknowledgeCctvIncident(
   notes?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    await requirePermission('cctv:view', '/cctv');
+    await requirePermission('cctv:manage', '/cctv');
     const user = await getCurrentUser();
     const role = await getCurrentUserRole();
     const now = Date.now();
@@ -429,7 +429,7 @@ export async function sendPtzCommand(
   command: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'ZOOM_IN' | 'ZOOM_OUT' | 'RESET' | 'PRESET_1' | 'PRESET_2'
 ): Promise<{ success: boolean; message: string }> {
   try {
-    await requirePermission('cctv:view', '/cctv');
+    await requirePermission('cctv:manage', '/cctv');
     const role = await getCurrentUserRole();
     const user = await getCurrentUser();
 

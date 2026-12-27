@@ -106,6 +106,54 @@ export function maskPatientName(name?: string | null): string {
     .join(' ');
 }
 
+const AUDIT_NON_NAME_WORDS = new Set([
+  'id', 'name', 'record', 'details', 'history', 'data', 'registration', 'consent',
+  'created', 'updated', 'deleted', 'failed', 'success', 'status', 'schema', 'table',
+  'database', 'desk', 'login', 'password', 'pin', 'token', 'alert', 'event', 'seal',
+  'statutory', 'schedule', 'patient', 'staff', 'doctor', 'nurse', 'pharmacist',
+  'not', 'found', 'for', 'with', 'from', 'the', 'and', 'by', 'on', 'in', 'at',
+]);
+
+function maskNameCandidate(name: string): string {
+  const words = name.trim().split(/\s+/);
+  if (words.length > 3 || words.some((w) => AUDIT_NON_NAME_WORDS.has(w.toLowerCase()))) {
+    return name;
+  }
+  return maskPatientName(name);
+}
+
+/**
+ * Redacts patient identifiers from free-text audit details before they are
+ * persisted to the append-only audit ledger, WORM mirror or audit exports.
+ * Security telemetry (actions, counts, IPs, drug schedule references) is preserved.
+ */
+export function sanitizeAuditDetails(details?: string | null): string | null {
+  if (!details) return null;
+  let clean = details;
+
+  // Structured name fields and "for patient <Name>" / "patient <Name>" patterns
+  clean = clean.replace(/\b(patientName|patient_name|patient\s*name)\s*[:=]\s*["']?[^"',;)\]]+/gi,
+    (_m, key: string) => `${key}=[REDACTED]`);
+  clean = clean.replace(/\b(for\s+patient|of\s+patient|patient)\s+([A-Z][a-zA-Z.'-]+(?:\s+[A-Z][a-zA-Z.'-]+){0,2})/g,
+    (_m, prefix: string, name: string) => `${prefix} ${maskNameCandidate(name)}`);
+  // "for <Name> (Reg: ...)" / "to <Name> (...)" patterns
+  clean = clean.replace(/\b(for|to|with)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\s*(\(|\[)/g,
+    (_m, prefix: string, name: string, open: string) =>
+      `${prefix} ${maskNameCandidate(name)} ${open}`);
+  // Parenthesized names following a token number, e.g. "Called Token #12 (Rohan Verma)"
+  clean = clean.replace(/\(([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\)/g,
+    (_m, name: string) => `(${maskNameCandidate(name)})`);
+
+  // Numeric / address identifiers using existing masked helpers
+  clean = clean.replace(/\b\d{2}-\d{4}-\d{4}-\d{4}\b/g, (v) => maskAbhaId(v));
+  clean = clean.replace(/\b\d{14}\b/g, (v) => maskAbhaId(v));
+  clean = clean.replace(/\b\d{12}\b/g, (v) => maskAadhaar(v));
+  clean = clean.replace(/\b(?:\+91[\s-]?)?[6-9]\d{9}\b/g, (v) => maskPhoneNumber(v));
+  clean = clean.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, (v) => maskEmail(v));
+
+  return clean.slice(0, 1000);
+}
+
 /**
  * Sanitizes rich text strings to prevent stored Cross-Site Scripting (XSS)
  * while preserving safe clinical text and linebreaks.
