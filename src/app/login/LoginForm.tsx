@@ -3,6 +3,7 @@
 import { useState, useTransition, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { loginWithCredentials, loginWithPin, setupInitialAdminAccount } from './actions';
+import { isPinKeyAllowed, parseLockoutSeconds, setupPasswordHints } from './_lib/login-ui-helpers';
 import { SafeStaffUser, UserRole } from '@/types';
 import {
   KeyRound,
@@ -115,6 +116,55 @@ export function LoginForm({
 
   const [error, setError] = useState<string | null>(initialError || null);
   const [isPending, startTransition] = useTransition();
+  const [capsLockOn, setCapsLockOn] = useState(false);
+  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  // Cooldown after server-reported lockouts prevents accidental retry storms.
+  // The server remains the authority; this only pauses the local submit button.
+  useEffect(() => {
+    if (cooldownUntil <= 0) return;
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
+      setCooldownSeconds(remaining);
+      if (remaining === 0) {
+        setCooldownUntil(0);
+        window.clearInterval(timer);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownUntil]);
+
+  // Focus the primary field when switching login modes (keyboard-friendly).
+  useEffect(() => {
+    if (setupRequired) return;
+    const target = mode === 'PIN' ? 'pin-input' : 'login-id-input';
+    document.getElementById(target)?.focus();
+  }, [mode, setupRequired]);
+
+  const showAuthError = (message: string | null | undefined) => {
+    const text = message || 'Authentication failed. Please check your credentials.';
+    setError(text);
+    const lockout = parseLockoutSeconds(text);
+    if (lockout > 0) {
+      setCooldownUntil(Date.now() + lockout * 1000);
+      setCooldownSeconds(lockout);
+    }
+  };
+
+  const clearAuthError = () => {
+    setError(null);
+    setCooldownUntil(0);
+    setCooldownSeconds(0);
+  };
+
+  const handleCapsLockKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (typeof e.getModifierState === 'function') {
+      setCapsLockOn(e.getModifierState('CapsLock'));
+    }
+  };
+
+  const submitLocked = isPending || cooldownSeconds > 0;
 
   // Filter staff personas
   const filteredStaff = initialStaffUsers.filter((u) => {
@@ -129,7 +179,7 @@ export function LoginForm({
   });
 
   const handleSelectPersona = (staff: SafeStaffUser) => {
-    setError(null);
+    clearAuthError();
     setSelectedLoginId(staff.loginId);
     setLoginId(staff.loginId);
     setPassword('');
@@ -140,12 +190,13 @@ export function LoginForm({
 
   const handleCredentialSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLocked) return;
     if (!loginId.trim() || !password.trim()) {
       setError('Please enter both your Login ID and Password.');
       return;
     }
 
-    setError(null);
+    clearAuthError();
     startTransition(async () => {
       const res = await loginWithCredentials(
         loginId.trim(),
@@ -155,11 +206,11 @@ export function LoginForm({
       );
       if (res.requiresMfa) {
         setCredentialRequiresMfa(true);
-        if (res.error) setError(res.error);
+        showAuthError(res.error);
       } else if (!res.success) {
         setCredentialRequiresMfa(false);
         setCredentialMfaCode('');
-        setError(res.error || 'Authentication failed. Please check your credentials.');
+        showAuthError(res.error);
       } else {
         window.location.href = safeRedirectUrl(res.redirectUrl);
       }
@@ -168,20 +219,21 @@ export function LoginForm({
 
   const handlePinSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (submitLocked) return;
     const cleanPin = pin.trim();
     if (!cleanPin) {
       setError('Please enter your consultation desk PIN.');
       return;
     }
 
-    setError(null);
+    clearAuthError();
     startTransition(async () => {
       const res = await loginWithPin(cleanPin, redirectUrl, requiresMfa ? mfaCode.trim() : undefined);
       if (res.requiresMfa) {
         setRequiresMfa(true);
-        if (res.error) setError(res.error);
+        showAuthError(res.error);
       } else if (!res.success) {
-        setError(res.error || 'Authentication failed');
+        showAuthError(res.error);
         if (!requiresMfa) setPin('');
       } else {
         window.location.href = safeRedirectUrl(res.redirectUrl);
@@ -191,6 +243,7 @@ export function LoginForm({
 
   const handleSetupSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLocked) return;
     if (!setupLoginId.trim() || !setupPassword.trim()) {
       setError('Please provide both an Administrator Login ID and Password.');
       return;
@@ -200,7 +253,7 @@ export function LoginForm({
       return;
     }
 
-    setError(null);
+    clearAuthError();
     startTransition(async () => {
       const res = await setupInitialAdminAccount(
         setupLoginId,
@@ -209,7 +262,7 @@ export function LoginForm({
         setupDoctorName
       );
       if (!res.success) {
-        setError(res.error || 'Failed to initialize administrator account.');
+        showAuthError(res.error);
       } else {
         window.location.href = safeRedirectUrl(res.redirectUrl);
       }
@@ -296,8 +349,9 @@ export function LoginForm({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              aria-pressed={mode === 'CREDENTIALS'}
               onClick={() => {
-                setError(null);
+                clearAuthError();
                 setMode(mode === 'CREDENTIALS' ? 'PIN' : 'CREDENTIALS');
               }}
               className="px-3.5 py-1.5 bg-white/20 hover:bg-white/30 text-white border border-white/30 text-xs font-semibold rounded-lg cursor-pointer flex items-center gap-1.5 transition-colors"
@@ -318,11 +372,14 @@ export function LoginForm({
 
       <div className="p-6 sm:p-8">
         {!setupRequired && (
-          <div className="flex p-1 bg-gradient-to-r from-sky-50 to-teal-50 rounded-xl mb-6 max-w-md mx-auto border border-sky-200">
+          <div role="tablist" aria-label="Login method" className="flex p-1 bg-gradient-to-r from-sky-50 to-teal-50 rounded-xl mb-6 max-w-md mx-auto border border-sky-200">
             <button
               type="button"
               id="tab-pin"
-              onClick={() => { setError(null); setMode('PIN'); }}
+              role="tab"
+              aria-selected={mode === 'PIN'}
+              aria-controls="login-panel"
+              onClick={() => { clearAuthError(); setMode('PIN'); }}
               className={`flex-1 py-2 px-4 text-xs font-semibold rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 mode === 'PIN'
                   ? 'bg-gradient-to-r from-[#0b3c5d] to-[#0e7490] text-white shadow-md'
@@ -334,7 +391,10 @@ export function LoginForm({
             <button
               type="button"
               id="tab-credentials"
-              onClick={() => { setError(null); setMode('CREDENTIALS'); }}
+              role="tab"
+              aria-selected={mode === 'CREDENTIALS'}
+              aria-controls="login-panel"
+              onClick={() => { clearAuthError(); setMode('CREDENTIALS'); }}
               className={`flex-1 py-2 px-4 text-xs font-semibold rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 mode === 'CREDENTIALS'
                   ? 'bg-gradient-to-r from-[#0b3c5d] to-[#0e7490] text-white shadow-md'
@@ -346,12 +406,20 @@ export function LoginForm({
           </div>
         )}
         {error && (
-          <div className="mb-6 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2.5 animate-in fade-in-50">
+          <div role="alert" aria-live="assertive" className="mb-6 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2.5 animate-in fade-in-50">
             <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-            <div className="leading-relaxed font-medium">{error}</div>
+            <div className="leading-relaxed font-medium">
+              <div>{error}</div>
+              {cooldownSeconds > 0 && (
+                <div className="mt-1 text-[11px] text-red-600">
+                  Please wait {cooldownSeconds}s before trying again.
+                </div>
+              )}
+            </div>
           </div>
         )}
 
+        <div id="login-panel" aria-busy={isPending} className="contents">
         {setupRequired ? (
           <div className="max-w-xl mx-auto space-y-6">
             <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1.5">
@@ -372,7 +440,8 @@ export function LoginForm({
                   onChange={(e) => setSetupDoctorName(e.target.value)}
                   placeholder="e.g. Dr. Anjali Sharma"
                   className="h-10 text-xs font-medium bg-white"
-                  disabled={isPending}
+                  disabled={submitLocked}
+                  autoComplete="name"
                   required
                 />
               </div>
@@ -384,7 +453,10 @@ export function LoginForm({
                   onChange={(e) => setSetupLoginId(e.target.value)}
                   placeholder="e.g. dranjali, admin"
                   className="h-10 text-xs font-medium bg-white"
-                  disabled={isPending}
+                  disabled={submitLocked}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   required
                   autoFocus
                 />
@@ -396,8 +468,10 @@ export function LoginForm({
                   <Label className="text-xs font-semibold text-slate-700">Strong Admin Password</Label>
                   <button
                     type="button"
+                    aria-label={showSetupPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showSetupPassword}
                     onClick={() => setShowSetupPassword(!showSetupPassword)}
-                    className="text-[11px] text-indigo-600 hover:text-indigo-800 font-medium flex items-center gap-1"
+                    className="text-[11px] text-indigo-600 hover:text-indigo-800 font-medium flex items-center gap-1 cursor-pointer"
                   >
                     {showSetupPassword ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                     {showSetupPassword ? 'Hide' : 'Show'}
@@ -407,11 +481,26 @@ export function LoginForm({
                   type={showSetupPassword ? 'text' : 'password'}
                   value={setupPassword}
                   onChange={(e) => setSetupPassword(e.target.value)}
+                  onKeyDown={handleCapsLockKey}
+                  onKeyUp={handleCapsLockKey}
                   placeholder="Minimum 8 characters (letters + numbers)"
                   className="h-10 text-xs font-medium bg-white"
-                  disabled={isPending}
+                  disabled={submitLocked}
+                  autoComplete="new-password"
                   required
                 />
+                {capsLockOn && (
+                  <p className="text-[11px] font-semibold text-amber-700" role="status">
+                    Caps Lock is on — check before continuing.
+                  </p>
+                )}
+                <ul className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-[11px]" aria-label="Password requirements">
+                  {setupPasswordHints(setupPassword, setupConfirmPassword).map((hint) => (
+                    <li key={hint.label} className={hint.met ? 'text-emerald-700' : 'text-slate-500'}>
+                      {hint.met ? '✓' : '○'} {hint.label}
+                    </li>
+                  ))}
+                </ul>
               </div>
 
               <div className="space-y-1.5">
@@ -420,16 +509,19 @@ export function LoginForm({
                   type={showSetupPassword ? 'text' : 'password'}
                   value={setupConfirmPassword}
                   onChange={(e) => setSetupConfirmPassword(e.target.value)}
+                  onKeyDown={handleCapsLockKey}
+                  onKeyUp={handleCapsLockKey}
                   placeholder="Re-enter password"
                   className="h-10 text-xs font-medium bg-white"
-                  disabled={isPending}
+                  disabled={submitLocked}
+                  autoComplete="new-password"
                   required
                 />
               </div>
 
               <Button
                 type="submit"
-                disabled={isPending}
+                disabled={submitLocked}
                 className="w-full h-11 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl shadow-2xs transition-all flex items-center justify-center gap-2"
               >
                 {isPending ? (
@@ -476,7 +568,10 @@ export function LoginForm({
                     }}
                     placeholder="Enter your assigned staff Login ID"
                     className="h-10 text-xs font-medium bg-white cursor-text"
-                    disabled={isPending}
+                    disabled={submitLocked}
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     required
                   />
                 </div>
@@ -486,6 +581,8 @@ export function LoginForm({
                     <Label htmlFor="login-password-input" className="text-xs font-semibold text-slate-700">Password</Label>
                     <button
                       type="button"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
                       onClick={() => setShowPassword(!showPassword)}
                       className="text-[11px] text-indigo-600 hover:text-indigo-800 flex items-center gap-1 font-medium cursor-pointer"
                     >
@@ -499,11 +596,19 @@ export function LoginForm({
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    onKeyDown={handleCapsLockKey}
+                    onKeyUp={handleCapsLockKey}
                     placeholder="Enter account password"
                     className="h-10 text-xs font-medium bg-white cursor-text"
-                    disabled={isPending}
+                    disabled={submitLocked}
+                    autoComplete="current-password"
                     required
                   />
+                  {capsLockOn && (
+                    <p className="text-[11px] font-semibold text-amber-700" role="status">
+                      Caps Lock is on — passwords are case-sensitive.
+                    </p>
+                  )}
                 </div>
 
                 {credentialRequiresMfa && (
@@ -520,23 +625,30 @@ export function LoginForm({
                       placeholder="123456"
                       maxLength={16}
                       className="w-full h-10 text-center text-base font-mono tracking-widest bg-white cursor-text"
-                      disabled={isPending}
+                      disabled={submitLocked}
+                      autoComplete="one-time-code"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       autoFocus
                     />
                     <p className="text-[10px] text-indigo-700 leading-tight">
-                      2FA is active on this account. Your password alone is not sufficient.
+                      2FA is active on this account. Enter your 6-digit authenticator code or a backup code.
                     </p>
                   </div>
                 )}
 
                 <Button
                   type="submit"
-                  disabled={isPending}
+                  disabled={submitLocked}
                   className="w-full h-11 bg-gradient-to-r from-[#0b3c5d] via-[#0e7490] to-[#10b981] hover:brightness-110 text-white font-semibold text-xs rounded-xl shadow-md gap-2 mt-2 cursor-pointer transition-all"
                 >
                   {isPending ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" /> Authenticating...
+                    </>
+                  ) : cooldownSeconds > 0 ? (
+                    <>
+                      <Clock className="w-4 h-4" /> Wait {cooldownSeconds}s before retry
                     </>
                   ) : (
                     <>
@@ -625,10 +737,13 @@ export function LoginForm({
                   {filteredStaff.map((staff) => {
                     const isSelected = selectedLoginId === staff.loginId;
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={staff.id}
+                        aria-pressed={isSelected}
+                        aria-label={`Select ${staff.name} (${getRoleTitle(staff.role)})`}
                         onClick={() => handleSelectPersona(staff)}
-                        className={`cursor-pointer p-3.5 rounded-2xl border transition-all text-left flex flex-col justify-between ${
+                        className={`w-full cursor-pointer p-3.5 rounded-2xl border transition-all text-left flex flex-col justify-between ${
                           isSelected
                             ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-400/30 shadow-sm'
                             : 'border-teal-100 bg-white hover:border-teal-400 hover:bg-teal-50/40 shadow-sm'
@@ -664,7 +779,7 @@ export function LoginForm({
                             {isSelected ? '✓ Selected' : 'Click to select'}
                           </span>
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -694,7 +809,7 @@ export function LoginForm({
             </div>
             <Button
               type="button"
-              onClick={() => { setError(null); setMode('CREDENTIALS'); }}
+              onClick={() => { clearAuthError(); setMode('CREDENTIALS'); }}
               className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-all gap-1.5"
             >
               <User className="w-4 h-4" /> Sign In with Staff ID &amp; Password
@@ -717,7 +832,7 @@ export function LoginForm({
             </div>
             <Button
               type="button"
-              onClick={() => { setError(null); setMode('CREDENTIALS'); }}
+              onClick={() => { clearAuthError(); setMode('CREDENTIALS'); }}
               className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-all gap-1.5"
             >
               <User className="w-4 h-4" /> Sign In with Staff ID &amp; Password
@@ -750,17 +865,21 @@ export function LoginForm({
                   name="pin"
                   type="password"
                   value={pin}
-                  onChange={(e) => setPin(e.target.value)}
-                  placeholder={pin ? '' : 'Enter 4-Digit PIN'}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 16))}
+                  onKeyDown={(e) => { if (!isPinKeyAllowed(e)) e.preventDefault(); }}
+                  placeholder={pin ? '' : 'Enter your desk PIN'}
+                  aria-label="Consultation desk PIN"
                   maxLength={16}
                   className="w-full h-14 text-center text-2xl font-mono tracking-[0.4em] bg-slate-50 border-2 border-slate-300 focus:border-indigo-500 focus:bg-white focus:outline-none rounded-xl text-slate-900 placeholder:text-slate-400 placeholder:tracking-normal placeholder:text-sm placeholder:font-sans transition-all cursor-text shadow-inner"
-                  disabled={isPending}
+                  disabled={submitLocked}
+                  autoComplete="off"
                   autoFocus
                   inputMode="numeric"
                 />
                 {pin.length > 0 && (
                   <button
                     type="button"
+                    aria-label="Clear PIN"
                     onClick={() => setPin('')}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 text-xs font-bold px-2 py-1 rounded bg-slate-200 hover:bg-slate-300 cursor-pointer transition-colors"
                   >
@@ -775,7 +894,8 @@ export function LoginForm({
                   <button
                     key={key}
                     type="button"
-                    disabled={isPending}
+                    aria-label={key === 'C' ? 'Clear PIN' : key === '⌫' ? 'Delete last digit' : `Digit ${key}`}
+                    disabled={submitLocked}
                     onClick={() => {
                       if (key === '⌫') setPin(p => p.slice(0, -1));
                       else if (key === 'C') setPin('');
@@ -802,10 +922,14 @@ export function LoginForm({
                     type="text"
                     value={mfaCode}
                     onChange={(e) => setMfaCode(e.target.value)}
-                    placeholder="123456"
+                    placeholder="123456 or backup code"
+                    aria-label="6-digit authenticator code or backup code"
                     maxLength={16}
                     className="w-full h-10 text-center text-base font-mono tracking-widest bg-white border border-slate-300 rounded-xl focus:border-indigo-500 focus:outline-none cursor-text"
-                    disabled={isPending}
+                    disabled={submitLocked}
+                    autoComplete="one-time-code"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     autoFocus
                   />
                 </div>
@@ -815,12 +939,16 @@ export function LoginForm({
               <div className="max-w-[280px] mx-auto pt-1">
                 <Button
                   type="submit"
-                  disabled={isPending}
+                  disabled={submitLocked}
                   className="w-full h-12 bg-gradient-to-r from-blue-600 via-teal-600 to-emerald-600 hover:brightness-110 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-md gap-2 cursor-pointer transition-all"
                 >
                   {isPending ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" /> Verifying PIN...
+                    </>
+                  ) : cooldownSeconds > 0 ? (
+                    <>
+                      <Clock className="w-4 h-4" /> Wait {cooldownSeconds}s before retry
                     </>
                   ) : (
                     <>
@@ -837,6 +965,7 @@ export function LoginForm({
             </form>
           </div>
         )}
+        </div>
       </div>
     </div>
   );
