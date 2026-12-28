@@ -118,8 +118,8 @@ export async function GET(
     status: 'SUCCESS',
   });
 
-  const safeName = patient.name.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Patient';
-  const fileName = `Prescription_${safeName}_${prescription.id}.pdf`;
+  // Never embed patient names in HTTP headers (proxy/browser logs retain them).
+  const fileName = `Prescription_${prescription.id}.pdf`;
 
   return new NextResponse(new Uint8Array(pdfBuffer), {
     status: 200,

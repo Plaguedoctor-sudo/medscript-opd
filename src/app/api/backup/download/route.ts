@@ -114,6 +114,7 @@ async function processBackupDownload({
 
     // Perform atomic snapshot using SQLite's backup API to ensure 0 corruption with WAL
     await sqlite.backup(tempBackupPath);
+    fs.chmodSync(tempBackupPath, 0o600);
 
     const fileBuffer = fs.readFileSync(tempBackupPath);
 
@@ -121,8 +122,8 @@ async function processBackupDownload({
     try {
       fs.writeFileSync(tempBackupPath, crypto.randomBytes(fileBuffer.length));
       fs.unlinkSync(tempBackupPath);
-    } catch {
-      // Ignore cleanup error
+    } catch (err) {
+      console.warn('[BACKUP] Temporary plaintext snapshot shred failed:', (err as Error).message);
     }
 
     const today = new Date().toISOString().split('T')[0];
