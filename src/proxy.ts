@@ -28,6 +28,32 @@ function safeDecodeUri(value: string): string {
   }
 }
 
+const MAX_INSPECTED_BODY_BYTES = 32 * 1024 * 1024;
+
+/** Reads a cloned request body with a hard byte cap (covers chunked bodies without Content-Length). */
+async function readBoundedBody(request: NextRequest, maxBytes: number): Promise<string | null> {
+  const body = request.clone().body;
+  if (!body) return '';
+  const reader = body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 function resolveVerifiedGatewayIp(request: NextRequest): string | null {
   const inboundVerifiedIp = request.headers.get('x-medscript-verified-ip');
   const inboundGatewaySig = request.headers.get('x-medscript-gateway-sig');
@@ -161,8 +187,9 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  // 3a. Per-route size and request-rate budgets for high-risk export/FHIR endpoints
+  // 3a. Per-route size and request-rate budgets for high-risk export/FHIR/ingest endpoints
   const budget = budgetForPath(decodedPath);
+  let inspectedBody: string | null = null;
   if (budget) {
     const clientIp = verifiedIp || 'unverified';
     const contentLength = Number(request.headers.get('content-length') || '0');
@@ -172,12 +199,22 @@ export async function proxy(request: NextRequest) {
     if (isRateExceeded(`${clientIp}:${decodedPath}`, Date.now(), budget, routeHits)) {
       return new NextResponse(JSON.stringify({ error: 'RATE_LIMIT_EXCEEDED' }), { status: 429 });
     }
+    // Chunked requests omit Content-Length: enforce the same cap on actual bytes.
+    if (!Number.isFinite(contentLength) || contentLength <= 0) {
+      inspectedBody = await readBoundedBody(request, budget.maxBodyBytes);
+      if (inspectedBody === null) {
+        return new NextResponse(JSON.stringify({ error: 'PAYLOAD_TOO_LARGE' }), { status: 413 });
+      }
+    }
   }
 
   // 3b. Request-body inspection for API mutations (SQLi / XSS / prototype pollution)
   if (['POST', 'PUT', 'PATCH'].includes(request.method)) {
     try {
-      const body = await request.clone().text();
+      const body = inspectedBody ?? await readBoundedBody(request, MAX_INSPECTED_BODY_BYTES);
+      if (body === null) {
+        return new NextResponse(JSON.stringify({ error: 'PAYLOAD_TOO_LARGE' }), { status: 413 });
+      }
       if (
         /<\s*script[\s>]/i.test(body) ||
         /\bunion\s+(all\s+)?select\b/i.test(body) ||

@@ -224,7 +224,7 @@ describe('SEC-07: 80-Bit scrypt 2FA Emergency Backup Recovery Codes', () => {
     expect(replayResult.valid).toBe(false);
   });
 
-  it('supports transparent backward compatibility with legacy SHA-256 backup codes', async () => {
+  it('rejects unsalted legacy SHA-256 backup codes (fail closed, scrypt required)', async () => {
     const { verifyAndConsumeBackupCode } = await import('@/lib/totp');
     const crypto = await import('crypto');
 
@@ -235,8 +235,8 @@ describe('SEC-07: 80-Bit scrypt 2FA Emergency Backup Recovery Codes', () => {
     const storedJson = JSON.stringify([legacyHash]);
 
     const result = verifyAndConsumeBackupCode('8a3f-9k2d', storedJson);
-    expect(result.valid).toBe(true);
-    expect(JSON.parse(result.remainingHashedCodesJson)).toHaveLength(0);
+    expect(result.valid).toBe(false);
+    expect(JSON.parse(result.remainingHashedCodesJson)).toHaveLength(1);
   });
 });
 

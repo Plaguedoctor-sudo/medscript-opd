@@ -34,9 +34,26 @@ describe('WAF request body inspection', () => {
     }
   });
 
-  it('keeps the inspection in the proxy module', () => {
+  it('enforces body budgets on chunked requests without Content-Length', async () => {
+    const oversized = new Uint8Array(1024 * 1024 + 10);
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(oversized);
+        controller.close();
+      },
+    });
+    const request = new NextRequest('http://localhost:3000/api/fhir/R4/Patient', {
+      method: 'POST',
+      body: stream,
+      duplex: 'half',
+    });
+    const response = await proxy(request);
+    expect(response.status).toBe(413);
+  });
+
+  it('keeps bounded inspection in the proxy module', () => {
     const source = fs.readFileSync(path.join(process.cwd(), 'src/proxy.ts'), 'utf8');
-    expect(source).toContain('request.clone().text()');
+    expect(source).toContain('readBoundedBody(request, MAX_INSPECTED_BODY_BYTES)');
     expect(source).toContain('Malicious request body intercepted');
   });
 });

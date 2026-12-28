@@ -9,7 +9,7 @@ export async function sanitizeClientSession(options: { clearDrafts?: boolean } =
     // 1. Clear session storage completely
     window.sessionStorage.clear();
 
-    // 2. On full logout, clear sensitive prescription drafts and patient keys from localStorage
+    // 2. On desk lock or full logout, clear sensitive prescription drafts and patient keys from localStorage
     if (options.clearDrafts) {
       const keysToRemove: string[] = [];
       for (let i = 0; i < window.localStorage.length; i++) {

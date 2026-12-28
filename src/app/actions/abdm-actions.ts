@@ -1,7 +1,7 @@
 'use server';
 
 import { requirePermission } from '@/lib/auth';
-import { db } from '@/db';
+import { db, sqlite } from '@/db';
 import { patients, prescriptions, clinicSettings } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import {
@@ -60,12 +60,25 @@ export async function linkPatientCareContextAction(
     return { success: false, error: 'Patient not found.' };
   }
 
+  // Verify the referenced clinical encounter actually exists for this patient
+  // before emitting a care-context linkage or audit record.
+  const numericRef = Number(referenceId);
+  if (!Number.isSafeInteger(numericRef) || numericRef <= 0) {
+    return { success: false, error: 'Invalid clinical reference ID.' };
+  }
+  const refRow = encounterType === 'OPD'
+    ? sqlite.prepare('SELECT id FROM prescriptions WHERE id = ? AND patient_id = ?').get(numericRef, patientId)
+    : sqlite.prepare('SELECT id FROM ipd_admissions WHERE id = ? AND patient_id = ?').get(numericRef, patientId);
+  if (!refRow) {
+    return { success: false, error: 'Referenced clinical record not found for this patient.' };
+  }
+
   const linkage = generateAbdmCareContext(patientId, encounterType, referenceId);
 
   await logAuditEvent({
-    action: encounterType === 'OPD' ? 'PRESCRIPTION_CREATED' : 'IPD_ADMISSION_CREATED',
+    action: 'ABDM_CARE_CONTEXT_LINKED',
     actorRole: role.toUpperCase(),
-    details: `ABDM Care Context ${linkage.careContext.referenceNumber} generated for ${patient.name}`,
+    details: `ABDM Care Context ${linkage.careContext.referenceNumber} generated for patient #${patientId} (${encounterType} #${numericRef})`,
     status: 'SUCCESS',
   });
 
