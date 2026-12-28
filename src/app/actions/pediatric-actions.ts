@@ -32,7 +32,8 @@ export async function saveGrowthRecordAction(data: {
   }
   assertClinicalMutationsAllowed(role);
   const currentUser = await getCurrentUser();
-  const recordedByDoctor = (isDoctor(role) ? currentUser?.name : null) || data.doctorName;
+  // Attribution comes only from the authenticated session; client-supplied doctorName is ignored.
+  const recordedByDoctor = isDoctor(role) ? (currentUser?.name || null) : null;
 
   try {
     const metrics = calculatePediatricGrowthMetrics(
@@ -279,6 +280,8 @@ export async function administerVaccineAction(data: {
     };
   }
   assertClinicalMutationsAllowed(role);
+  const currentUser = await getCurrentUser();
+  const administeredBy = currentUser?.name || (isDoctor(role) ? 'Doctor' : 'Nurse');
 
   try {
     const adminDate = data.administeredDate ? data.administeredDate.getTime() : Date.now();
@@ -293,7 +296,7 @@ export async function administerVaccineAction(data: {
         adminDate,
         data.batchNumber.trim(),
         data.manufacturer?.trim() || null,
-        data.administeredBy.trim(),
+        administeredBy,
         data.immunizationId,
         data.patientId
       );

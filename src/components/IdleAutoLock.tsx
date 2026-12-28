@@ -40,7 +40,7 @@ export function IdleAutoLock({
     if (isLockingRef.current) return;
     isLockingRef.current = true;
     try {
-      await sanitizeClientSession({ clearDrafts: false });
+      await sanitizeClientSession({ clearDrafts: true });
       await lockDeskAction();
     } catch {
       router.push(`/login?redirect=${encodeURIComponent(pathname || '/')}`);

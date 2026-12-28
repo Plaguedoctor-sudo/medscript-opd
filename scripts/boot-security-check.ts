@@ -42,6 +42,23 @@ if (process.env.NODE_ENV === 'production' && process.env.MEDSCRIPT_ALLOW_LOCALHO
   process.exit(1);
 }
 
+// File-backed software keys (security/local-kms.env) are a development convenience.
+// Production appliances must use host-bound keys or an external KMS device; an explicit
+// opt-in is required to acknowledge the degraded posture.
+if (
+  process.env.NODE_ENV === 'production' &&
+  process.env.MEDSCRIPT_HOST_BOUND_KEYS !== 'true' &&
+  process.env.MEDSCRIPT_ALLOW_FILE_KMS !== 'true' &&
+  (process.env.MEDSCRIPT_KMS_KEY || process.env.MEDSCRIPT_PHI_KEY)
+) {
+  console.error(
+    'BOOT CHECK FAILED: file-backed software KMS keys are prohibited in production. ' +
+    'Provision host-bound keys (MEDSCRIPT_HOST_BOUND_KEYS=true) or an external KMS device, ' +
+    'or explicitly acknowledge the degraded posture with MEDSCRIPT_ALLOW_FILE_KMS=true.'
+  );
+  process.exit(1);
+}
+
 const forbiddenSecrets = new Set([
   'secret', 'password', 'changeme', 'default', 'admin', 'test', 'letmein', 'medscript',
 ]);

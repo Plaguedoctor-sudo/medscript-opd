@@ -194,15 +194,10 @@ export function verifyBackupCodeAgainstHash(inputCode: string, storedHash: strin
     return false;
   }
 
-  // Legacy SHA-256 backward-compatibility fallback
-  try {
-    const legacyHash = crypto.createHash('sha256').update(`medscript:backup:${clean}`).digest('hex');
-    const legacyBuf = Buffer.from(legacyHash, 'utf8');
-    const storedBuf = Buffer.from(storedHash, 'utf8');
-    return storedBuf.length === legacyBuf.length && crypto.timingSafeEqual(storedBuf, legacyBuf);
-  } catch {
-    return false;
-  }
+  // Fail closed on unsalted legacy SHA-256 hashes: they are cheap to brute-force
+  // and cannot be transparently upgraded without the plaintext code. Accounts
+  // with legacy hashes must re-enroll MFA through an administrator.
+  return false;
 }
 
 /**

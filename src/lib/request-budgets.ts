@@ -12,6 +12,16 @@ export const EXPORT_ROUTE_BUDGET: RequestBudget = {
   maxRequestsPerMinute: 10,
 };
 
+export const DEVICE_INGEST_ROUTE_BUDGET: RequestBudget = {
+  maxBodyBytes: 16 * 1024 * 1024,
+  maxRequestsPerMinute: 60,
+};
+
+export const LAN_SYNC_ROUTE_BUDGET: RequestBudget = {
+  maxBodyBytes: 64 * 1024 * 1024,
+  maxRequestsPerMinute: 20,
+};
+
 const sensitivePrefixes = [
   '/api/fhir',
   '/api/backup',
@@ -19,8 +29,16 @@ const sensitivePrefixes = [
   '/api/reports/export',
   '/api/patients/export',
 ];
+const deviceIngestPrefixes = [
+  '/api/devices/telemetry',
+  '/api/lan-mirror/heartbeat',
+  '/api/mesh/delta-sync',
+  '/api/device-import',
+];
 
 export function budgetForPath(pathname: string): RequestBudget | null {
+  if (pathname.startsWith('/api/lan-mirror/sync')) return LAN_SYNC_ROUTE_BUDGET;
+  if (deviceIngestPrefixes.some((prefix) => pathname.startsWith(prefix))) return DEVICE_INGEST_ROUTE_BUDGET;
   return sensitivePrefixes.some((prefix) => pathname.startsWith(prefix))
     ? EXPORT_ROUTE_BUDGET
     : null;

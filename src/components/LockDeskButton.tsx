@@ -10,7 +10,7 @@ export function LockDeskButton() {
 
   const handleLock = () => {
     startTransition(async () => {
-      await sanitizeClientSession({ clearDrafts: false });
+      await sanitizeClientSession({ clearDrafts: true });
       await lockDeskAction();
     });
   };

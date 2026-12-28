@@ -3,27 +3,62 @@ import path from 'path';
 import { NextResponse } from 'next/server';
 import {
   getLanMirrorConfig,
-  verifyClusterToken,
+  checkMtlsAuthentication,
   createReplicationPackage,
   applyReplicationSnapshot,
   loadReplayWindow,
   saveReplayWindow,
-  HA_TOKEN_HEADER,
   HA_SIGNATURE_HEADER,
 } from '@/lib/lan-mirroring';
-export async function GET(request: Request) {
-  const config = getLanMirrorConfig();
-  const incomingToken = request.headers.get(HA_TOKEN_HEADER);
+import { getClientIp, checkFhirQueryRateLimit } from '@/lib/rate-limiter';
+import { logAuditEvent } from '@/lib/audit';
 
-  if (!verifyClusterToken(incomingToken, config.clusterSecret)) {
-    return NextResponse.json(
-      { error: 'INVALID_CLUSTER_TOKEN', message: 'Unauthorized cluster communication attempt' },
-      { status: 401 }
-    );
+async function authorizeSync(request: Request, requireMtls: boolean) {
+  const config = getLanMirrorConfig();
+  if (config.role === 'STANDALONE' || !config.peerUrl) {
+    return { response: NextResponse.json(
+      { error: 'LAN_MIRROR_DISABLED', message: 'LAN mirroring is not enabled on this node' },
+      { status: 403 }
+    ) };
   }
+  const clientIp = await getClientIp();
+  const rate = checkFhirQueryRateLimit(`lan-sync:${clientIp}`);
+  if (!rate.allowed) {
+    return { response: NextResponse.json(
+      { error: 'RATE_LIMIT_EXCEEDED', message: 'Too many replication requests' },
+      { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds || 60) } }
+    ) };
+  }
+  const auth = checkMtlsAuthentication(request, config.clusterSecret);
+  if (!auth.authenticated) {
+    return { response: NextResponse.json(
+      { error: 'UNAUTHORIZED', message: 'Cluster authentication required' },
+      { status: 401 }
+    ) };
+  }
+  if (requireMtls && !auth.useMtls) {
+    return { response: NextResponse.json(
+      { error: 'MTLS_REQUIRED', message: 'Full database snapshot export requires verified mTLS' },
+      { status: 403 }
+    ) };
+  }
+  return { config, clientIp };
+}
+
+export async function GET(request: Request) {
+  const auth = await authorizeSync(request, true);
+  if (auth.response) return auth.response;
+  const { config, clientIp } = auth;
 
   try {
     const pkg = await createReplicationPackage(config.clusterSecret);
+    await logAuditEvent({
+      action: 'FHIR_QUERY',
+      actorRole: 'SYSTEM',
+      details: `LAN mirror snapshot exported to mTLS peer ${clientIp} (seq=${pkg.seq})`,
+      status: 'SUCCESS',
+      ipAddress: clientIp,
+    });
 
     return new NextResponse(new Uint8Array(pkg.buffer), {
       status: 200,
@@ -43,15 +78,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const config = getLanMirrorConfig();
-  const incomingToken = request.headers.get(HA_TOKEN_HEADER);
-
-  if (!verifyClusterToken(incomingToken, config.clusterSecret)) {
-    return NextResponse.json(
-      { error: 'INVALID_CLUSTER_TOKEN', message: 'Unauthorized cluster communication attempt' },
-      { status: 401 }
-    );
-  }
+  const auth = await authorizeSync(request, false);
+  if (auth.response) return auth.response;
+  const { config, clientIp } = auth;
 
   const signature = request.headers.get(HA_SIGNATURE_HEADER);
   if (!signature) {
@@ -104,8 +133,6 @@ export async function POST(request: Request) {
     }
     saveReplayWindow(replayWindowPath, state);
 
-    const verifiedIp = request.headers.get('x-medscript-verified-ip');
-    const clientIp = verifiedIp?.trim() || 'LAN_PEER';
     const result = await applyReplicationSnapshot(buffer, signature, config.clusterSecret, clientIp);
 
     return NextResponse.json({
