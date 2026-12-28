@@ -36,7 +36,26 @@ export async function forwardSiemAlert(
   webhook?: string,
   fetchImpl: typeof fetch = fetch
 ): Promise<boolean> {
-  if (!webhook || !/^https?:\/\//i.test(webhook)) return false;
+  if (!webhook) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(webhook);
+  } catch {
+    return false;
+  }
+  // Security alerts may contain sensitive clinical context: never send over
+  // plaintext HTTP unless explicitly acknowledged for a loopback collector.
+  if (parsed.protocol === 'https:') {
+    // allowed
+  } else if (
+    parsed.protocol === 'http:' &&
+    process.env.MEDSCRIPT_ALLOW_INSECURE_SIEM === 'true' &&
+    (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '::1')
+  ) {
+    // explicitly acknowledged loopback-only collector
+  } else {
+    return false;
+  }
   const response = await fetchImpl(webhook, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

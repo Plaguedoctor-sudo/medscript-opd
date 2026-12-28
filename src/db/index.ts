@@ -135,7 +135,8 @@ try {
   for (const entry of backupEntries) {
     const entryPath = path.join(backupsDir, entry);
     try {
-      const stat = fs.statSync(entryPath);
+      const stat = fs.lstatSync(entryPath);
+      if (stat.isSymbolicLink()) continue; // never follow planted symlinks
       if (stat.isFile()) {
         fs.chmodSync(entryPath, 0o600);
       } else if (stat.isDirectory()) {
