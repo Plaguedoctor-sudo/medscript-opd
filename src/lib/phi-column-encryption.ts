@@ -4,6 +4,7 @@
  */
 import type Database from 'better-sqlite3';
 import { decryptPhi, encryptPhiV4 } from './crypto-storage';
+import { assertSafeColumnTargets } from './sql-identifiers';
 
 export interface PhiColumnTarget {
   table: string;
@@ -30,6 +31,7 @@ export function countPlaintextPhi(
   database: Database.Database,
   targets: PhiColumnTarget[] = PHI_COLUMN_TARGETS
 ): number {
+  assertSafeColumnTargets(targets);
   let total = 0;
   for (const { table, columns } of targets) {
     for (const column of columns) {
@@ -50,6 +52,7 @@ export function encryptPlaintextPhi(
   version: string,
   targets: PhiColumnTarget[] = PHI_COLUMN_TARGETS
 ): PhiEncryptionResult[] {
+  assertSafeColumnTargets(targets);
   const apply = database.transaction(() =>
     targets.flatMap(({ table, columns }) =>
       columns.map((column) => {

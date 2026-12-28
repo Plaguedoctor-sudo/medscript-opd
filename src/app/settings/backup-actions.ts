@@ -3,6 +3,7 @@
 import { isAuthenticated, getCurrentUserRole, isDoctor, requireStepUpAuth } from '@/lib/auth';
 import { sqlite } from '@/db';
 import { logAuditEvent, computeAuditTrailIntegrityHash } from '@/lib/audit';
+import { sanitizeAuditDetails, sanitizeErrorDetail } from '@/lib/phi-sanitizer';
 import { restoreBackupToDatabase } from '@/lib/backup-restore';
 import { encryptBufferAesGcm } from '@/lib/crypto-storage';
 import { shredFile } from '@/lib/backup-inventory';
@@ -77,8 +78,7 @@ export async function createManualBackupSnapshot(mfaCode?: string): Promise<{ su
       message: `Encrypted snapshot created: ${targetName}`,
     };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Unknown backup error';
-    return { success: false, message: `Backup failed: ${msg}` };
+    return { success: false, message: `Backup failed: ${sanitizeErrorDetail(err, 'Unknown backup error')}` };
   }
 }
 
@@ -176,7 +176,7 @@ export async function exportAuditLogsCsvAction(mfaCode?: string): Promise<{ succ
       escapeCsv(l.action),
       escapeCsv(l.actor_role || 'DOCTOR'),
       escapeCsv(l.status || 'SUCCESS'),
-      escapeCsv(l.details),
+      escapeCsv(sanitizeAuditDetails(l.details)),
       escapeCsv(l.ip_address || '127.0.0.1'),
     ].join(',')).join('\n');
 
@@ -189,8 +189,7 @@ export async function exportAuditLogsCsvAction(mfaCode?: string): Promise<{ succ
 
     return { success: true, csv: preamble + header + rows };
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : 'Export error';
-    return { success: false, error: errorMsg };
+    return { success: false, error: sanitizeErrorDetail(err, 'Export error') };
   }
 }
 
@@ -282,8 +281,7 @@ export async function restoreLocalDatabaseSnapshotAction(
     revalidatePath('/');
     return { success: true, message: `Database successfully restored from ${cleanName}! Pre-restore safety copy preserved.` };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Restore failed';
-    return { success: false, message: `Database restore failed: ${msg}` };
+    return { success: false, message: `Database restore failed: ${sanitizeErrorDetail(err, 'Restore failed')}` };
   }
 }
 

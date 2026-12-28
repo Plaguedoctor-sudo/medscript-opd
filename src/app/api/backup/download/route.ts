@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { getCurrentUserRole, SESSION_COOKIE_NAME, parseSessionToken }  from '@/lib/auth';
 import { getBackupArchiveKey } from '@/lib/key-domains';
 import { sqlite } from '@/db';
+import { sanitizeErrorDetail } from '@/lib/phi-sanitizer';
 import { logAuditEvent } from '@/lib/audit';
 import { generateDecoyDatabaseBuffer } from '@/lib/decoy-engine';
 import { encryptBufferAesGcm } from '@/lib/crypto-storage';
@@ -157,7 +158,7 @@ async function processBackupDownload({
       },
     });
   } catch (err) {
-    console.error('Backup download error:', err);
+    console.error('Backup download error:', sanitizeErrorDetail(err));
     return new NextResponse('Failed to generate backup file.', { status: 500 });
   }
 }
