@@ -36,6 +36,12 @@ npx tsx scripts/audit-worm-verify.ts
 is supplied. The script is dry-run by default and exits with code 2 when PHI-bearing
 entries are detected in dry-run mode (useful for gating checks).
 
+If the legacy signing key is permanently unavailable, the script also refuses by default.
+Only with explicit owner authorization, add `--acknowledge-unverifiable-chain`: the
+receipt then records `legacyChainVerification: { valid: false, brokenAt, acknowledged: true }`,
+the unverifiable plaintext is encrypted and shredded as-is, and a **new, verifiable**
+chain is started. Never use this flag merely to hide tampering — investigate first.
+
 ## Custody of the encrypted archive
 - Store `audit-<ts>.log.enc` and `receipt-<ts>.json` **offline under dual custody**
   (paper/2-of-3 Shamir for the backup-archive key), per your lawyer-approved retention

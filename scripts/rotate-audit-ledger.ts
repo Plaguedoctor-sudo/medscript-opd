@@ -19,6 +19,7 @@ import { sanitizeAuditDetails } from '../src/lib/phi-sanitizer';
 
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
+const acknowledgeUnverifiable = args.includes('--acknowledge-unverifiable-chain');
 const reasonIdx = args.indexOf('--reason');
 const reason = reasonIdx >= 0 ? (args[reasonIdx + 1] || '').trim() : '';
 
@@ -31,8 +32,12 @@ if (!verification.valid && verification.entries > 0) {
     verification = legacy;
   }
 }
-if (!verification.valid && verification.entries > 0) {
-  console.error(`REFUSING ROTATION: existing WORM chain invalid at entry ${verification.brokenAt}.`);
+if (!verification.valid && verification.entries > 0 && !acknowledgeUnverifiable) {
+  console.error(
+    `REFUSING ROTATION: existing WORM chain invalid at entry ${verification.brokenAt}. ` +
+    'If the legacy signing key is permanently unavailable, re-run with --acknowledge-unverifiable-chain ' +
+    'to archive-as-is under a signed receipt and start a fresh verifiable chain.'
+  );
   process.exit(1);
 }
 
@@ -72,6 +77,9 @@ const receiptCore = {
   reason,
   entryCount: entries.length,
   phiBearingEntries: phiCount,
+  legacyChainVerification: verification.valid
+    ? { valid: true }
+    : { valid: false, brokenAt: verification.brokenAt, acknowledged: acknowledgeUnverifiable },
   plaintextSha256: plaintextSha,
   archiveFile: archiveName,
   ciphertextSha256: ciphertextSha,
