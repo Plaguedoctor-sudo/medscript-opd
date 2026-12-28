@@ -93,6 +93,9 @@ android/local.properties
 
 
 
+# WORM ledger rotation archives (encrypted PHI — dual-custody offline, never commit)
+/security/audit-worm/archive/
+
 # python caches
 __pycache__/
 *.pyc

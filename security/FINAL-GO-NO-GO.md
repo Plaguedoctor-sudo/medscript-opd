@@ -20,6 +20,9 @@ Steps 1–96 and 99 are implemented with automated verification. Step 100 requir
 
 Steps 33, 47, 56, 64, 76 are implemented at the code/configuration layer (external doctor key store, signed audit anchor, durable SIEM queue, optional mTLS, staged off-site backups) but their hardware/service/CA/object-lock dependencies remain external and unverified here.
 
+### Post-audit remediation (2026-12-27/28)
+Static security review findings were remediated in PRs #82, #86–#89: PHI masking in audit details, fail-closed doctor signing keys, least-privilege CCTV/security/expense permissions, mTLS-gated LAN mirror snapshot export, bounded chunked request bodies, rejection of unsalted legacy MFA backup hashes, session-derived clinical attribution, HTTPS-only SIEM, identifier allowlists, and error sanitization. The legacy WORM ledger (38,083 entries, 1,202 PHI-bearing; original signing key unavailable, `brokenAt=1`) was rotated under owner authorization into an encrypted archive + HMAC-signed receipt (`docs/AUDIT-LEDGER-ROTATION.md`), and a fresh verifiable masked chain began at seq=1. The encrypted archive requires offline dual custody. These code fixes do **not** satisfy the external gates below.
+
 ## Go/No-Go decision (to be completed by the owner)
 
 - [ ] Full regression gate passed: `npm run security:full-gate`
