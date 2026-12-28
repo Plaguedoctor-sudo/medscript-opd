@@ -7,6 +7,7 @@ import {
   generateAuthoritativeClinicalSeal,
   verifyAuthoritativeClinicalSeal,
 } from './doctor-pki';
+import { assertSafeSqlIdentifier, assertSafeColumnTargets } from './sql-identifiers';
 
 export interface ClinicalSealTarget {
   table: string;
@@ -48,6 +49,8 @@ function payloadFor(
   row: Record<string, unknown>,
   targets: ClinicalSealTarget[]
 ): string {
+  assertSafeColumnTargets(targets);
+  assertSafeSqlIdentifier(table, 'table');
   const target = targets.find((candidate) => candidate.table === table);
   if (!target) throw new Error(`UNKNOWN_CLINICAL_SEAL_TARGET:${table}`);
   return `${table}|${canonicalPayload(row, target.columns)}`;
@@ -73,6 +76,7 @@ export function sealClinicalFields(
   doctorRegNo?: string,
   targets: ClinicalSealTarget[] = CLINICAL_SEAL_TARGETS
 ): ClinicalSealResult[] {
+  assertSafeColumnTargets(targets);
   return targets.map((target) => {
     const hasSealColumn = (database
       .prepare(`PRAGMA table_info(${target.table})`)
@@ -103,6 +107,8 @@ export function verifyClinicalFieldSeal(
   doctorRegNo?: string,
   targets: ClinicalSealTarget[] = CLINICAL_SEAL_TARGETS
 ): boolean {
+  assertSafeColumnTargets(targets);
+  assertSafeSqlIdentifier(table, 'table');
   const target = targets.find((candidate) => candidate.table === table);
   if (!target) return false;
   const row = database.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(rowId) as

@@ -4,6 +4,7 @@
  */
 import type Database from 'better-sqlite3';
 import { decryptPhi, encryptPhiV4 } from './crypto-storage';
+import { assertSafeColumnTargets } from './sql-identifiers';
 
 export const DEFAULT_ROTATION_TARGETS = [
   { table: 'patients', column: 'phone' },
@@ -72,6 +73,7 @@ function rewrapEnvelopes(options: {
 }): { fieldsRotated: number; decryptFailures: number } {
   const { database, oldKey, newKey, toVersion } = options;
   const targets = options.targets ?? DEFAULT_ROTATION_TARGETS;
+  assertSafeColumnTargets(targets);
   let fieldsRotated = 0;
   let decryptFailures = 0;
 

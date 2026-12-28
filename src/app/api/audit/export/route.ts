@@ -5,6 +5,7 @@ import { getClientIp } from '@/lib/rate-limiter';
 import { canDo } from '@/lib/role-scope';
 import { getAuditIntegrityKey } from '@/lib/key-domains';
 import { readWormEntries } from '@/lib/audit-worm';
+import { sanitizeAuditDetails } from '@/lib/phi-sanitizer';
 import { auditMerkleRoot } from '@/lib/merkle-audit';
 import { signAuditExport } from '@/lib/audit-export';
 import { logAuditEvent } from '@/lib/audit';
@@ -18,7 +19,7 @@ export async function GET() {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   }
 
-  const entries = readWormEntries().map((entry) => ({ ...entry })) as Record<string, unknown>[];
+  const entries = readWormEntries().map((entry) => ({ ...entry, details: sanitizeAuditDetails(entry.details) })) as Record<string, unknown>[];
   const signed = signAuditExport(
     {
       version: 1,

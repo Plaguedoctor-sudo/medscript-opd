@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { sqlite } from '@/db';
 import { logAuditEvent } from '@/lib/audit';
+import { sanitizeErrorDetail } from '@/lib/phi-sanitizer';
 import { getBackupArchiveKey } from '@/lib/key-domains';
 import { decryptPhi, encryptBufferAesGcm } from '@/lib/crypto-storage';
 export { encryptBufferAesGcm };
@@ -77,8 +78,8 @@ export async function getGoogleAccessToken(clientEmail: string, privateKey: stri
   });
 
   if (!res.ok) {
-    const errorBody = await res.text();
-    throw new Error(`Google OAuth2 Token Exchange Failed (${res.status}): ${errorBody}`);
+    await res.text();
+    throw new Error(`Google OAuth2 Token Exchange Failed (${sanitizeErrorDetail(new Error(`HTTP ${res.status}`), 'HTTP error')})`);
   }
 
   const data = (await res.json()) as { access_token?: string };
@@ -249,8 +250,8 @@ export async function backupDatabaseToGoogleDrive(options?: {
     );
 
     if (!uploadRes.ok) {
-      const errText = await uploadRes.text();
-      throw new Error(`Google Drive Upload HTTP ${uploadRes.status}: ${errText}`);
+      await uploadRes.text();
+      throw new Error(`Google Drive Upload failed (${sanitizeErrorDetail(new Error(`HTTP ${uploadRes.status}`), 'HTTP error')})`);
     }
 
     const uploadData = (await uploadRes.json()) as { id: string; name: string };

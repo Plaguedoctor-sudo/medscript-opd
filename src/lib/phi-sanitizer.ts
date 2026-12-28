@@ -127,6 +127,12 @@ function maskNameCandidate(name: string): string {
  * persisted to the append-only audit ledger, WORM mirror or audit exports.
  * Security telemetry (actions, counts, IPs, drug schedule references) is preserved.
  */
+export function sanitizeErrorDetail(err: unknown, fallback = 'Operation failed'): string {
+  const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  const cleaned = sanitizeAuditDetails(raw)?.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 200) || '';
+  return cleaned || fallback;
+}
+
 export function sanitizeAuditDetails(details?: string | null): string | null {
   if (!details) return null;
   let clean = details;
