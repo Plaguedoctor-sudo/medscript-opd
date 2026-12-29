@@ -125,9 +125,27 @@ export default async function DashboardPage({
   const totalDiagnosticStudies = totalEcgRecords.length + totalXrayRecords.length;
 
   const typedResults = results as ConsultationRow[];
+  const PHI_FAILED_MARKER = '[Encrypted PHI - Decryption Failed]';
+  const phiDecryptionFailed = decryptedResults.some((r) =>
+    r.diagnosis?.includes(PHI_FAILED_MARKER) ||
+    JSON.stringify(r.patient).includes(PHI_FAILED_MARKER)
+  );
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-sky-50/60 via-background to-emerald-50/40">
+      {phiDecryptionFailed && (
+        <div role="alert" className="bg-red-700 text-white px-4 py-3 text-xs font-semibold shadow-sm">
+          <div className="container mx-auto max-w-[1440px] flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 shrink-0" />
+            <span>
+              PHI KEY MISMATCH: some stored patient and prescription fields cannot be decrypted with
+              the current key and display as &ldquo;{PHI_FAILED_MARKER}&rdquo;. Do not rely on those
+              values — restore the original PHI key before clinical use
+              (verify with <code>scripts/verify-phi-key.ts</code>).
+            </span>
+          </div>
+        </div>
+      )}
       {/* Navbar */}
       <nav className="bg-card/95 backdrop-blur-md border-b border-border shadow-2xs sticky top-0 z-30 w-full">
         <div className="h-1 w-full bg-gradient-to-r from-blue-600 via-cyan-500 via-emerald-500 to-amber-500" />

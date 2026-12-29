@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { assertSafeColumnTargets, assertSafeSqlIdentifier } from '@/lib/sql-identifiers';
 import { sanitizeErrorDetail } from '@/lib/phi-sanitizer';
 import { countPlaintextPhi } from '@/lib/phi-column-encryption';
+import { getSystemHealth } from '@/lib/safety/system-health';
 import { sqlite } from '@/db';
 
 function src(rel: string): string {
@@ -31,6 +32,16 @@ describe('Final hardening: identifier allowlists, error sanitization, ledger rot
     expect(src('src/app/settings/backup-actions.ts')).toContain('sanitizeErrorDetail(err');
     expect(src('src/app/api/backup/download/route.ts')).toContain('sanitizeErrorDetail(err)');
     expect(src('src/lib/gdrive-backup.ts')).toContain('sanitizeErrorDetail(');
+  });
+
+  it('fails closed on PHI key mismatch in health check and dashboard banner', () => {
+    const health = getSystemHealth();
+    const phiCheck = health.checks.find((c) => c.name === 'phi_key_compatibility');
+    expect(phiCheck).toBeDefined();
+    expect(['OK', 'CRITICAL']).toContain(phiCheck!.status);
+    const page = src('src/app/page.tsx');
+    expect(page).toContain('PHI KEY MISMATCH');
+    expect(page).toContain('phiDecryptionFailed');
   });
 
   it('masks historical PHI on audit exports and provides an append-only ledger rotation path', () => {

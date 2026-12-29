@@ -14,6 +14,7 @@ import { doctorKeyDirectory, readDoctorPrivateKey } from '@/lib/doctor-key-store
 import { cctvDbPath } from '@/db/cctv-compartment';
 import { telemetryDbPath } from '@/db/telemetry-compartment';
 import { secondaryHealth } from './secondary-storage';
+import { decryptPhiStrict } from '@/lib/crypto-storage';
 
 export interface HealthCheck {
   name: string;
@@ -54,6 +55,35 @@ export function getSystemHealth(): SystemHealth {
     status: checkDatabaseFile(dbPath),
     detail: checkDatabaseFile(dbPath) === 'OK' ? 'quick_check ok' : 'quick_check failed or database unreadable',
   });
+
+  // 1b. PHI key compatibility: sample recent v3 envelopes to detect key mismatch
+  //     (unreadable clinical records are a CRITICAL safety state).
+  try {
+    const samples = sqlite
+      .prepare("SELECT phone AS v FROM patients WHERE phone LIKE 'enc:v3:%' LIMIT 10")
+      .all() as Array<{ v: string }>;
+    const originalError = console.error;
+    console.error = () => undefined;
+    let failures = 0;
+    try {
+      for (const s of samples) {
+        try { decryptPhiStrict(s.v); } catch { failures++; }
+      }
+    } finally {
+      console.error = originalError;
+    }
+    checks.push({
+      name: 'phi_key_compatibility',
+      status: failures > 0 ? 'CRITICAL' : 'OK',
+      detail: failures > 0
+        ? `${failures}/${samples.length} sampled PHI envelopes undecryptable (PHI key mismatch)`
+        : samples.length > 0
+          ? `${samples.length} sampled v3 PHI envelopes decryptable`
+          : 'no v3 PHI envelopes present',
+    });
+  } catch (err) {
+    checks.push({ name: 'phi_key_compatibility', status: 'CRITICAL', detail: `check failed: ${(err as Error).message}` });
+  }
 
   // 2. Compartment databases (physically separated PHI / surveillance stores)
   for (const [name, file] of [['cctv_compartment', cctvDbPath], ['telemetry_compartment', telemetryDbPath]] as const) {
