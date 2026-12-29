@@ -44,6 +44,8 @@ export function clearPhiKeyCache(): void {
   cachedPhiKeys.clear();
 }
 
+let loggedDecryptFailure = false;
+
 function effectivePhiKey(secret?: string, version: string = BASELINE_PHI_KEY_VERSION): string {
   if (secret) return secret;
   const cached = cachedPhiKeys.get(version);
@@ -289,7 +291,12 @@ export function decryptPhi(encryptedString: string | null | undefined, customSec
     wipeSensitive(key);
     return decrypted.toString('utf8');
   } catch (err) {
-    console.error('Decryption failed or data was tampered with:', err);
+    // Log once per process to avoid flooding console with stack traces when a
+    // key mismatch affects many historical rows; strict callers still throw.
+    if (!loggedDecryptFailure) {
+      loggedDecryptFailure = true;
+      console.error('Decryption failed or data was tampered with:', err);
+    }
     return '[Encrypted PHI - Decryption Failed]';
   }
 }
